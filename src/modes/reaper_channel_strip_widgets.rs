@@ -200,7 +200,7 @@ impl Widget for HpfWidget {
                         ..Default::default()
                     }),
             ),
-            WidgetMode::Normal | WidgetMode::Shift => Some(
+            WidgetMode::Normal => Some(
                 DownstreamOutcome::default()
                     .upstream(ChannelStripMsg::DisableEq)
                     .dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
@@ -211,6 +211,20 @@ impl Widget for HpfWidget {
             ),
             _ => None,
         }
+    }
+
+    fn on_shift_click(
+        &mut self,
+    ) -> Option<widget::HandledDownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+        Some(
+            DownstreamOutcome::default()
+                .upstream(ChannelStripMsg::EnableEq(self.eq_type))
+                .dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
+                .snapshot(ChannelStripSnapshot {
+                    eq_enabled: Some(true),
+                    ..Default::default()
+                }),
+        )
     }
 
     fn handle_encoder_turn(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
@@ -364,7 +378,6 @@ impl Widget for LowFreqWidget {
     }
 
     fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) -> UpstreamOutcome {
-        println!("LowFreqWidget: handle_message_from_upstream: {:?}", msg);
         match msg {
             ChannelStripMsg::EnableEq(_) => {
                 self.view.mode = WidgetMode::Normal;
