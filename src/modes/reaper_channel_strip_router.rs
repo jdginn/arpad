@@ -2,7 +2,9 @@ use std::collections::HashMap;
 use uuid::Uuid;
 
 use crate::modes::reaper_fx::FxId;
-use crate::modes::reaper_fx_adapters::{FxAdapterDyn, rea_eq::ReaEqAdapter};
+use crate::modes::reaper_fx_adapters::{
+    FxAdapterDyn, rea_eq::ReaEqAdapter, tdr_molotok::TdrMolotokAdapter,
+};
 use crate::modes::widget::EncoderTurn;
 use crate::track;
 
@@ -420,12 +422,20 @@ impl RoutingRegistry {
             },
         ];
 
-        let fx_specs: &'static [FxSpec] = &[FxSpec {
-            id: FxId::ReaEQ,
-            ui_type: FxUi::Eq(EqType::Digital),
-            categories: &[FxCategory::Eq],
-            adapter: &ReaEqAdapter {},
-        }];
+        let fx_specs: &'static [FxSpec] = &[
+            FxSpec {
+                id: FxId::ReaEQ,
+                ui_type: FxUi::Eq(EqType::Digital),
+                categories: &[FxCategory::Eq],
+                adapter: &ReaEqAdapter {},
+            },
+            FxSpec {
+                id: FxId::TDRMolotok_AU,
+                ui_type: FxUi::Comp(CompType::Eleven76),
+                categories: &[FxCategory::Comp],
+                adapter: &TdrMolotokAdapter {},
+            },
+        ];
 
         let by_fx_id = fx_specs
             .iter()
@@ -815,6 +825,50 @@ impl ChannelStripRouter {
         msg: ChannelStripMsg,
     ) -> Result<Vec<track::TrackMsg>, TranslationErr> {
         let mut msgs = Vec::new();
+        match msg {
+            ChannelStripMsg::EnableEq(eq_type) => {
+                if let Some(spec) = self.routing_registry.by_fx_id.get(&FxId::ReaEQ) {
+                    msgs.extend(vec![
+                        track::InstantiateFX {
+                            track_guid: self.track_guid,
+                            fx_index: 0, // TODO: determine the correct index
+                            fx_name: spec.adapter.fx_names()[0].to_string(),
+                        }
+                        .into(),
+                    ]);
+                };
+            }
+            ChannelStripMsg::EnableComp1(comp_type) => {
+                match self.routing_registry.by_fx_id.get(&FxId::TDRMolotok_AU) {
+                    Some(spec) => {
+                        msgs.extend(vec![
+                            track::InstantiateFX {
+                                track_guid: self.track_guid,
+                                fx_index: 0, // TODO: determine the correct index
+                                fx_name: spec.adapter.fx_names()[0].to_string(),
+                            }
+                            .into(),
+                        ]);
+                    }
+                    None => {
+                        println!("No spec found for TDRMolotok_AU");
+                    }
+                }
+            }
+            ChannelStripMsg::EnableComp2(comp_type) => {
+                if let Some(spec) = self.routing_registry.by_fx_id.get(&FxId::TDRMolotok_AU) {
+                    msgs.extend(vec![
+                        track::InstantiateFX {
+                            track_guid: self.track_guid,
+                            fx_index: 2, // TODO: determine the correct index
+                            fx_name: spec.adapter.fx_names()[0].to_string(),
+                        }
+                        .into(),
+                    ]);
+                };
+            }
+            _ => {}
+        };
         if let Ok(rmsg) = RoutableMsg::try_from(msg) {
             match rmsg {
                 RoutableMsg::Eq(_) => {
