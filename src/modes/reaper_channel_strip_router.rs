@@ -493,7 +493,7 @@ impl RoutingRegistry {
 //
 // NOTE: as of 8/22, we no longer believe this is necessary but we could be wrong
 
-#[derive(Clone)]
+#[derive(Copy, Clone)]
 struct FxInstanceRef {
     fx_id: FxId,
     guid: Uuid,
@@ -599,6 +599,17 @@ impl Slots {
             &mut self.trim,
         ]
         .into_iter()
+    }
+
+    fn toggle_fx_id(&mut self, role: SlotRole, fx_id: FxId) -> Option<FxInstanceRef> {
+        let slot = self.get_mut(role);
+        for instance in &slot.owned_instances {
+            if instance.fx_id == fx_id {
+                slot.active_instance = Some(*instance);
+                return Some(*instance);
+            }
+        }
+        None
     }
 }
 
@@ -707,7 +718,7 @@ impl ChannelStripRouter {
                         // TODO: this just blindly assumes that the next valid FX we get is the
                         // one we activate. There is also no policy for purging any old owned FX.
                         // These assumptions are probably faulty and need to be revisited.
-                        slot.owned_instances.push(instance.clone());
+                        slot.owned_instances.push(instance);
                         slot.active_instance = Some(instance);
                         match role {
                             SlotRole::Eq => {
@@ -763,7 +774,7 @@ impl ChannelStripRouter {
                     for slot in self.slots.iter_mut() {
                         for instance in &slot.owned_instances {
                             if instance.guid == msg.fx_guid {
-                                slot.active_instance = Some(instance.clone());
+                                slot.active_instance = Some(*instance);
                                 if let Some(spec) =
                                     self.routing_registry.by_fx_id.get(&instance.fx_id)
                                 {
@@ -792,7 +803,7 @@ impl ChannelStripRouter {
                     }
                 } else {
                     for slot in self.slots.iter_mut() {
-                        if let Some(active_instance) = slot.active_instance.clone()
+                        if let Some(active_instance) = slot.active_instance
                             && active_instance.guid == msg.fx_guid
                         {
                             slot.active_instance = None;
@@ -834,7 +845,7 @@ impl ChannelStripRouter {
     }
 
     pub fn translate_message_from_downstream(
-        &self,
+        &mut self,
         msg: ChannelStripMsg,
     ) -> Result<Vec<track::TrackMsg>, TranslationErr> {
         let mut msgs = Vec::new();
@@ -845,16 +856,71 @@ impl ChannelStripRouter {
                     EqType::SSL => FxId::TDRVOSSlickEQ_AU,
                     EqType::Neve => FxId::TDRVOSSlickEQ_AU,
                 };
-                if let Some(spec) = self.routing_registry.by_fx_id.get(&fx_id) {
-                    msgs.extend(vec![
-                        track::InstantiateFX {
+                // If we already have an owned instance of the requested eq_type, switch to that.
+                let old_fx_guid = self.slots.eq.active_instance.map(|inst| inst.guid);
+                match self.slots.toggle_fx_id(SlotRole::Eq, fx_id) {
+                    Some(new_instance) => {
+                        // Disable the previously active plugin if there was one
+                        if let Some(old_fx_guid) = old_fx_guid {
+                            msgs.push(
+                                track::FXEnabled {
+                                    track_guid: self.track_guid,
+                                    fx_index: self
+                                        .plugins
+                                        .get_index_from_fx_guid(old_fx_guid)
+                                        .unwrap(),
+                                    enabled: false,
+                                    fx_guid: self.slots.eq.active_instance.unwrap().guid,
+                                }
+                                .into(),
+                            );
+                        }
+                        // Enable the owned instance we are switching to
+                        msgs.push(
+                            track::FXEnabled {
+                                track_guid: self.track_guid,
+                                fx_index: self
+                                    .plugins
+                                    .get_index_from_fx_guid(new_instance.guid)
+                                    .unwrap(),
+                                enabled: true,
+                                fx_guid: self.slots.eq.active_instance.unwrap().guid,
+                            }
+                            .into(),
+                        );
+                    }
+                    // If we don't have an owned instance of the requested eq_type, instantiate a new one.
+                    None => {
+                        if let Some(spec) = self.routing_registry.by_fx_id.get(&fx_id) {
+                            msgs.push(
+                                track::InstantiateFX {
+                                    track_guid: self.track_guid,
+                                    fx_index: 0, // TODO: determine the correct index
+                                    fx_name: spec.adapter.fx_names()[0].to_string(),
+                                }
+                                .into(),
+                            );
+                        };
+                    }
+                }
+            }
+            ChannelStripMsg::DisableEq => {
+                if let Some(instance) = self.slots.eq.active_instance {
+                    msgs.push(
+                        // track::FXDeleted {
+                        //     fx_guid: instance.guid,
+                        // }
+                        // .into(),
+                        track::FXEnabled {
                             track_guid: self.track_guid,
-                            fx_index: 0, // TODO: determine the correct index
-                            fx_name: spec.adapter.fx_names()[0].to_string(),
+                            fx_index: self.plugins.get_index_from_fx_guid(instance.guid).unwrap(),
+                            enabled: false,
+                            fx_guid: instance.guid,
                         }
                         .into(),
-                    ]);
-                };
+                    );
+                }
+                // self.slots.eq.active_instance = None;
             }
             ChannelStripMsg::EnableComp1(comp_type) => {
                 let fx_id = match comp_type {
@@ -880,6 +946,24 @@ impl ChannelStripRouter {
                         println!("No spec found for TDRMolotok_AU");
                     }
                 }
+            }
+            ChannelStripMsg::DisableComp1 => {
+                if let Some(instance) = self.slots.comp1.active_instance {
+                    msgs.push(
+                        // track::FXDeleted {
+                        //     fx_guid: instance.guid,
+                        // }
+                        // .into(),
+                        track::FXEnabled {
+                            track_guid: self.track_guid,
+                            fx_index: self.plugins.get_index_from_fx_guid(instance.guid).unwrap(),
+                            enabled: false,
+                            fx_guid: instance.guid,
+                        }
+                        .into(),
+                    );
+                }
+                // self.slots.comp1.active_instance = None;
             }
             ChannelStripMsg::EnableComp2(comp_type) => {
                 let fx_id = match comp_type {
