@@ -4,6 +4,7 @@ use uuid::Uuid;
 use crate::modes::reaper_fx::FxId;
 use crate::modes::reaper_fx_adapters::{
     FxAdapterDyn, rea_eq::ReaEqAdapter, tdr_molotok::TdrMolotokAdapter,
+    tdrvos_slick_eq::TdrvosSlickEqAdapter,
 };
 use crate::modes::widget::EncoderTurn;
 use crate::track;
@@ -430,6 +431,18 @@ impl RoutingRegistry {
                 adapter: &ReaEqAdapter {},
             },
             FxSpec {
+                id: FxId::TDRVOSSlickEQ_AU,
+                ui_type: FxUi::Eq(EqType::SSL),
+                categories: &[FxCategory::Eq],
+                adapter: &TdrvosSlickEqAdapter {},
+            },
+            FxSpec {
+                id: FxId::TDRVOSSlickEQ_AU,
+                ui_type: FxUi::Eq(EqType::Neve),
+                categories: &[FxCategory::Eq],
+                adapter: &TdrvosSlickEqAdapter {},
+            },
+            FxSpec {
                 id: FxId::TDRMolotok_AU,
                 ui_type: FxUi::Comp(CompType::Eleven76),
                 categories: &[FxCategory::Comp],
@@ -827,7 +840,12 @@ impl ChannelStripRouter {
         let mut msgs = Vec::new();
         match msg {
             ChannelStripMsg::EnableEq(eq_type) => {
-                if let Some(spec) = self.routing_registry.by_fx_id.get(&FxId::ReaEQ) {
+                let fx_id = match eq_type {
+                    EqType::Digital => FxId::ReaEQ,
+                    EqType::SSL => FxId::TDRVOSSlickEQ_AU,
+                    EqType::Neve => FxId::TDRVOSSlickEQ_AU,
+                };
+                if let Some(spec) = self.routing_registry.by_fx_id.get(&fx_id) {
                     msgs.extend(vec![
                         track::InstantiateFX {
                             track_guid: self.track_guid,
@@ -839,7 +857,15 @@ impl ChannelStripRouter {
                 };
             }
             ChannelStripMsg::EnableComp1(comp_type) => {
-                match self.routing_registry.by_fx_id.get(&FxId::TDRMolotok_AU) {
+                let fx_id = match comp_type {
+                    CompType::Digital => FxId::TDRMolotok_AU,
+                    CompType::Eleven76 => FxId::TDRMolotok_AU,
+                    CompType::LA2A => FxId::TDRMolotok_AU,
+                    CompType::Distressor => FxId::TDRMolotok_AU,
+                    CompType::LA3A => FxId::TDRMolotok_AU,
+                    CompType::VariMu => FxId::TDRMolotok_AU,
+                };
+                match self.routing_registry.by_fx_id.get(&fx_id) {
                     Some(spec) => {
                         msgs.extend(vec![
                             track::InstantiateFX {
@@ -856,7 +882,15 @@ impl ChannelStripRouter {
                 }
             }
             ChannelStripMsg::EnableComp2(comp_type) => {
-                if let Some(spec) = self.routing_registry.by_fx_id.get(&FxId::TDRMolotok_AU) {
+                let fx_id = match comp_type {
+                    CompType::Digital => FxId::TDRMolotok_AU,
+                    CompType::Eleven76 => FxId::TDRMolotok_AU,
+                    CompType::LA2A => FxId::TDRMolotok_AU,
+                    CompType::Distressor => FxId::TDRMolotok_AU,
+                    CompType::LA3A => FxId::TDRMolotok_AU,
+                    CompType::VariMu => FxId::TDRMolotok_AU,
+                };
+                if let Some(spec) = self.routing_registry.by_fx_id.get(&fx_id) {
                     msgs.extend(vec![
                         track::InstantiateFX {
                             track_guid: self.track_guid,
