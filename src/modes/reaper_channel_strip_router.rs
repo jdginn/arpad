@@ -664,6 +664,9 @@ impl ChannelStripRouter {
         match msg {
             // This is our key message that alerts us of a new plugin
             track::DataMsg::FXName(msg) => {
+                if msg.track_guid != self.track_guid {
+                    return Ok(vec![]); // not for us
+                }
                 let mut msgs = Vec::new();
                 self.plugins
                     .update_plugin_state(msg.fx_guid, &msg.name, msg.fx_index);
@@ -706,6 +709,9 @@ impl ChannelStripRouter {
                 Ok(msgs)
             }
             track::DataMsg::FXParamValue(msg) => {
+                if msg.track_guid != self.track_guid {
+                    return Ok(vec![]); // not for us
+                }
                 let mut msgs: Vec<ChannelStripMsg> = Vec::new();
                 if let Some(fx_guid) = self.plugins.get_fx_guid_from_index(msg.fx_index) {
                     for slot in self.slots.iter() {
@@ -726,6 +732,9 @@ impl ChannelStripRouter {
                 Ok(msgs)
             }
             track::DataMsg::FXEnabled(msg) => {
+                if msg.track_guid != self.track_guid {
+                    return Ok(vec![]); // not for us
+                }
                 let mut msgs = Vec::new();
                 if msg.enabled {
                     for slot in self.slots.iter_mut() {
