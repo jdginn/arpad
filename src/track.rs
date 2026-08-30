@@ -31,6 +31,7 @@ pub enum TrackMsg {
     FXGuid(FXGuid),
     FXName(FXName),
     FXEnabled(FXEnabled),
+    FXDeleted(FXDeleted),
     InstantiateFX(InstantiateFX),
     FXParamName(FXParamName),
     FXParamValue(FXParamValue),
@@ -61,6 +62,7 @@ pub enum DataMsg {
     FXName(FXName),
     InstantiateFX(InstantiateFX),
     FXEnabled(FXEnabled),
+    FXDeleted(FXDeleted),
     FXParamName(FXParamName),
     FXParamValue(FXParamValue),
     FXParamMin(FXParamMin),
@@ -89,6 +91,7 @@ impl TryFrom<TrackMsg> for DataMsg {
             TrackMsg::FXGuid(x) => Ok(DataMsg::FXGuid(x)),
             TrackMsg::FXName(x) => Ok(DataMsg::FXName(x)),
             TrackMsg::FXEnabled(x) => Ok(DataMsg::FXEnabled(x)),
+            TrackMsg::FXDeleted(x) => Ok(DataMsg::FXDeleted(x)),
             TrackMsg::FXParamName(x) => Ok(DataMsg::FXParamName(x)),
             TrackMsg::FXParamValue(x) => Ok(DataMsg::FXParamValue(x)),
             TrackMsg::FXParamMin(x) => Ok(DataMsg::FXParamMin(x)),
@@ -993,6 +996,20 @@ impl TrackManager {
                         "Track {} FX {} enabled set to {}",
                         msg.track_guid, msg.fx_index, msg.enabled
                     );
+                }
+            }
+            DataMsg::FXDeleted(msg) => {
+                // FIXME: this is potentially slow? Does it matter?
+                for track in self.tracks.values_mut() {
+                    for fx in track.fx.iter() {
+                        if fx.guid == msg.fx_guid {
+                            println!(
+                                "Deleting FX with GUID {} from track {}",
+                                msg.fx_guid, track.track_guid
+                            );
+                            break;
+                        }
+                    }
                 }
             }
             DataMsg::FXParamName(msg) => {
