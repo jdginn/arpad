@@ -204,6 +204,8 @@ impl ChannelStripMode {
                 .into(),
             );
         }
+        // Update hardware to reflect all widgets in default state
+        self.apply_downstream_outcome(DownstreamOutcome::default().dirty(Dirty::all()), io);
         self
     }
 
