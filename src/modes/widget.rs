@@ -1,6 +1,26 @@
+use once_cell::sync::Lazy;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
+
 use crate::midi::v1m;
 use crate::midi::v1m::EncoderRingMode::FromLeft;
-use crate::modes::color::RgbColor;
+use crate::modes::color::{BLACK, RgbColor};
+use crate::modes::timer_scheduler::SchedulerCmd;
+
+static WIDGET_COUNTER: Lazy<AtomicU64> = Lazy::new(|| AtomicU64::new(0));
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+struct WidgetId(usize);
+
+bitflags::bitflags! {
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Disp: u8 {
+        const Disabled = 0b001;
+        const Normal = 0b010;
+        const Shift = 0b100;
+        // Maybe add pressed later?
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WidgetMode {
@@ -27,13 +47,68 @@ bitflags::bitflags! {
     }
 }
 
-#[derive(Clone, Debug, Default)]
-pub struct HandledUpstreamOutcome {
+// Returned by Widget setters to indicate to the Widget impl what needs to go into the Outcome
+// Note that this is relevant for both UpstreamOutcome and DownstreamOutcome
+struct ViewEffect {
+    dirty: Dirty,
+    schedule: Vec<SchedulerCmd<SchedulableMsg, TimerKey>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct TimerKey {
+    pub widget_id: WidgetId,
+    pub element: DisplayElement,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum DisplayElement {
+    Line1Normal,
+    Line2Normal,
+    ColorNormal,
+    Line1Shift,
+    Line2Shift,
+    ColorShift,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum ScheduledCmd {
+    Restore(DisplayElement),
+    // Maybe add Set() for each element later on
+    // Each Set woudl take a different type, so we can't just use a single Set for everything
+}
+
+impl ScheduledCmd {
+    fn display_element(&self) -> DisplayElement {
+        match self {
+            ScheduledCmd::Restore(element) => *element,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Copy)]
+pub struct SchedulableMsg {
+    target: WidgetId,
+    cmd: ScheduledCmd,
+}
+
+#[derive(Clone, Debug)]
+pub struct UpstreamOutcome {
     pub downstream_msgs: Vec<v1m::DownstreamMsg>,
+    pub scheduled_msgs: Vec<SchedulerCmd<SchedulableMsg, TimerKey>>,
     pub dirty: Dirty,
 }
 
-impl HandledUpstreamOutcome {
+impl Default for UpstreamOutcome {
+    fn default() -> Self {
+        Self {
+            downstream_msgs: Vec::new(),
+            scheduled_msgs: Vec::new(),
+            dirty: Dirty::NONE,
+        }
+    }
+}
+
+impl UpstreamOutcome {
     pub fn downstream(mut self, msg: v1m::DownstreamMsg) -> Self {
         self.downstream_msgs.push(msg);
         self
@@ -42,28 +117,34 @@ impl HandledUpstreamOutcome {
         self.dirty |= d;
         self
     }
+    pub fn schedule_msgs(mut self, msgs: Vec<SchedulerCmd<SchedulableMsg, TimerKey>>) -> Self {
+        self.scheduled_msgs.extend(msgs);
+        self
+    }
 }
 
 #[derive(Clone, Debug)]
-pub struct HandledDownstreamOutcome<U, S> {
+pub struct DownstreamOutcome<U, S> {
     pub upstream_msgs: Vec<U>,
     pub downstream_msgs: Vec<v1m::DownstreamMsg>,
+    pub scheduled_msgs: Vec<SchedulerCmd<SchedulableMsg, TimerKey>>,
     pub dirty: Dirty,
     pub snapshot: Option<S>,
 }
 
-impl<U, S> Default for HandledDownstreamOutcome<U, S> {
+impl<U, S> Default for DownstreamOutcome<U, S> {
     fn default() -> Self {
         Self {
             upstream_msgs: Vec::new(),
             downstream_msgs: Vec::new(),
+            scheduled_msgs: Vec::new(),
             dirty: Dirty::NONE,
             snapshot: None,
         }
     }
 }
 
-impl<U, S> HandledDownstreamOutcome<U, S> {
+impl<U, S> DownstreamOutcome<U, S> {
     pub fn upstream(mut self, msg: U) -> Self {
         self.upstream_msgs.push(msg);
         self
@@ -72,12 +153,16 @@ impl<U, S> HandledDownstreamOutcome<U, S> {
         self.downstream_msgs.push(msg);
         self
     }
+    pub fn snapshot(mut self, snapshot: S) -> Self {
+        self.snapshot = Some(snapshot);
+        self
+    }
     pub fn dirty(mut self, d: Dirty) -> Self {
         self.dirty |= d;
         self
     }
-    pub fn snapshot(mut self, snapshot: S) -> Self {
-        self.snapshot = Some(snapshot);
+    pub fn schedule_msg(mut self, msgs: SchedulerCmd<SchedulableMsg, TimerKey>) -> Self {
+        self.scheduled_msgs.push(msgs);
         self
     }
 }
@@ -93,9 +178,9 @@ pub trait Widget {
     fn view(&self) -> &WidgetView;
     fn view_mut(&mut self) -> &mut WidgetView;
 
-    fn init(&self) -> Option<HandledDownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+    fn init(&self) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
         Some(
-            HandledDownstreamOutcome::default()
+            DownstreamOutcome::default()
                 .downstream(v1m::DownstreamMsg::EncoderRingLED(v1m::EncoderRingMsg {
                     idx: self.view().mode as i32,
                     mode: FromLeft,
@@ -105,46 +190,93 @@ pub trait Widget {
         )
     }
 
+    fn create_scheduled_msg(
+        &self,
+        delay: Duration,
+        cmd: ScheduledCmd,
+    ) -> SchedulerCmd<SchedulableMsg, TimerKey> {
+        SchedulerCmd::Schedule {
+            key: TimerKey {
+                widget_id: self.view().widget_id,
+                element: cmd.display_element(),
+            },
+            delay,
+            msg: SchedulableMsg {
+                target: self.view().widget_id,
+                cmd,
+            },
+        }
+    }
+
+    fn handle_scheduled_msg(
+        &mut self,
+        msg: SchedulableMsg,
+    ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+        if msg.target != self.view().widget_id {
+            return None;
+        }
+        match msg.cmd {
+            ScheduledCmd::Restore(element) => match element {
+                DisplayElement::Line1Normal => {
+                    self.view_mut().line1_normal_ephemeral = None;
+                    Some(DownstreamOutcome::default().dirty(Dirty::LINE1))
+                }
+                DisplayElement::Line2Normal => {
+                    self.view_mut().line2_normal_ephemeral = None;
+                    Some(DownstreamOutcome::default().dirty(Dirty::LINE2))
+                }
+                DisplayElement::ColorNormal => {
+                    self.view_mut().color_normal_ephemeral = None;
+                    Some(DownstreamOutcome::default().dirty(Dirty::COLOR))
+                }
+                DisplayElement::Line1Shift => {
+                    self.view_mut().line1_shift_ephemeral = None;
+                    Some(DownstreamOutcome::default().dirty(Dirty::LINE1))
+                }
+                DisplayElement::Line2Shift => {
+                    self.view_mut().line2_shift_ephemeral = None;
+                    Some(DownstreamOutcome::default().dirty(Dirty::LINE2))
+                }
+                DisplayElement::ColorShift => {
+                    self.view_mut().color_shift_ephemeral = None;
+                    Some(DownstreamOutcome::default().dirty(Dirty::COLOR))
+                }
+            },
+        }
+    }
+
     fn handle_snapshot(
         &mut self,
         snapshot: &Self::Snapshot,
-    ) -> Option<HandledDownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+    ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
         let _ = snapshot;
         None
     }
-    fn handle_message_from_upstream(&mut self, msg: Self::UpstreamMsg) -> HandledUpstreamOutcome {
+    fn handle_message_from_upstream(&mut self, msg: Self::UpstreamMsg) -> UpstreamOutcome {
         let _ = msg;
-        HandledUpstreamOutcome::default()
+        UpstreamOutcome::default()
     }
 
-    fn on_click(&mut self) -> Option<HandledDownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+    fn on_click(&mut self) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
         None
     }
 
-    fn on_shift_click(
-        &mut self,
-    ) -> Option<HandledDownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+    fn on_shift_click(&mut self) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
         None
     }
 
     fn handle_shift_press(
         &mut self,
-    ) -> Option<HandledDownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+    ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
         match self.view().mode {
             WidgetMode::Disabled => None,
             WidgetMode::Normal => {
                 self.view_mut().mode = WidgetMode::Shift;
-                Some(
-                    HandledDownstreamOutcome::default()
-                        .dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR),
-                )
+                Some(DownstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR))
             }
             WidgetMode::Press => {
                 self.view_mut().mode = WidgetMode::ShiftPress;
-                Some(
-                    HandledDownstreamOutcome::default()
-                        .dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR),
-                )
+                Some(DownstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR))
             }
             WidgetMode::Shift => None,
             WidgetMode::ShiftPress => None,
@@ -153,31 +285,25 @@ pub trait Widget {
 
     fn handle_shift_release(
         &mut self,
-    ) -> Option<HandledDownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+    ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
         match self.view().mode {
             WidgetMode::Disabled => None,
             WidgetMode::Normal => None,
             WidgetMode::Press => None,
             WidgetMode::Shift => {
                 self.view_mut().mode = WidgetMode::Normal;
-                Some(
-                    HandledDownstreamOutcome::default()
-                        .dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR),
-                )
+                Some(DownstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR))
             }
             WidgetMode::ShiftPress => {
                 self.view_mut().mode = WidgetMode::Press;
-                Some(
-                    HandledDownstreamOutcome::default()
-                        .dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR),
-                )
+                Some(DownstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR))
             }
         }
     }
 
     fn handle_encoder_click(
         &mut self,
-    ) -> Option<HandledDownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+    ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
         if !self.view().encoder_pressed {
             let outcome = match self.view().mode {
                 WidgetMode::Normal | WidgetMode::Disabled => {
@@ -187,7 +313,7 @@ pub trait Widget {
                         self.view_mut().mode = WidgetMode::Press;
                         self.view_mut().in_hold_mode = true;
                         // FIXME
-                        Some(HandledDownstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2))
+                        Some(DownstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2))
                     }
                 }
                 WidgetMode::Press => None,
@@ -197,7 +323,7 @@ pub trait Widget {
                     } else {
                         self.view_mut().mode = WidgetMode::ShiftPress;
                         self.view_mut().in_hold_mode = true;
-                        Some(HandledDownstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2))
+                        Some(DownstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2))
                     }
                 }
                 WidgetMode::ShiftPress => None,
@@ -212,7 +338,7 @@ pub trait Widget {
                     if self.view_mut().in_hold_mode {
                         self.view_mut().in_hold_mode = false;
                         self.view_mut().mode = WidgetMode::Normal;
-                        Some(HandledDownstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2))
+                        Some(DownstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2))
                     } else {
                         None
                     }
@@ -222,7 +348,7 @@ pub trait Widget {
                     if self.view_mut().in_hold_mode {
                         self.view_mut().in_hold_mode = false;
                         self.view_mut().mode = WidgetMode::Shift;
-                        Some(HandledDownstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2))
+                        Some(DownstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2))
                     } else {
                         None
                     }
@@ -236,11 +362,14 @@ pub trait Widget {
     fn handle_encoder_turn(
         &mut self,
         turn: EncoderTurn,
-    ) -> Option<HandledDownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+    ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
         let _ = turn;
         None
     }
 
+    fn mode(&self) -> WidgetMode {
+        self.view().mode
+    }
     fn line1_text(&self) -> String {
         self.view().line1_text()
     }
@@ -250,60 +379,167 @@ pub trait Widget {
     fn color(&self) -> RgbColor {
         self.view().color()
     }
+
+    fn set_mode(&mut self, mode: WidgetMode) -> Dirty {
+        if self.view().mode != mode {
+            self.view_mut().mode = mode;
+            Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR
+        } else {
+            Dirty::NONE
+        }
+    }
+
+    fn set_line1(&mut self, display_state: Disp, txt: &str) {
+        if display_state.contains(Disp::Disabled) {
+            self.view_mut().line1_disabled = txt.to_string();
+        }
+        if display_state.contains(Disp::Normal) {
+            self.view_mut().line1_normal = txt.to_string();
+        }
+        if display_state.contains(Disp::Shift) {
+            self.view_mut().line1_shift = txt.to_string();
+        }
+    }
+
+    fn set_line1_ephemeral(
+        &mut self,
+        display_state: Disp,
+        txt: &str,
+        duration: Duration,
+    ) -> Vec<SchedulerCmd<SchedulableMsg, TimerKey>> {
+        let mut schedule = Vec::new();
+        if display_state.contains(Disp::Normal) {
+            self.view_mut().line1_normal_ephemeral = Some(txt.to_string());
+            schedule.push(self.create_scheduled_msg(
+                duration,
+                ScheduledCmd::Restore(DisplayElement::Line1Normal),
+            ));
+        }
+        if display_state.contains(Disp::Shift) {
+            self.view_mut().line1_shift_ephemeral = Some(txt.to_string());
+            schedule.push(
+                self.create_scheduled_msg(
+                    duration,
+                    ScheduledCmd::Restore(DisplayElement::Line1Shift),
+                ),
+            );
+        }
+        schedule
+    }
+
+    fn set_line2(&mut self, display_state: Disp, txt: &str) {
+        if display_state.contains(Disp::Disabled) {
+            self.view_mut().line2_disabled = txt.to_string();
+        }
+        if display_state.contains(Disp::Normal) {
+            self.view_mut().line2_normal = txt.to_string();
+        }
+        if display_state.contains(Disp::Shift) {
+            self.view_mut().line2_shift = txt.to_string();
+        }
+    }
+
+    fn set_line2_ephemeral(
+        &mut self,
+        display_state: Disp,
+        txt: &str,
+        duration: Duration,
+    ) -> Vec<SchedulerCmd<SchedulableMsg, TimerKey>> {
+        let mut schedule = Vec::new();
+        if display_state.contains(Disp::Normal) {
+            self.view_mut().line2_normal_ephemeral = Some(txt.to_string());
+            schedule.push(self.create_scheduled_msg(
+                duration,
+                ScheduledCmd::Restore(DisplayElement::Line2Normal),
+            ));
+        }
+        if display_state.contains(Disp::Shift) {
+            self.view_mut().line2_shift_ephemeral = Some(txt.to_string());
+            schedule.push(
+                self.create_scheduled_msg(
+                    duration,
+                    ScheduledCmd::Restore(DisplayElement::Line2Shift),
+                ),
+            );
+        }
+        schedule
+    }
+
+    fn set_color(&mut self, display_state: Disp, color: RgbColor) {
+        if display_state.contains(Disp::Disabled) {
+            self.view_mut().color_disabled = color;
+        }
+        if display_state.contains(Disp::Normal) {
+            self.view_mut().color_normal = color;
+        }
+        if display_state.contains(Disp::Shift) {
+            self.view_mut().color_shift = color;
+        }
+    }
+
+    fn set_color_ephemeral(
+        &mut self,
+        display_state: Disp,
+        color: RgbColor,
+        duration: Duration,
+    ) -> Vec<SchedulerCmd<SchedulableMsg, TimerKey>> {
+        let mut schedule = Vec::new();
+        if display_state.contains(Disp::Normal) {
+            self.view_mut().color_normal_ephemeral = Some(color);
+            schedule.push(self.create_scheduled_msg(
+                duration,
+                ScheduledCmd::Restore(DisplayElement::ColorNormal),
+            ));
+        }
+        if display_state.contains(Disp::Shift) {
+            self.view_mut().color_shift_ephemeral = Some(color);
+            schedule.push(
+                self.create_scheduled_msg(
+                    duration,
+                    ScheduledCmd::Restore(DisplayElement::ColorShift),
+                ),
+            );
+        }
+        schedule
+    }
 }
 
 pub struct WidgetView {
-    pub mode: WidgetMode,
+    widget_id: WidgetId,
 
-    pub encoder_pressed: bool,
-    pub in_hold_mode: bool,
+    mode: WidgetMode,
 
-    pub line1_disabled: String,
-    pub line1_normal: String,
-    pub line1_shift: String,
-    pub line2_disabled: String,
-    pub line2_normal: String,
-    pub line2_shift: String,
+    encoder_pressed: bool,
+    in_hold_mode: bool,
 
-    pub color_disabled: RgbColor,
-    pub color_normal: RgbColor,
-    pub color_shift: RgbColor,
+    line1_disabled: String,
+    line1_normal: String,
+    line1_shift: String,
+    line2_disabled: String,
+    line2_normal: String,
+    line2_shift: String,
+    color_disabled: RgbColor,
+    color_normal: RgbColor,
+    color_shift: RgbColor,
+
+    line1_normal_ephemeral: Option<String>,
+    line2_normal_ephemeral: Option<String>,
+    line1_shift_ephemeral: Option<String>,
+    line2_shift_ephemeral: Option<String>,
+    color_normal_ephemeral: Option<RgbColor>,
+    color_shift_ephemeral: Option<RgbColor>,
 }
 
 impl Default for WidgetView {
     fn default() -> Self {
-        Self {
-            mode: WidgetMode::Disabled,
-            encoder_pressed: false,
-            in_hold_mode: false,
-            line1_disabled: String::new(),
-            line1_normal: String::new(),
-            line1_shift: String::new(),
-            line2_disabled: String::new(),
-            line2_normal: String::new(),
-            line2_shift: String::new(),
-            color_disabled: RgbColor {
-                red: 0,
-                green: 0,
-                blue: 0,
-            },
-            color_normal: RgbColor {
-                red: 0,
-                green: 0,
-                blue: 0,
-            },
-            color_shift: RgbColor {
-                red: 0,
-                green: 0,
-                blue: 0,
-            },
-        }
+        Self::new()
     }
 }
 
 impl WidgetView {
     pub fn new() -> Self {
         Self {
+            widget_id: WidgetId(WIDGET_COUNTER.fetch_add(1, Ordering::SeqCst) as usize),
             mode: WidgetMode::Disabled,
             encoder_pressed: false,
             in_hold_mode: false,
@@ -313,92 +549,19 @@ impl WidgetView {
             line2_disabled: String::new(),
             line2_normal: String::new(),
             line2_shift: String::new(),
-            color_disabled: RgbColor {
-                red: 0,
-                green: 0,
-                blue: 0,
-            },
-            color_normal: RgbColor {
-                red: 0,
-                green: 0,
-                blue: 0,
-            },
-            color_shift: RgbColor {
-                red: 0,
-                green: 0,
-                blue: 0,
-            },
+            color_disabled: BLACK,
+            color_normal: BLACK,
+            color_shift: BLACK,
+            line1_normal_ephemeral: None,
+            line2_normal_ephemeral: None,
+            line1_shift_ephemeral: None,
+            line2_shift_ephemeral: None,
+            color_normal_ephemeral: None,
+            color_shift_ephemeral: None,
         }
     }
 
-    pub fn line1_disabled(self, txt: &str) -> Self {
-        Self {
-            line1_disabled: txt.to_string(),
-            ..self
-        }
-    }
-
-    pub fn line1_normal(self, txt: &str) -> Self {
-        Self {
-            line1_normal: txt.to_string(),
-            ..self
-        }
-    }
-
-    pub fn line1_shift(self, txt: &str) -> Self {
-        Self {
-            line1_shift: txt.to_string(),
-            ..self
-        }
-    }
-
-    pub fn line2_disabled(self, txt: &str) -> Self {
-        Self {
-            line2_disabled: txt.to_string(),
-            ..self
-        }
-    }
-
-    pub fn line2_normal(self, txt: &str) -> Self {
-        Self {
-            line2_normal: txt.to_string(),
-            ..self
-        }
-    }
-
-    pub fn line2_shift(self, txt: &str) -> Self {
-        Self {
-            line2_shift: txt.to_string(),
-            ..self
-        }
-    }
-
-    pub fn color_disabled(self, color: RgbColor) -> Self {
-        Self {
-            color_disabled: color,
-            ..self
-        }
-    }
-
-    pub fn color_normal(self, color: RgbColor) -> Self {
-        Self {
-            color_normal: color,
-            ..self
-        }
-    }
-
-    pub fn color_shift(self, color: RgbColor) -> Self {
-        Self {
-            color_shift: color,
-            ..self
-        }
-    }
-
-    pub fn starting_mode(self, mode: WidgetMode) -> Self {
-        Self { mode, ..self }
-    }
-
-    // Used at runtime
+    // TODO: for these, return ephemeral if ephermeral is Some
     fn line1_text(&self) -> String {
         match self.mode {
             WidgetMode::Disabled => self.line1_disabled.clone(),
@@ -427,6 +590,72 @@ impl WidgetView {
             WidgetMode::Shift => self.color_shift,
             WidgetMode::ShiftPress => self.color_shift,
         }
+    }
+}
+
+pub struct WidgetViewBuilder {
+    view: WidgetView,
+}
+
+impl WidgetViewBuilder {
+    pub fn new() -> Self {
+        Self {
+            view: WidgetView::new(),
+        }
+    }
+
+    pub fn line1_disabled(mut self, txt: &str) -> Self {
+        self.view.line1_disabled = txt.to_string();
+        self
+    }
+
+    pub fn line1_normal(mut self, txt: &str) -> Self {
+        self.view.line1_normal = txt.to_string();
+        self
+    }
+
+    pub fn line1_shift(mut self, txt: &str) -> Self {
+        self.view.line1_shift = txt.to_string();
+        self
+    }
+
+    pub fn line2_disabled(mut self, txt: &str) -> Self {
+        self.view.line2_disabled = txt.to_string();
+        self
+    }
+
+    pub fn line2_normal(mut self, txt: &str) -> Self {
+        self.view.line2_normal = txt.to_string();
+        self
+    }
+
+    pub fn line2_shift(mut self, txt: &str) -> Self {
+        self.view.line2_shift = txt.to_string();
+        self
+    }
+
+    pub fn color_disabled(mut self, color: RgbColor) -> Self {
+        self.view.color_disabled = color;
+        self
+    }
+
+    pub fn color_normal(mut self, color: RgbColor) -> Self {
+        self.view.color_normal = color;
+        self
+    }
+
+    pub fn color_shift(mut self, color: RgbColor) -> Self {
+        self.view.color_shift = color;
+        self
+    }
+
+    pub fn starting_mode(mut self, mode: WidgetMode) -> Self {
+        self.view.mode = mode;
+        self
+    }
+
+    pub fn build(self) -> WidgetView {
+        self.view
     }
 }
 

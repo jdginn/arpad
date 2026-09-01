@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use crate::midi::v1m::EncoderRingMode::{FromCenter, FromLeft};
 use crate::modes::color;
 use crate::modes::color::RgbColor;
@@ -5,10 +7,11 @@ use crate::modes::reaper_channel_strip_router::{
     BandMode, ChannelStripMsg, CompBypass, CompMsg, CompOrder, CompType, EqBypass, EqMsg,
     EqPosition, EqType, GainMsg, SaturationBypass, SaturationMsg, SaturationType, TrimMsg,
 };
+use crate::modes::timer_scheduler::SchedulerCmd;
 use crate::modes::widget;
 use crate::modes::widget::{
-    Dirty, EncoderTurn, Widget, WidgetMode, WidgetView, apply_accel, apply_accel_center,
-    encoder_ring_msg,
+    Dirty, Disp, EncoderTurn, Widget, WidgetMode, WidgetView, WidgetViewBuilder, apply_accel,
+    apply_accel_center, encoder_ring_msg,
 };
 
 // Scribble strips:
@@ -136,9 +139,8 @@ pub struct ChannelStripSnapshot {
 pub type ChannelStripWidget =
     dyn Widget<UpstreamMsg = ChannelStripMsg, Snapshot = ChannelStripSnapshot>;
 
-pub type DownstreamOutcome =
-    widget::HandledDownstreamOutcome<ChannelStripMsg, ChannelStripSnapshot>;
-pub type UpstreamOutcome = widget::HandledUpstreamOutcome;
+pub type DownstreamOutcome = widget::DownstreamOutcome<ChannelStripMsg, ChannelStripSnapshot>;
+pub type UpstreamOutcome = widget::UpstreamOutcome;
 
 pub struct HpfWidget {
     hw_idx: usize,
@@ -162,7 +164,7 @@ impl Widget for HpfWidget {
         const DEFAULT_EQ_TYPE: EqType = EqType::Digital;
         Self {
             hw_idx,
-            view: WidgetView::new()
+            view: WidgetViewBuilder::new()
                 .line1_disabled(DEFAULT_EQ_TYPE.as_str())
                 .line2_disabled("EnablEQ")
                 .line1_normal("HP Filter")
@@ -170,7 +172,8 @@ impl Widget for HpfWidget {
                 .line1_shift("EQ Type")
                 .line2_shift(DEFAULT_EQ_TYPE.as_str())
                 .color_normal(color::DARK_BROWN)
-                .color_shift(color::DARK_BROWN),
+                .color_shift(color::DARK_BROWN)
+                .build(),
             freq: 0.1,
             slope: 0.0, // TODO: how do we represent this?
             eq_type: DEFAULT_EQ_TYPE,
@@ -178,19 +181,18 @@ impl Widget for HpfWidget {
     }
     fn handle_snapshot(&mut self, snapshot: &ChannelStripSnapshot) -> Option<DownstreamOutcome> {
         if snapshot.eq_enabled == Some(true) {
-            self.view.mode = WidgetMode::Normal;
+            self.set_mode(WidgetMode::Normal);
         } else {
-            self.view.mode = WidgetMode::Disabled;
+            self.set_mode(WidgetMode::Disabled);
         }
         if let Some(eq_type) = snapshot.eq_type {
             self.eq_type = eq_type;
-            self.view.line2_disabled = eq_type.as_str().to_string();
-            self.view.line2_shift = eq_type.as_str().to_string();
+            self.set_line2(Disp::Disabled | Disp::Shift, eq_type.as_str());
         }
         None
     }
     fn on_click(&mut self) -> Option<DownstreamOutcome> {
-        match self.view.mode {
+        match self.mode() {
             WidgetMode::Disabled => Some(
                 DownstreamOutcome::default()
                     .upstream(ChannelStripMsg::EnableEq(self.eq_type))
@@ -215,7 +217,7 @@ impl Widget for HpfWidget {
 
     fn on_shift_click(
         &mut self,
-    ) -> Option<widget::HandledDownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+    ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
         Some(
             DownstreamOutcome::default()
                 .upstream(ChannelStripMsg::EnableEq(self.eq_type))
@@ -228,12 +230,12 @@ impl Widget for HpfWidget {
     }
 
     fn handle_encoder_turn(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
-        match self.view.mode {
+        match self.mode() {
             WidgetMode::Disabled => {
                 self.eq_type = self.eq_type.step(turn);
                 println!("Stepping to eq type: {:?}", self.eq_type);
-                self.view.line2_shift = self.eq_type.as_str().to_string();
-                self.view.line1_disabled = self.eq_type.as_str().to_string();
+                self.set_line2(Disp::Shift, self.eq_type.as_str());
+                self.set_line1(Disp::Disabled, self.eq_type.as_str());
                 Some(
                     DownstreamOutcome::default()
                         .upstream(EqMsg::EqType(self.eq_type).into())
@@ -259,8 +261,7 @@ impl Widget for HpfWidget {
             }
             WidgetMode::Shift | WidgetMode::ShiftPress => {
                 self.eq_type = self.eq_type.step(turn);
-                self.view.line2_shift = self.eq_type.as_str().to_string();
-                self.view.line2_disabled = self.eq_type.as_str().to_string();
+                self.set_line2(Disp::Disabled | Disp::Shift, self.eq_type.as_str());
                 Some(
                     DownstreamOutcome::default()
                         .upstream(EqMsg::EqType(self.eq_type).into())
@@ -273,12 +274,12 @@ impl Widget for HpfWidget {
     fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) -> UpstreamOutcome {
         match msg {
             ChannelStripMsg::EnableEq(eq_type) => {
-                self.view.mode = WidgetMode::Normal;
+                self.set_mode(WidgetMode::Normal);
                 self.eq_type = eq_type;
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             ChannelStripMsg::DisableEq => {
-                self.view.mode = WidgetMode::Disabled;
+                self.set_mode(WidgetMode::Disabled);
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             ChannelStripMsg::Eq(msg) => match msg {
@@ -292,6 +293,13 @@ impl Widget for HpfWidget {
                     self.slope = slope;
                     UpstreamOutcome::default().dirty(Dirty::LINE2)
                 }
+                EqMsg::HpfSlopeFormatted(formatted /*String*/) => UpstreamOutcome::default()
+                    .dirty(Dirty::LINE2)
+                    .schedule_msgs(self.set_line2_ephemeral(
+                        Disp::Normal,
+                        formatted,
+                        Duration::from_secs(2),
+                    )),
                 EqMsg::EqType(eq_type) => {
                     self.eq_type = eq_type;
                     UpstreamOutcome::default().dirty(Dirty::LINE2)
@@ -326,12 +334,13 @@ impl Widget for LowFreqWidget {
         const DEFAULT_BAND_MODE: BandMode = BandMode::Shelf;
         Self {
             hw_idx,
-            view: WidgetView::new()
+            view: WidgetViewBuilder::new()
                 .line1_normal("LowFreq")
                 .line1_shift("LowMode")
                 .line2_shift(DEFAULT_BAND_MODE.as_str())
                 .color_normal(color::BROWN)
-                .color_shift(color::BROWN),
+                .color_shift(color::BROWN)
+                .build(),
             freq: 0.2,
             q: 0.72,
             band_mode: DEFAULT_BAND_MODE,
@@ -339,15 +348,15 @@ impl Widget for LowFreqWidget {
     }
     fn handle_snapshot(&mut self, snapshot: &ChannelStripSnapshot) -> Option<DownstreamOutcome> {
         if snapshot.eq_enabled == Some(true) {
-            self.view.mode = WidgetMode::Normal;
+            self.set_mode(WidgetMode::Normal);
         } else {
-            self.view.mode = WidgetMode::Disabled;
+            self.set_mode(WidgetMode::Disabled);
         }
         None
     }
 
     fn handle_encoder_turn(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
-        match self.view.mode {
+        match self.mode() {
             WidgetMode::Disabled => None,
             WidgetMode::Normal => {
                 self.freq = apply_accel(self.freq, turn);
@@ -380,11 +389,11 @@ impl Widget for LowFreqWidget {
     fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) -> UpstreamOutcome {
         match msg {
             ChannelStripMsg::EnableEq(_) => {
-                self.view.mode = WidgetMode::Normal;
+                self.set_mode(WidgetMode::Normal);
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             ChannelStripMsg::DisableEq => {
-                self.view.mode = WidgetMode::Disabled;
+                self.set_mode(WidgetMode::Disabled);
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             ChannelStripMsg::Eq(msg) => match msg {
@@ -412,7 +421,7 @@ impl Widget for LowFreqWidget {
     }
 
     fn line2_text(&self) -> String {
-        match self.view.mode {
+        match self.mode() {
             WidgetMode::Disabled => String::new(),
             _ => match self.band_mode {
                 BandMode::Shelf => format!("{} Q", self.q),
@@ -442,21 +451,22 @@ impl Widget for LowGainWidget {
     fn new(hw_idx: usize) -> Self {
         Self {
             hw_idx,
-            view: WidgetView::new()
+            view: WidgetViewBuilder::new()
                 .line1_normal("LowGain")
                 .line2_normal("zero")
                 .line1_shift("LowGain")
                 .line2_shift("zero")
                 .color_normal(color::BROWN)
-                .color_shift(color::BROWN),
+                .color_shift(color::BROWN)
+                .build(),
             gain: 0.0,
         }
     }
     fn handle_snapshot(&mut self, snapshot: &ChannelStripSnapshot) -> Option<DownstreamOutcome> {
         if snapshot.eq_enabled == Some(true) {
-            self.view.mode = WidgetMode::Normal;
+            self.set_mode(WidgetMode::Normal);
         } else {
-            self.view.mode = WidgetMode::Disabled;
+            self.set_mode(WidgetMode::Disabled);
         }
         None
     }
@@ -476,7 +486,7 @@ impl Widget for LowGainWidget {
     }
 
     fn handle_encoder_turn(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
-        match self.view.mode {
+        match self.mode() {
             WidgetMode::Disabled => None,
             WidgetMode::Normal | WidgetMode::Shift => {
                 self.gain = apply_accel_center(self.gain, turn);
@@ -494,11 +504,11 @@ impl Widget for LowGainWidget {
     fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) -> UpstreamOutcome {
         match msg {
             ChannelStripMsg::EnableEq(_) => {
-                self.view.mode = WidgetMode::Normal;
+                self.set_mode(WidgetMode::Normal);
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             ChannelStripMsg::DisableEq => {
-                self.view.mode = WidgetMode::Disabled;
+                self.set_mode(WidgetMode::Disabled);
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             ChannelStripMsg::Eq(msg) => match msg {
@@ -538,28 +548,29 @@ impl Widget for LMFreqWidget {
     fn new(hw_idx: usize) -> Self {
         Self {
             hw_idx,
-            view: WidgetView::new()
+            view: WidgetViewBuilder::new()
                 .line1_normal("LMFreq")
                 .line2_normal("Q")
                 .line1_shift("LMFreq")
                 .line2_shift("Q")
                 .color_normal(color::DARK_BLUE)
-                .color_shift(color::DARK_BLUE),
+                .color_shift(color::DARK_BLUE)
+                .build(),
             freq: 0.5,
             q: 0.5,
         }
     }
     fn handle_snapshot(&mut self, snapshot: &ChannelStripSnapshot) -> Option<DownstreamOutcome> {
         if snapshot.eq_enabled == Some(true) {
-            self.view.mode = WidgetMode::Normal;
+            self.set_mode(WidgetMode::Normal);
         } else {
-            self.view.mode = WidgetMode::Disabled;
+            self.set_mode(WidgetMode::Disabled);
         }
         None
     }
 
     fn handle_encoder_turn(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
-        match self.view.mode {
+        match self.mode() {
             WidgetMode::Disabled => None,
             WidgetMode::Normal | WidgetMode::Shift => {
                 self.freq = apply_accel(self.freq, turn);
@@ -584,11 +595,11 @@ impl Widget for LMFreqWidget {
     fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) -> UpstreamOutcome {
         match msg {
             ChannelStripMsg::EnableEq(_) => {
-                self.view.mode = WidgetMode::Normal;
+                self.set_mode(WidgetMode::Normal);
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             ChannelStripMsg::DisableEq => {
-                self.view.mode = WidgetMode::Disabled;
+                self.set_mode(WidgetMode::Disabled);
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             ChannelStripMsg::Eq(msg) => match msg {
@@ -611,7 +622,7 @@ impl Widget for LMFreqWidget {
     }
 
     fn line2_text(&self) -> String {
-        match self.view.mode {
+        match self.mode() {
             WidgetMode::Disabled => String::new(),
             _ => format!("{} Q", self.q),
         }
@@ -638,13 +649,14 @@ impl Widget for LMGainWidget {
     fn new(hw_idx: usize) -> Self {
         Self {
             hw_idx,
-            view: WidgetView::new()
+            view: WidgetViewBuilder::new()
                 .line1_normal("LMGain")
                 .line2_normal("zero")
                 .line1_shift("LMGain")
                 .line2_shift("zero")
                 .color_normal(color::DARK_BLUE)
-                .color_shift(color::DARK_BLUE),
+                .color_shift(color::DARK_BLUE)
+                .build(),
             gain: 0.0,
         }
     }
@@ -660,9 +672,9 @@ impl Widget for LMGainWidget {
     }
     fn handle_snapshot(&mut self, snapshot: &ChannelStripSnapshot) -> Option<DownstreamOutcome> {
         if snapshot.eq_enabled == Some(true) {
-            self.view.mode = WidgetMode::Normal;
+            self.set_mode(WidgetMode::Normal);
         } else {
-            self.view.mode = WidgetMode::Disabled;
+            self.set_mode(WidgetMode::Disabled);
         }
         None
     }
@@ -672,7 +684,7 @@ impl Widget for LMGainWidget {
     }
 
     fn handle_encoder_turn(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
-        match self.view.mode {
+        match self.mode() {
             WidgetMode::Disabled => None,
             WidgetMode::Normal | WidgetMode::Shift => {
                 self.gain = apply_accel_center(self.gain, turn);
@@ -690,11 +702,11 @@ impl Widget for LMGainWidget {
     fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) -> UpstreamOutcome {
         match msg {
             ChannelStripMsg::EnableEq(_) => {
-                self.view.mode = WidgetMode::Normal;
+                self.set_mode(WidgetMode::Normal);
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             ChannelStripMsg::DisableEq => {
-                self.view.mode = WidgetMode::Disabled;
+                self.set_mode(WidgetMode::Disabled);
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             ChannelStripMsg::Eq(msg) => match msg {
@@ -734,28 +746,29 @@ impl Widget for HMFreqWidget {
     fn new(hw_idx: usize) -> Self {
         Self {
             hw_idx,
-            view: WidgetView::new()
+            view: WidgetViewBuilder::new()
                 .line1_normal("HMFreq")
                 .line2_normal("Q")
                 .line1_shift("HMFreq")
                 .line2_shift("Q")
                 .color_normal(color::GREEN)
-                .color_shift(color::GREEN),
+                .color_shift(color::GREEN)
+                .build(),
             freq: 0.5,
             q: 0.5,
         }
     }
     fn handle_snapshot(&mut self, snapshot: &ChannelStripSnapshot) -> Option<DownstreamOutcome> {
         if snapshot.eq_enabled == Some(true) {
-            self.view.mode = WidgetMode::Normal;
+            self.set_mode(WidgetMode::Normal);
         } else {
-            self.view.mode = WidgetMode::Disabled;
+            self.set_mode(WidgetMode::Disabled);
         }
         None
     }
 
     fn handle_encoder_turn(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
-        match self.view.mode {
+        match self.mode() {
             WidgetMode::Disabled => None,
             WidgetMode::Normal | WidgetMode::Shift => {
                 self.freq = apply_accel(self.freq, turn);
@@ -780,11 +793,11 @@ impl Widget for HMFreqWidget {
     fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) -> UpstreamOutcome {
         match msg {
             ChannelStripMsg::EnableEq(_) => {
-                self.view.mode = WidgetMode::Normal;
+                self.set_mode(WidgetMode::Normal);
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             ChannelStripMsg::DisableEq => {
-                self.view.mode = WidgetMode::Disabled;
+                self.set_mode(WidgetMode::Disabled);
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             ChannelStripMsg::Eq(msg) => match msg {
@@ -807,7 +820,7 @@ impl Widget for HMFreqWidget {
     }
 
     fn line2_text(&self) -> String {
-        match self.view.mode {
+        match self.mode() {
             WidgetMode::Disabled => String::new(),
             _ => format!("{} Q", self.q),
         }
@@ -834,21 +847,22 @@ impl Widget for HMGainWidget {
     fn new(hw_idx: usize) -> Self {
         Self {
             hw_idx,
-            view: WidgetView::new()
+            view: WidgetViewBuilder::new()
                 .line1_normal("HMGain")
                 .line2_normal("zero")
                 .line1_shift("HMGain")
                 .line2_shift("zero")
                 .color_normal(color::GREEN)
-                .color_shift(color::GREEN),
+                .color_shift(color::GREEN)
+                .build(),
             gain: 0.0,
         }
     }
     fn handle_snapshot(&mut self, snapshot: &ChannelStripSnapshot) -> Option<DownstreamOutcome> {
         if snapshot.eq_enabled == Some(true) {
-            self.view.mode = WidgetMode::Normal;
+            self.set_mode(WidgetMode::Normal);
         } else {
-            self.view.mode = WidgetMode::Disabled;
+            self.set_mode(WidgetMode::Disabled);
         }
         None
     }
@@ -868,7 +882,7 @@ impl Widget for HMGainWidget {
     }
 
     fn handle_encoder_turn(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
-        match self.view.mode {
+        match self.mode() {
             WidgetMode::Disabled => None,
             WidgetMode::Normal | WidgetMode::Shift => {
                 self.gain = apply_accel_center(self.gain, turn);
@@ -886,11 +900,11 @@ impl Widget for HMGainWidget {
     fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) -> UpstreamOutcome {
         match msg {
             ChannelStripMsg::EnableEq(_) => {
-                self.view.mode = WidgetMode::Normal;
+                self.set_mode(WidgetMode::Normal);
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             ChannelStripMsg::DisableEq => {
-                self.view.mode = WidgetMode::Disabled;
+                self.set_mode(WidgetMode::Disabled);
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             ChannelStripMsg::Eq(msg) => match msg {
@@ -932,13 +946,14 @@ impl Widget for HiFreqWidget {
         const DEFAULT_BAND_MODE: BandMode = BandMode::Shelf;
         Self {
             hw_idx,
-            view: WidgetView::new()
+            view: WidgetViewBuilder::new()
                 .line1_normal("Hi Freq")
                 .line2_normal("Q")
                 .line1_shift("Hi Mode")
                 .line2_shift(DEFAULT_BAND_MODE.as_str())
                 .color_normal(color::RED)
-                .color_shift(color::RED),
+                .color_shift(color::RED)
+                .build(),
             freq: 0.5,
             q: 0.5,
             band_mode: DEFAULT_BAND_MODE,
@@ -946,21 +961,21 @@ impl Widget for HiFreqWidget {
     }
     fn handle_snapshot(&mut self, snapshot: &ChannelStripSnapshot) -> Option<DownstreamOutcome> {
         if snapshot.eq_enabled == Some(true) {
-            self.view.mode = WidgetMode::Normal;
+            self.set_mode(WidgetMode::Normal);
         } else {
-            self.view.mode = WidgetMode::Disabled;
+            self.set_mode(WidgetMode::Disabled);
         }
         None
     }
 
     fn handle_encoder_turn(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
-        match self.view.mode {
+        match self.mode() {
             WidgetMode::Disabled => None,
             WidgetMode::Normal | WidgetMode::Press => {
                 self.freq = apply_accel(self.freq, turn);
                 match self.band_mode {
-                    BandMode::Shelf => self.view.line2_normal = format!("{} Q", self.q),
-                    BandMode::Bell => self.view.line2_normal = String::new(),
+                    BandMode::Shelf => self.set_line2(Disp::Normal, &format!("{} Q", self.q)),
+                    BandMode::Bell => self.set_line2(Disp::Normal, ""),
                 }
                 Some(
                     DownstreamOutcome::default()
@@ -971,7 +986,7 @@ impl Widget for HiFreqWidget {
             }
             WidgetMode::Shift | WidgetMode::ShiftPress => {
                 self.band_mode = self.band_mode.step(turn);
-                self.view.line2_shift = self.band_mode.as_str().to_string();
+                self.set_line2(Disp::Shift, self.band_mode.as_str());
                 Some(
                     DownstreamOutcome::default()
                         .upstream(EqMsg::HighBandMode(self.band_mode).into())
@@ -984,11 +999,11 @@ impl Widget for HiFreqWidget {
     fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) -> UpstreamOutcome {
         match msg {
             ChannelStripMsg::EnableEq(_) => {
-                self.view.mode = WidgetMode::Normal;
+                self.set_mode(WidgetMode::Normal);
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             ChannelStripMsg::DisableEq => {
-                self.view.mode = WidgetMode::Disabled;
+                self.set_mode(WidgetMode::Disabled);
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             ChannelStripMsg::Eq(msg) => match msg {
@@ -1013,13 +1028,14 @@ impl Widget for HiFreqWidget {
             _ => UpstreamOutcome::default(),
         }
     }
-    fn line2_text(&self) -> String {
-        match self.view.mode {
-            WidgetMode::Disabled => String::new(),
-            WidgetMode::Normal | WidgetMode::Press => format!("{} Q", self.q),
-            WidgetMode::Shift | WidgetMode::ShiftPress => self.view.line2_shift.clone(),
-        }
-    }
+    // fn line2_text(&self) -> String {
+    //     match self.mode() {
+    //         WidgetMode::Disabled => String::new(),
+    //         WidgetMode::Normal | WidgetMode::Press => format!("{} Q", self.q),
+    //         // TODO: what do we do here?
+    //         WidgetMode::Shift | WidgetMode::ShiftPress => self.view.line2_shift.clone(),
+    //     }
+    // }
 }
 
 pub struct HiGainWidget {
@@ -1045,13 +1061,14 @@ impl Widget for HiGainWidget {
     fn new(hw_idx: usize) -> Self {
         Self {
             hw_idx,
-            view: WidgetView::new()
+            view: WidgetViewBuilder::new()
                 .line1_normal("Hi Gain")
                 .line2_normal("zero")
                 .line1_shift("HiSides")
                 .line2_shift("zero")
                 .color_normal(color::RED)
-                .color_shift(color::PINK),
+                .color_shift(color::PINK)
+                .build(),
             gain: 0.0,
             sides_gain: 0.0,
             band_mode: BandMode::Bell,
@@ -1059,9 +1076,9 @@ impl Widget for HiGainWidget {
     }
     fn handle_snapshot(&mut self, snapshot: &ChannelStripSnapshot) -> Option<DownstreamOutcome> {
         if snapshot.eq_enabled == Some(true) {
-            self.view.mode = WidgetMode::Normal;
+            self.set_mode(WidgetMode::Normal);
         } else {
-            self.view.mode = WidgetMode::Disabled;
+            self.set_mode(WidgetMode::Disabled);
         }
         None
     }
@@ -1106,7 +1123,7 @@ impl Widget for HiGainWidget {
     }
 
     fn handle_encoder_turn(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
-        match self.view.mode {
+        match self.mode() {
             WidgetMode::Disabled => None,
             WidgetMode::Normal | WidgetMode::Shift => {
                 self.gain = apply_accel_center(self.gain, turn);
@@ -1132,11 +1149,11 @@ impl Widget for HiGainWidget {
     fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) -> UpstreamOutcome {
         match msg {
             ChannelStripMsg::EnableEq(_) => {
-                self.view.mode = WidgetMode::Normal;
+                self.set_mode(WidgetMode::Normal);
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             ChannelStripMsg::DisableEq => {
-                self.view.mode = WidgetMode::Disabled;
+                self.set_mode(WidgetMode::Disabled);
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             _ => UpstreamOutcome::default(),
@@ -1173,14 +1190,15 @@ impl Widget for EqPosWidget {
         const DEFAULT_EQ_TYPE: EqType = EqType::Digital;
         Self {
             hw_idx,
-            view: WidgetView::new()
+            view: WidgetViewBuilder::new()
                 .line1_normal(DEFAULT_EQ_POS.as_str())
                 .line2_normal(DEFAULT_EQ_IN.as_str())
                 .line1_shift("CmpOrdr")
                 .line2_shift(DEFAULT_COMP_ORDER.as_str())
                 .color_normal(color::BLACK)
                 .color_shift(color::BLACK)
-                .starting_mode(WidgetMode::Normal),
+                .starting_mode(WidgetMode::Normal)
+                .build(),
             eq_pos: DEFAULT_EQ_POS,
             eq_in: DEFAULT_EQ_IN,
             comp_order: DEFAULT_COMP_ORDER,
@@ -1197,7 +1215,7 @@ impl Widget for EqPosWidget {
 
     fn on_click(&mut self) -> Option<DownstreamOutcome> {
         self.eq_in.next();
-        self.view.line2_normal = self.eq_in.as_str().to_string();
+        self.set_line2(Disp::Normal, self.eq_in.as_str());
         Some(match self.eq_in {
             EqBypass::IN => DownstreamOutcome::default()
                 .upstream(ChannelStripMsg::EnableEq(self.eq_type))
@@ -1209,11 +1227,11 @@ impl Widget for EqPosWidget {
     }
 
     fn handle_encoder_turn(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
-        match self.view.mode {
+        match self.mode() {
             WidgetMode::Disabled => None,
             WidgetMode::Normal | WidgetMode::Press => {
                 self.eq_pos = self.eq_pos.step(turn);
-                self.view.line1_normal = self.eq_pos.as_str().to_string();
+                self.set_line1(Disp::Normal, self.eq_pos.as_str());
                 Some(
                     DownstreamOutcome::default()
                         .upstream(ChannelStripMsg::EqPos(self.eq_pos))
@@ -1222,7 +1240,7 @@ impl Widget for EqPosWidget {
             }
             WidgetMode::Shift | WidgetMode::ShiftPress => {
                 self.comp_order = self.comp_order.step(turn);
-                self.view.line2_shift = self.comp_order.as_str().to_string();
+                self.set_line2(Disp::Shift, self.comp_order.as_str());
                 Some(
                     DownstreamOutcome::default()
                         .upstream(ChannelStripMsg::CompOrder(self.comp_order))
@@ -1272,7 +1290,7 @@ impl Widget for CompThreshWidget {
     fn new(hw_idx: usize) -> Self {
         Self {
             hw_idx,
-            view: WidgetView::new()
+            view: WidgetViewBuilder::new()
                 .line1_disabled(DEFAULT_COMP1_TYPE.as_str())
                 .line2_disabled("EblCmp1")
                 .line1_normal("CompThr")
@@ -1280,7 +1298,8 @@ impl Widget for CompThreshWidget {
                 .line1_shift("Cmp2Thr")
                 .line2_shift("20ms") //TODO:
                 .color_normal(COMP1_COLOR)
-                .color_shift(COMP2_COLOR),
+                .color_shift(COMP2_COLOR)
+                .build(),
             comp1_enabled: false,
             comp2_enabled: false,
             comp1_thresh: 0.5,
@@ -1293,10 +1312,10 @@ impl Widget for CompThreshWidget {
     }
 
     fn on_click(&mut self) -> Option<DownstreamOutcome> {
-        match self.view.mode {
+        match self.mode() {
             WidgetMode::Disabled => {
                 self.comp1_enabled = true;
-                self.view.mode = WidgetMode::Normal;
+                self.set_mode(WidgetMode::Normal);
                 Some(
                     DownstreamOutcome::default()
                         .upstream(ChannelStripMsg::EnableComp1(self.comp1_type))
@@ -1314,8 +1333,8 @@ impl Widget for CompThreshWidget {
     fn handle_snapshot(&mut self, snapshot: &ChannelStripSnapshot) -> Option<DownstreamOutcome> {
         if let Some(comp1_enabled) = snapshot.comp1_enabled {
             self.comp1_enabled = comp1_enabled;
-            if self.view.mode == WidgetMode::Disabled && self.comp1_enabled {
-                self.view.mode = WidgetMode::Normal;
+            if self.mode() == WidgetMode::Disabled && self.comp1_enabled {
+                self.set_mode(WidgetMode::Normal);
             }
         }
         if let Some(comp2_enabled) = snapshot.comp2_enabled {
@@ -1334,7 +1353,7 @@ impl Widget for CompThreshWidget {
     }
 
     fn handle_encoder_turn(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
-        match self.view.mode {
+        match self.mode() {
             WidgetMode::Disabled => None,
             WidgetMode::Normal => {
                 self.comp1_thresh = apply_accel(self.comp1_thresh, turn);
@@ -1372,11 +1391,11 @@ impl Widget for CompThreshWidget {
     fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) -> UpstreamOutcome {
         match msg {
             ChannelStripMsg::EnableComp1(_) => {
-                self.view.mode = WidgetMode::Normal;
+                self.set_mode(WidgetMode::Normal);
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             ChannelStripMsg::DisableComp1 => {
-                self.view.mode = WidgetMode::Disabled;
+                self.set_mode(WidgetMode::Disabled);
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             // TODO: need to do something about this but it gets a little tricky
@@ -1417,13 +1436,14 @@ impl Widget for CompRatWidget {
     fn new(hw_idx: usize) -> Self {
         Self {
             hw_idx,
-            view: WidgetView::new()
+            view: WidgetViewBuilder::new()
                 .line1_normal("CompRat")
                 .line2_normal("200ms") //TODO:
                 .line1_shift("Cmp2Rat")
                 .line2_shift("200ms") //TODO:
                 .color_normal(COMP1_COLOR)
-                .color_shift(COMP2_COLOR),
+                .color_shift(COMP2_COLOR)
+                .build(),
             comp1_ratio: 0.5,
             comp2_ratio: 0.5,
             comp1_release: 0.5,
@@ -1435,10 +1455,10 @@ impl Widget for CompRatWidget {
 
     fn handle_snapshot(&mut self, snapshot: &ChannelStripSnapshot) -> Option<DownstreamOutcome> {
         if let Some(comp1_enabled) = snapshot.comp1_enabled
-            && self.view.mode == WidgetMode::Disabled
+            && self.mode() == WidgetMode::Disabled
             && comp1_enabled
         {
-            self.view.mode = WidgetMode::Normal;
+            self.set_mode(WidgetMode::Normal);
         }
         if let Some(comp1_type) = snapshot.comp1_type {
             self.comp1_type = comp1_type;
@@ -1450,7 +1470,7 @@ impl Widget for CompRatWidget {
     }
 
     fn handle_encoder_turn(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
-        match self.view.mode {
+        match self.mode() {
             WidgetMode::Disabled => None,
             WidgetMode::Normal => {
                 self.comp1_ratio = apply_accel(self.comp1_ratio, turn);
@@ -1488,11 +1508,11 @@ impl Widget for CompRatWidget {
     fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) -> UpstreamOutcome {
         match msg {
             ChannelStripMsg::EnableComp1(_) => {
-                self.view.mode = WidgetMode::Normal;
+                self.set_mode(WidgetMode::Normal);
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             ChannelStripMsg::DisableComp1 => {
-                self.view.mode = WidgetMode::Disabled;
+                self.set_mode(WidgetMode::Disabled);
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             // TODO: need to do something about this but it gets a little tricky
@@ -1533,13 +1553,14 @@ impl Widget for CompMkpWidget {
     fn new(hw_idx: usize) -> Self {
         Self {
             hw_idx,
-            view: WidgetView::new()
+            view: WidgetViewBuilder::new()
                 .line1_normal("CompMkp")
                 .line2_normal("SideFreq") //TODO:
                 .line1_shift("Cmp2Mkp")
                 .line2_shift("SideFreq") //TODO:
                 .color_normal(COMP1_COLOR)
-                .color_shift(COMP2_COLOR),
+                .color_shift(COMP2_COLOR)
+                .build(),
             comp1_makeup: 0.5,
             comp2_makeup: 0.5,
             comp1_sidechain_freq: 0.5,
@@ -1551,10 +1572,10 @@ impl Widget for CompMkpWidget {
 
     fn handle_snapshot(&mut self, snapshot: &ChannelStripSnapshot) -> Option<DownstreamOutcome> {
         if let Some(comp1_enabled) = snapshot.comp1_enabled
-            && self.view.mode == WidgetMode::Disabled
+            && self.mode() == WidgetMode::Disabled
             && comp1_enabled
         {
-            self.view.mode = WidgetMode::Normal;
+            self.set_mode(WidgetMode::Normal);
         }
         if let Some(comp1_type) = snapshot.comp1_type {
             self.comp1_type = comp1_type;
@@ -1566,7 +1587,7 @@ impl Widget for CompMkpWidget {
     }
 
     fn handle_encoder_turn(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
-        match self.view.mode {
+        match self.mode() {
             WidgetMode::Disabled => None,
             WidgetMode::Normal => {
                 self.comp1_makeup = apply_accel_center(self.comp1_makeup, turn);
@@ -1604,11 +1625,11 @@ impl Widget for CompMkpWidget {
     fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) -> UpstreamOutcome {
         match msg {
             ChannelStripMsg::EnableComp1(_) => {
-                self.view.mode = WidgetMode::Normal;
+                self.set_mode(WidgetMode::Normal);
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             ChannelStripMsg::DisableComp1 => {
-                self.view.mode = WidgetMode::Disabled;
+                self.set_mode(WidgetMode::Disabled);
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             // TODO: need to do something about this but it gets a little tricky
@@ -1648,13 +1669,14 @@ impl Widget for CompTypeWidget {
         const DEFAULT_COMP2_BYPASS: CompBypass = CompBypass::OUT;
         Self {
             hw_idx,
-            view: WidgetView::new()
+            view: WidgetViewBuilder::new()
                 .line1_normal(DEFAULT_COMP1_TYPE.as_str())
                 .line2_normal(DEFAULT_COMP1_BYPASS.as_str())
                 .line1_shift(DEFAULT_COMP2_TYPE.as_str())
                 .line2_shift(DEFAULT_COMP2_BYPASS.as_str())
                 .color_normal(COMP1_COLOR)
-                .color_shift(COMP2_COLOR),
+                .color_shift(COMP2_COLOR)
+                .build(),
             comp1_type: DEFAULT_COMP1_TYPE,
             comp2_type: DEFAULT_COMP2_TYPE,
             comp1_in: CompBypass::IN,
@@ -1664,7 +1686,7 @@ impl Widget for CompTypeWidget {
 
     fn on_click(&mut self) -> Option<DownstreamOutcome> {
         self.comp1_in.next();
-        self.view.line2_normal = self.comp1_in.as_str().to_string();
+        self.set_line2(Disp::Normal, self.comp1_in.as_str());
         Some(match self.comp1_in {
             CompBypass::IN => DownstreamOutcome::default()
                 .upstream(ChannelStripMsg::EnableComp1(self.comp1_type))
@@ -1677,7 +1699,7 @@ impl Widget for CompTypeWidget {
 
     fn on_shift_click(&mut self) -> Option<DownstreamOutcome> {
         self.comp2_in.next();
-        self.view.line2_shift = self.comp2_in.as_str().to_string();
+        self.set_line2(Disp::Shift, self.comp2_in.as_str());
         Some(match self.comp2_in {
             CompBypass::IN => DownstreamOutcome::default()
                 .upstream(ChannelStripMsg::EnableComp2(self.comp2_type))
@@ -1689,11 +1711,11 @@ impl Widget for CompTypeWidget {
     }
 
     fn handle_encoder_turn(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
-        match self.view.mode {
+        match self.mode() {
             WidgetMode::Disabled => None,
             WidgetMode::Normal => {
                 self.comp1_type = self.comp1_type.step(turn);
-                self.view.line1_normal = self.comp1_type.as_str().to_string();
+                self.set_line1(Disp::Normal, self.comp1_type.as_str());
                 Some(
                     DownstreamOutcome::default()
                         .upstream(ChannelStripMsg::CompType(self.comp1_type))
@@ -1702,7 +1724,7 @@ impl Widget for CompTypeWidget {
             }
             WidgetMode::Shift => {
                 self.comp2_type = self.comp2_type.step(turn);
-                self.view.line1_shift = self.comp2_type.as_str().to_string();
+                self.set_line1(Disp::Shift, self.comp2_type.as_str());
                 Some(
                     DownstreamOutcome::default()
                         .upstream(ChannelStripMsg::Comp2Type(self.comp2_type))
@@ -1716,11 +1738,11 @@ impl Widget for CompTypeWidget {
     fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) -> UpstreamOutcome {
         match msg {
             ChannelStripMsg::EnableComp1(_) => {
-                self.view.mode = WidgetMode::Normal;
+                self.set_mode(WidgetMode::Normal);
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             ChannelStripMsg::DisableComp1 => {
-                self.view.mode = WidgetMode::Disabled;
+                self.set_mode(WidgetMode::Disabled);
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             // TODO: need to do something about this but it gets a little tricky
@@ -1759,13 +1781,14 @@ impl Widget for SatWidget {
         const DEFAULT_SAT_IN: SaturationBypass = SaturationBypass::IN;
         Self {
             hw_idx,
-            view: WidgetView::new()
+            view: WidgetViewBuilder::new()
                 .line1_normal("Saturation")
                 .line2_normal(DEFAULT_SAT_TYPE.as_str())
                 .line1_shift("Saturation")
                 .line2_shift(DEFAULT_SAT_IN.as_str())
                 .color_normal(color::ORANGE)
-                .color_shift(color::ORANGE),
+                .color_shift(color::ORANGE)
+                .build(),
             sat_drive: 0.5,
             sat_in: SaturationBypass::IN,
             sat_type: SaturationType::Tape,
@@ -1773,7 +1796,7 @@ impl Widget for SatWidget {
     }
     fn on_shift_click(&mut self) -> Option<DownstreamOutcome> {
         self.sat_in.next();
-        self.view.line2_normal = self.sat_in.as_str().to_string();
+        self.set_line2(Disp::Normal, self.sat_in.as_str());
         Some(match self.sat_in {
             SaturationBypass::IN => DownstreamOutcome::default()
                 .upstream(ChannelStripMsg::EnableSaturation(self.sat_type))
@@ -1784,7 +1807,7 @@ impl Widget for SatWidget {
         })
     }
     fn handle_encoder_turn(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
-        match self.view.mode {
+        match self.mode() {
             WidgetMode::Disabled => None,
             WidgetMode::Normal | WidgetMode::Shift => {
                 self.sat_drive = apply_accel_center(self.sat_drive, turn);
@@ -1797,7 +1820,7 @@ impl Widget for SatWidget {
             }
             WidgetMode::Press => {
                 self.sat_type = self.sat_type.step(turn);
-                self.view.line2_normal = self.sat_type.as_str().to_string();
+                self.set_line2(Disp::Normal, self.sat_type.as_str());
                 Some(
                     DownstreamOutcome::default()
                         .upstream(ChannelStripMsg::SaturationType(self.sat_type))
@@ -1810,11 +1833,11 @@ impl Widget for SatWidget {
     fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) -> UpstreamOutcome {
         match msg {
             ChannelStripMsg::EnableSaturation(_) => {
-                self.view.mode = WidgetMode::Normal;
+                self.set_mode(WidgetMode::Normal);
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             ChannelStripMsg::DisableSaturation => {
-                self.view.mode = WidgetMode::Disabled;
+                self.set_mode(WidgetMode::Disabled);
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             _ => UpstreamOutcome::default(),
@@ -1844,14 +1867,15 @@ impl Widget for GainWidget {
     fn new(hw_idx: usize) -> Self {
         Self {
             hw_idx,
-            view: WidgetView::new()
+            view: WidgetViewBuilder::new()
                 .line1_normal("Gain")
                 .line2_normal("Trim")
                 .line1_shift("Gain")
                 .line2_shift("Trim")
                 .color_normal(color::BLACK)
                 .color_shift(color::BLACK)
-                .starting_mode(WidgetMode::Normal),
+                .starting_mode(WidgetMode::Normal)
+                .build(),
             gain: 0.5,
             interface_gain: 0.5,
             trim: 0.5,
@@ -1860,7 +1884,7 @@ impl Widget for GainWidget {
 
     // TODO:
     fn handle_encoder_turn(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
-        match self.view.mode {
+        match self.mode() {
             WidgetMode::Disabled => None,
             WidgetMode::Normal | WidgetMode::Shift => {
                 self.gain = apply_accel_center(self.gain, turn);

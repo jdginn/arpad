@@ -2,21 +2,10 @@ use crossbeam_channel::{Receiver, Sender, select, tick};
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct TimerKey {
-    pub encoder_idx: u8, // 0..15
-}
-
 #[derive(Debug, Clone)]
-pub enum SchedulerCmd<T> {
-    Schedule {
-        key: TimerKey,
-        delay: Duration,
-        msg: T,
-    },
-    Cancel {
-        key: TimerKey,
-    },
+pub enum SchedulerCmd<T, K> {
+    Schedule { key: K, delay: Duration, msg: T },
+    Cancel { key: K },
     ClearAll,
     Shutdown,
 }
@@ -27,18 +16,22 @@ struct Pending<T> {
     msg: T,
 }
 
-pub fn run_scheduler<T: Send + Clone + 'static>(
-    cmd_rx: Receiver<SchedulerCmd<T>>,
+pub fn run_scheduler<
+    K: Eq + std::fmt::Debug + std::hash::Hash + Send + 'static + Clone,
+    T: Send + Clone + 'static,
+>(
+    cmd_rx: Receiver<SchedulerCmd<T, K>>,
     out_tx: Sender<T>,
     poll_every: Duration, // e.g. 25-50ms
 ) {
     let ticker = tick(poll_every);
-    let mut pending: HashMap<TimerKey, Pending<T>> = HashMap::new();
+    let mut pending: HashMap<K, Pending<T>> = HashMap::new();
 
     loop {
         select! {
             recv(cmd_rx) -> cmd => match cmd {
                 Ok(SchedulerCmd::Schedule { key, delay, msg }) => {
+                    println!("Got schedule command for key {:?} with delay {:?}", key, delay);
                     // replace existing timer for this key (debounce/latest-wins)
                     pending.insert(key, Pending { due: Instant::now() + delay, msg });
                 }
@@ -57,10 +50,9 @@ pub fn run_scheduler<T: Send + Clone + 'static>(
                 let now = Instant::now();
 
                 // collect due keys first to avoid borrow issues
-                let due_keys: Vec<TimerKey> = pending.iter()
-                    .filter_map(|(k, p)| (p.due <= now).then_some(k.clone()))
+                let due_keys: Vec<K> = pending.iter()
+                    .filter_map(|(k, p)| (p.due <= now).then_some((*k).clone()))
                     .collect();
-
                 for key in due_keys {
                     if let Some(p) = pending.remove(&key) {
                         // if receiver is gone, shut down scheduler

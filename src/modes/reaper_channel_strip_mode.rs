@@ -1,18 +1,20 @@
 use std::collections::HashMap;
 
+use crossbeam_channel::{Receiver, select};
 use uuid::Uuid;
 
 use crate::midi::v1m;
 use crate::modes::mode_manager::{
     DownstreamIo, ModeAction, ModeHandler, ToV1m, TransitionRequest, UpstreamIo,
 };
-use crate::modes::reaper_channel_strip_router::ChannelStripRouter;
+use crate::modes::reaper_channel_strip_router::{ChannelStripMsg, ChannelStripRouter};
 use crate::modes::reaper_channel_strip_widgets as widgets;
 use crate::modes::reaper_channel_strip_widgets::{
     ChannelStripWidget, DownstreamOutcome, UpstreamOutcome,
 };
 use crate::modes::reaper_faders_buttons_core::VolumeFadersCore;
-use crate::modes::widget::{Dirty, EncoderTurn, Widget};
+use crate::modes::timer_scheduler;
+use crate::modes::widget::{Dirty, EncoderTurn, SchedulableMsg, TimerKey, Widget};
 use crate::track;
 
 struct Widgets {
@@ -171,10 +173,26 @@ pub struct ChannelStripMode {
 
     widgets: Widgets,
     dirty: Dirty,
+
+    timer_cmd_tx:
+        crossbeam_channel::Sender<timer_scheduler::SchedulerCmd<SchedulableMsg, TimerKey>>,
+    timer_out_rx: crossbeam_channel::Receiver<SchedulableMsg>,
 }
 
 impl ChannelStripMode {
     pub fn new(num_channels: usize, channel_offset: usize, selected_track_guid: Uuid) -> Self {
+        let (timer_cmd_tx, timer_cmd_rx) = crossbeam_channel::bounded(128);
+        let (timer_out_tx, timer_out_rx) = crossbeam_channel::bounded(128);
+
+        // FIXME: graceful shutdown!
+        std::thread::spawn(move || {
+            timer_scheduler::run_scheduler(
+                timer_cmd_rx,
+                timer_out_tx,
+                std::time::Duration::from_millis(100),
+            );
+        });
+
         ChannelStripMode {
             core: VolumeFadersCore::new(num_channels, 1),
             num_channels,
@@ -183,6 +201,8 @@ impl ChannelStripMode {
             widgets: Widgets::new(),
             selected_track_guid,
             dirty: Dirty::default() | Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR,
+            timer_cmd_tx,
+            timer_out_rx,
         }
     }
 
@@ -242,6 +262,9 @@ impl ChannelStripMode {
                 io.send_to_reaper(tm);
             }
         }
+        for m in outcome.scheduled_msgs {
+            self.timer_cmd_tx.send(m).unwrap();
+        }
     }
 
     fn apply_upstream_outcome(&mut self, outcome: UpstreamOutcome, io: &mut dyn ToV1m) {
@@ -261,6 +284,21 @@ impl ChannelStripMode {
 
 impl ModeHandler for ChannelStripMode {
     fn on_tick(&mut self, io: &mut dyn DownstreamIo) -> ModeAction {
+        // Handle any timer messages previously enqueued by a widget
+        if let Ok(scheduled_msg) = self.timer_out_rx.try_recv() {
+            println!("Timer msg: {:?}", scheduled_msg);
+            let mut outcomes = Vec::new();
+            for w in self.widgets.iter_mut() {
+                if let Some(outcome) = w.handle_scheduled_msg(scheduled_msg) {
+                    println!("Outcome: {:?}", outcome);
+                    outcomes.push(outcome)
+                }
+            }
+            for outcome in outcomes {
+                self.apply_downstream_outcome(outcome, io);
+            }
+        }
+
         if self.dirty.intersects(Dirty::LINE1) {
             let mut msgs = vec![];
             for (i, w) in self.widgets.iter().enumerate() {
