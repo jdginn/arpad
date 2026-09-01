@@ -1,4 +1,4 @@
-use crate::modes::reaper_channel_strip_router::EqMsg;
+use crate::modes::reaper_channel_strip_router::{EqMsg, EqMsgFormatted};
 use crate::modes::reaper_fx::rea_eq;
 use crate::modes::reaper_fx_adapters::FxAdapterTyped;
 
@@ -6,6 +6,7 @@ pub struct ReaEqAdapter;
 
 impl FxAdapterTyped for ReaEqAdapter {
     type Msg = EqMsg;
+    type FormattedMsg = EqMsgFormatted;
 
     fn id(&self) -> &'static str {
         rea_eq::FX_NAME
@@ -99,6 +100,33 @@ impl FxAdapterTyped for ReaEqAdapter {
             Some(rea_eq::Param::FreqHighShelf4(val)) => vec![EqMsg::HighFreq(val)],
             Some(rea_eq::Param::GainHighShelf4(val)) => vec![EqMsg::HighGain(val)],
             Some(rea_eq::Param::BWHighShelf4(val)) => vec![EqMsg::HighQ(val)],
+            _ => vec![],
+        }
+    }
+
+    fn from_track_formatted_typed(
+        &self,
+        msg: crate::track::FXParamValueFormatted,
+    ) -> Vec<EqMsgFormatted> {
+        match rea_eq::decode_formatted_trackmsg(msg) {
+            Some(rea_eq::ParamFormatted::FreqLowShelf(val)) => {
+                vec![EqMsgFormatted::LowFreq(val)]
+            }
+            Some(rea_eq::ParamFormatted::GainLowShelf(val)) => vec![EqMsgFormatted::LowGain(val)],
+            Some(rea_eq::ParamFormatted::BWLowShelf(val)) => vec![EqMsgFormatted::LowQ(val)],
+            Some(rea_eq::ParamFormatted::FreqBand2(val)) => vec![EqMsgFormatted::LmFreq(val)],
+            Some(rea_eq::ParamFormatted::GainBand2(val)) => vec![EqMsgFormatted::LmGain(val)],
+            Some(rea_eq::ParamFormatted::BWBand2(val)) => vec![EqMsgFormatted::LmQ(val)],
+            Some(rea_eq::ParamFormatted::FreqBand3(val)) => vec![EqMsgFormatted::HmFreq(val)],
+            Some(rea_eq::ParamFormatted::GainBand3(val)) => vec![EqMsgFormatted::HmGain(val)],
+            Some(rea_eq::ParamFormatted::BWBand3(val)) => vec![EqMsgFormatted::HmQ(val)],
+            Some(rea_eq::ParamFormatted::FreqHighShelf4(val)) => {
+                vec![EqMsgFormatted::HighFreq(val)]
+            }
+            Some(rea_eq::ParamFormatted::GainHighShelf4(val)) => {
+                vec![EqMsgFormatted::HighGain(val)]
+            }
+            Some(rea_eq::ParamFormatted::BWHighShelf4(val)) => vec![EqMsgFormatted::HighQ(val)],
             _ => vec![],
         }
     }

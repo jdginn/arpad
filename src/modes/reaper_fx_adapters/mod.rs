@@ -1,6 +1,6 @@
 use uuid::Uuid;
 
-use crate::modes::reaper_channel_strip_router::RoutableMsg;
+use crate::modes::reaper_channel_strip_router::{FormattedMsg, RoutableMsg};
 use crate::track;
 
 pub mod rea_eq;
@@ -12,14 +12,20 @@ pub trait FxAdapterDyn: Send + Sync {
     fn fx_names(&self) -> &'static [&'static str]; // acceptable plugin display names
     fn to_track_dyn(&self, track: Uuid, fx_index: i32, msg: RoutableMsg) -> Vec<track::TrackMsg>;
     fn from_track_dyn(&self, msg: track::FXParamValue) -> Vec<RoutableMsg>;
+    fn from_track_formatted_dyn(&self, msg: track::FXParamValueFormatted) -> Vec<FormattedMsg>;
 }
 
 pub trait FxAdapterTyped {
     type Msg: Copy; // EqMsg, CompMsg, etc.
+    type FormattedMsg: Clone;
     fn id(&self) -> &'static str;
     fn fx_names(&self) -> &'static [&'static str];
     fn to_track_typed(&self, track: Uuid, fx_index: i32, msg: Self::Msg) -> Vec<track::TrackMsg>;
     fn from_track_typed(&self, msg: track::FXParamValue) -> Vec<Self::Msg>;
+    fn from_track_formatted_typed(
+        &self,
+        msg: track::FXParamValueFormatted,
+    ) -> Vec<Self::FormattedMsg>;
 }
 
 /// Generates `FxAdapterDyn` impl by bridging a typed adapter (`FxAdapterTyped`) to a
@@ -69,6 +75,17 @@ macro_rules! impl_fx_adapter_dyn_bridge {
                 <Self as FxAdapterTyped>::from_track_typed(self, msg)
                     .into_iter()
                     .map(RoutableMsg::$variant)
+                    .collect()
+            }
+
+            #[inline]
+            fn from_track_formatted_dyn(
+                &self,
+                msg: crate::track::FXParamValueFormatted,
+            ) -> Vec<FormattedMsg> {
+                <Self as FxAdapterTyped>::from_track_formatted_typed(self, msg)
+                    .into_iter()
+                    .map(FormattedMsg::$variant)
                     .collect()
             }
         }

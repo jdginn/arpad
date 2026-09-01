@@ -35,6 +35,7 @@ pub enum TrackMsg {
     InstantiateFX(InstantiateFX),
     FXParamName(FXParamName),
     FXParamValue(FXParamValue),
+    FXParamValueFormatted(FXParamValueFormatted),
     FXParamMin(FXParamMin),
     FXParamMax(FXParamMax),
     TrackData(TrackData),
@@ -65,6 +66,7 @@ pub enum DataMsg {
     FXDeleted(FXDeleted),
     FXParamName(FXParamName),
     FXParamValue(FXParamValue),
+    FXParamValueFormatted(FXParamValueFormatted),
     FXParamMin(FXParamMin),
     FXParamMax(FXParamMax),
     TrackData(TrackData),
@@ -94,6 +96,7 @@ impl TryFrom<TrackMsg> for DataMsg {
             TrackMsg::FXDeleted(x) => Ok(DataMsg::FXDeleted(x)),
             TrackMsg::FXParamName(x) => Ok(DataMsg::FXParamName(x)),
             TrackMsg::FXParamValue(x) => Ok(DataMsg::FXParamValue(x)),
+            TrackMsg::FXParamValueFormatted(x) => Ok(DataMsg::FXParamValueFormatted(x)),
             TrackMsg::FXParamMin(x) => Ok(DataMsg::FXParamMin(x)),
             TrackMsg::FXParamMax(x) => Ok(DataMsg::FXParamMax(x)),
             TrackMsg::TrackData(x) => Ok(DataMsg::TrackData(x)),
@@ -290,6 +293,15 @@ pub struct FXParamValue {
     pub value: f32,
 }
 
+#[derive(Clone, Debug, Coalescible)]
+pub struct FXParamValueFormatted {
+    pub track_guid: Uuid,
+    pub fx_index: i32,
+    pub param_index: i32,
+    #[data]
+    pub formatted_value: String,
+}
+
 #[derive(Copy, Clone, Debug, Coalescible)]
 pub struct FXParamMin {
     pub track_guid: Uuid,
@@ -340,6 +352,7 @@ impl FXData {
             self.params.push(FXParamData {
                 param_index: self.params.len() as i32,
                 value: 0.0,
+                formatted_value: None,
                 min: 0.0,
                 max: 1.0,
             });
@@ -352,6 +365,7 @@ impl FXData {
 pub struct FXParamData {
     pub param_index: i32,
     pub value: f32,
+    pub formatted_value: Option<String>,
     pub min: f32,
     pub max: f32,
 }
@@ -1033,6 +1047,16 @@ impl TrackManager {
                 {
                     if let Some(param) = fx.get_param_data(msg.param_index) {
                         param.value = msg.value;
+                    }
+                }
+            }
+            DataMsg::FXParamValueFormatted(msg) => {
+                if let Some(fx) = self
+                    .get_or_create_track(msg.track_guid)
+                    .get_fx_data(msg.fx_index)
+                {
+                    if let Some(param) = fx.get_param_data(msg.param_index) {
+                        param.formatted_value = Some(msg.formatted_value.clone());
                     }
                 }
             }

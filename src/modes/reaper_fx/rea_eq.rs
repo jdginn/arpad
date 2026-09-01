@@ -25,6 +25,28 @@ pub enum Param {
     Wet(f32),
     Delta(f32),
 }
+#[derive(Debug, Clone, PartialEq)]
+pub enum ParamFormatted {
+    FreqLowShelf(String),
+    GainLowShelf(String),
+    BWLowShelf(String),
+    FreqBand2(String),
+    GainBand2(String),
+    BWBand2(String),
+    FreqBand3(String),
+    GainBand3(String),
+    BWBand3(String),
+    FreqHighShelf4(String),
+    GainHighShelf4(String),
+    BWHighShelf4(String),
+    FreqHighPass5(String),
+    GainHighPass5(String),
+    BWHighPass5(String),
+    GlobalGain(String),
+    Bypass(String),
+    Wet(String),
+    Delta(String),
+}
 pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::TrackMsg {
     match param {
         Param::FreqLowShelf(value) => track::FXParamValue {
@@ -183,6 +205,30 @@ pub fn decode_trackmsg(msg: track::FXParamValue) -> Option<Param> {
         16 => Some(Param::Bypass(msg.value)),
         17 => Some(Param::Wet(msg.value)),
         18 => Some(Param::Delta(msg.value)),
+        _ => None,
+    }
+}
+pub fn decode_formatted_trackmsg(msg: track::FXParamValueFormatted) -> Option<ParamFormatted> {
+    match msg.param_index {
+        0 => Some(ParamFormatted::FreqLowShelf(msg.formatted_value)),
+        1 => Some(ParamFormatted::GainLowShelf(msg.formatted_value)),
+        2 => Some(ParamFormatted::BWLowShelf(msg.formatted_value)),
+        3 => Some(ParamFormatted::FreqBand2(msg.formatted_value)),
+        4 => Some(ParamFormatted::GainBand2(msg.formatted_value)),
+        5 => Some(ParamFormatted::BWBand2(msg.formatted_value)),
+        6 => Some(ParamFormatted::FreqBand3(msg.formatted_value)),
+        7 => Some(ParamFormatted::GainBand3(msg.formatted_value)),
+        8 => Some(ParamFormatted::BWBand3(msg.formatted_value)),
+        9 => Some(ParamFormatted::FreqHighShelf4(msg.formatted_value)),
+        10 => Some(ParamFormatted::GainHighShelf4(msg.formatted_value)),
+        11 => Some(ParamFormatted::BWHighShelf4(msg.formatted_value)),
+        12 => Some(ParamFormatted::FreqHighPass5(msg.formatted_value)),
+        13 => Some(ParamFormatted::GainHighPass5(msg.formatted_value)),
+        14 => Some(ParamFormatted::BWHighPass5(msg.formatted_value)),
+        15 => Some(ParamFormatted::GlobalGain(msg.formatted_value)),
+        16 => Some(ParamFormatted::Bypass(msg.formatted_value)),
+        17 => Some(ParamFormatted::Wet(msg.formatted_value)),
+        18 => Some(ParamFormatted::Delta(msg.formatted_value)),
         _ => None,
     }
 }

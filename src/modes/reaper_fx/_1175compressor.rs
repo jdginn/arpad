@@ -58,6 +58,18 @@ pub enum Param {
     Wet(f32),
     Delta(f32),
 }
+#[derive(Debug, Clone, PartialEq)]
+pub enum ParamFormatted {
+    Threshold(String),
+    Ratio(String),
+    Gain(String),
+    Attack(String),
+    Release(String),
+    Mix(String),
+    Bypass(String),
+    Wet(String),
+    Delta(String),
+}
 pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::TrackMsg {
     match param {
         Param::Threshold(value) => track::FXParamValue {
@@ -136,6 +148,20 @@ pub fn decode_trackmsg(msg: track::FXParamValue) -> Option<Param> {
         6 => Some(Param::Bypass(msg.value)),
         7 => Some(Param::Wet(msg.value)),
         8 => Some(Param::Delta(msg.value)),
+        _ => None,
+    }
+}
+pub fn decode_formatted_trackmsg(msg: track::FXParamValueFormatted) -> Option<ParamFormatted> {
+    match msg.param_index {
+        0 => Some(ParamFormatted::Threshold(msg.formatted_value)),
+        1 => Some(ParamFormatted::Ratio(msg.formatted_value)),
+        2 => Some(ParamFormatted::Gain(msg.formatted_value)),
+        3 => Some(ParamFormatted::Attack(msg.formatted_value)),
+        4 => Some(ParamFormatted::Release(msg.formatted_value)),
+        5 => Some(ParamFormatted::Mix(msg.formatted_value)),
+        6 => Some(ParamFormatted::Bypass(msg.formatted_value)),
+        7 => Some(ParamFormatted::Wet(msg.formatted_value)),
+        8 => Some(ParamFormatted::Delta(msg.formatted_value)),
         _ => None,
     }
 }

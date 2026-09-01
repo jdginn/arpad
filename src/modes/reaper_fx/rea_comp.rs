@@ -30,6 +30,33 @@ pub enum Param {
     Wet_2(f32),
     Delta(f32),
 }
+#[derive(Debug, Clone, PartialEq)]
+pub enum ParamFormatted {
+    Threshold(String),
+    Ratio(String),
+    Attack(String),
+    Release(String),
+    PreComp(String),
+    Resvd(String),
+    Lowpass(String),
+    Hipass(String),
+    SignIn(String),
+    AudIn(String),
+    Dry(String),
+    Wet(String),
+    FilterPreview(String),
+    RMSSize(String),
+    Knee(String),
+    AutoMakeUpGain(String),
+    AutoRelease(String),
+    LegacyAttackKneeOptions(String),
+    DeprecatedBrokenAntiAlias(String),
+    MultichannelMode(String),
+    MeteringIndex(String),
+    Bypass(String),
+    Wet_2(String),
+    Delta(String),
+}
 pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::TrackMsg {
     match param {
         Param::Threshold(value) => track::FXParamValue {
@@ -228,6 +255,37 @@ pub fn decode_trackmsg(msg: track::FXParamValue) -> Option<Param> {
         21 => Some(Param::Bypass(msg.value)),
         22 => Some(Param::Wet_2(msg.value)),
         23 => Some(Param::Delta(msg.value)),
+        _ => None,
+    }
+}
+pub fn decode_formatted_trackmsg(msg: track::FXParamValueFormatted) -> Option<ParamFormatted> {
+    match msg.param_index {
+        0 => Some(ParamFormatted::Threshold(msg.formatted_value)),
+        1 => Some(ParamFormatted::Ratio(msg.formatted_value)),
+        2 => Some(ParamFormatted::Attack(msg.formatted_value)),
+        3 => Some(ParamFormatted::Release(msg.formatted_value)),
+        4 => Some(ParamFormatted::PreComp(msg.formatted_value)),
+        5 => Some(ParamFormatted::Resvd(msg.formatted_value)),
+        6 => Some(ParamFormatted::Lowpass(msg.formatted_value)),
+        7 => Some(ParamFormatted::Hipass(msg.formatted_value)),
+        8 => Some(ParamFormatted::SignIn(msg.formatted_value)),
+        9 => Some(ParamFormatted::AudIn(msg.formatted_value)),
+        10 => Some(ParamFormatted::Dry(msg.formatted_value)),
+        11 => Some(ParamFormatted::Wet(msg.formatted_value)),
+        12 => Some(ParamFormatted::FilterPreview(msg.formatted_value)),
+        13 => Some(ParamFormatted::RMSSize(msg.formatted_value)),
+        14 => Some(ParamFormatted::Knee(msg.formatted_value)),
+        15 => Some(ParamFormatted::AutoMakeUpGain(msg.formatted_value)),
+        16 => Some(ParamFormatted::AutoRelease(msg.formatted_value)),
+        17 => Some(ParamFormatted::LegacyAttackKneeOptions(msg.formatted_value)),
+        18 => Some(ParamFormatted::DeprecatedBrokenAntiAlias(
+            msg.formatted_value,
+        )),
+        19 => Some(ParamFormatted::MultichannelMode(msg.formatted_value)),
+        20 => Some(ParamFormatted::MeteringIndex(msg.formatted_value)),
+        21 => Some(ParamFormatted::Bypass(msg.formatted_value)),
+        22 => Some(ParamFormatted::Wet_2(msg.formatted_value)),
+        23 => Some(ParamFormatted::Delta(msg.formatted_value)),
         _ => None,
     }
 }

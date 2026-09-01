@@ -576,6 +576,31 @@ fn main() {
                                             .unwrap();
                                     }
                                 });
+                            // Track FX Param Formatted Value
+                            reaper
+                                .track_fx_param_formatted_value(
+                                    track_guid,
+                                    ctx.fx_idx,
+                                    ctx.param_idx,
+                                )
+                                .bind({
+                                    let a_send = a_send.clone();
+                                    move |fx_param_formatted_value| {
+                                        a_send
+                                            .try_send(
+                                                track::FXParamValueFormatted {
+                                                    track_guid,
+                                                    fx_index: ctx.fx_idx,
+                                                    param_index: ctx.param_idx,
+                                                    formatted_value: fx_param_formatted_value
+                                                        .formatted_value
+                                                        .clone(),
+                                                }
+                                                .into(),
+                                            )
+                                            .unwrap();
+                                    }
+                                });
                             // Track FX Param Min
                             reaper
                                 .track_fx_param_min(track_guid, ctx.fx_idx, ctx.param_idx)

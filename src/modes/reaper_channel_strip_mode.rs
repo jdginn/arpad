@@ -230,6 +230,7 @@ impl ChannelStripMode {
     }
 
     fn apply_downstream_outcome(&mut self, outcome: DownstreamOutcome, io: &mut dyn DownstreamIo) {
+        println!("Applying downstream outcome: {:?}", outcome);
         if let Some(snapshot) = outcome.snapshot {
             for w in self.widgets.iter_mut() {
                 if let Some(o) = w.handle_snapshot(&snapshot) {
@@ -263,6 +264,7 @@ impl ChannelStripMode {
             }
         }
         for m in outcome.scheduled_msgs {
+            println!("Scheduling msg: {:?}", m);
             self.timer_cmd_tx.send(m).unwrap();
         }
     }
@@ -278,6 +280,10 @@ impl ChannelStripMode {
                 }
                 _ => io.send_to_v1m(m),
             }
+        }
+        for m in outcome.scheduled_msgs {
+            println!("Scheduling msg: {:?}", m);
+            self.timer_cmd_tx.send(m).unwrap();
         }
     }
 }
@@ -405,7 +411,7 @@ impl ModeHandler for ChannelStripMode {
                                 let outcomes = self
                                     .widgets
                                     .iter_mut()
-                                    .map(|w| w.handle_message_from_upstream(translated_msg))
+                                    .map(|w| w.handle_message_from_upstream(translated_msg.clone()))
                                     .collect::<Vec<_>>();
                                 outcomes.iter().for_each(|outcome| {
                                     self.apply_upstream_outcome(outcome.clone(), io)

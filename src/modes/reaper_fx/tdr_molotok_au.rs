@@ -137,6 +137,32 @@ pub enum Param {
     Wet(f32),
     Delta_2(f32),
 }
+#[derive(Debug, Clone, PartialEq)]
+pub enum ParamFormatted {
+    SCFilterFreq(String),
+    SCFilterOn(String),
+    Attack(String),
+    Mode(String),
+    Release(String),
+    Ratio(String),
+    Thresh(String),
+    Knee(String),
+    Makeup(String),
+    DryMix(String),
+    Output(String),
+    StereoMode(String),
+    Quality(String),
+    Bypass(String),
+    SidechainMode(String),
+    Delta(String),
+    MeterRange(String),
+    MeterMode(String),
+    MeterSource(String),
+    MeterSpeed(String),
+    Bypass_2(String),
+    Wet(String),
+    Delta_2(String),
+}
 pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::TrackMsg {
     match param {
         Param::SCFilterFreq(value) => track::FXParamValue {
@@ -327,6 +353,34 @@ pub fn decode_trackmsg(msg: track::FXParamValue) -> Option<Param> {
         20 => Some(Param::Bypass_2(msg.value)),
         21 => Some(Param::Wet(msg.value)),
         22 => Some(Param::Delta_2(msg.value)),
+        _ => None,
+    }
+}
+pub fn decode_formatted_trackmsg(msg: track::FXParamValueFormatted) -> Option<ParamFormatted> {
+    match msg.param_index {
+        0 => Some(ParamFormatted::SCFilterFreq(msg.formatted_value)),
+        1 => Some(ParamFormatted::SCFilterOn(msg.formatted_value)),
+        2 => Some(ParamFormatted::Attack(msg.formatted_value)),
+        3 => Some(ParamFormatted::Mode(msg.formatted_value)),
+        4 => Some(ParamFormatted::Release(msg.formatted_value)),
+        5 => Some(ParamFormatted::Ratio(msg.formatted_value)),
+        6 => Some(ParamFormatted::Thresh(msg.formatted_value)),
+        7 => Some(ParamFormatted::Knee(msg.formatted_value)),
+        8 => Some(ParamFormatted::Makeup(msg.formatted_value)),
+        9 => Some(ParamFormatted::DryMix(msg.formatted_value)),
+        10 => Some(ParamFormatted::Output(msg.formatted_value)),
+        11 => Some(ParamFormatted::StereoMode(msg.formatted_value)),
+        12 => Some(ParamFormatted::Quality(msg.formatted_value)),
+        13 => Some(ParamFormatted::Bypass(msg.formatted_value)),
+        14 => Some(ParamFormatted::SidechainMode(msg.formatted_value)),
+        15 => Some(ParamFormatted::Delta(msg.formatted_value)),
+        16 => Some(ParamFormatted::MeterRange(msg.formatted_value)),
+        17 => Some(ParamFormatted::MeterMode(msg.formatted_value)),
+        18 => Some(ParamFormatted::MeterSource(msg.formatted_value)),
+        19 => Some(ParamFormatted::MeterSpeed(msg.formatted_value)),
+        20 => Some(ParamFormatted::Bypass_2(msg.formatted_value)),
+        21 => Some(ParamFormatted::Wet(msg.formatted_value)),
+        22 => Some(ParamFormatted::Delta_2(msg.formatted_value)),
         _ => None,
     }
 }

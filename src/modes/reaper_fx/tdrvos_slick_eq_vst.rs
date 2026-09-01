@@ -31,6 +31,34 @@ pub enum Param {
     Wet(f32),
     Delta(f32),
 }
+#[derive(Debug, Clone, PartialEq)]
+pub enum ParamFormatted {
+    LOWGain(String),
+    LOWFreq(String),
+    LOWShape(String),
+    MIDGain(String),
+    MIDFreq(String),
+    HIGHGain(String),
+    HIGHFreq(String),
+    HIGHShape(String),
+    EQModel(String),
+    EQSat(String),
+    HPFreq(String),
+    OUTStage(String),
+    OUTDrive(String),
+    OUTGain(String),
+    Bypass(String),
+    Mode(String),
+    LOWBypass(String),
+    MIDBypass(String),
+    HIGHBypass(String),
+    AutoGain(String),
+    Quality(String),
+    Program(String),
+    Bypass_2(String),
+    Wet(String),
+    Delta(String),
+}
 pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::TrackMsg {
     match param {
         Param::LOWGain(value) => track::FXParamValue {
@@ -237,6 +265,36 @@ pub fn decode_trackmsg(msg: track::FXParamValue) -> Option<Param> {
         22 => Some(Param::Bypass_2(msg.value)),
         23 => Some(Param::Wet(msg.value)),
         24 => Some(Param::Delta(msg.value)),
+        _ => None,
+    }
+}
+pub fn decode_formatted_trackmsg(msg: track::FXParamValueFormatted) -> Option<ParamFormatted> {
+    match msg.param_index {
+        0 => Some(ParamFormatted::LOWGain(msg.formatted_value)),
+        1 => Some(ParamFormatted::LOWFreq(msg.formatted_value)),
+        2 => Some(ParamFormatted::LOWShape(msg.formatted_value)),
+        3 => Some(ParamFormatted::MIDGain(msg.formatted_value)),
+        4 => Some(ParamFormatted::MIDFreq(msg.formatted_value)),
+        5 => Some(ParamFormatted::HIGHGain(msg.formatted_value)),
+        6 => Some(ParamFormatted::HIGHFreq(msg.formatted_value)),
+        7 => Some(ParamFormatted::HIGHShape(msg.formatted_value)),
+        8 => Some(ParamFormatted::EQModel(msg.formatted_value)),
+        9 => Some(ParamFormatted::EQSat(msg.formatted_value)),
+        10 => Some(ParamFormatted::HPFreq(msg.formatted_value)),
+        11 => Some(ParamFormatted::OUTStage(msg.formatted_value)),
+        12 => Some(ParamFormatted::OUTDrive(msg.formatted_value)),
+        13 => Some(ParamFormatted::OUTGain(msg.formatted_value)),
+        14 => Some(ParamFormatted::Bypass(msg.formatted_value)),
+        15 => Some(ParamFormatted::Mode(msg.formatted_value)),
+        16 => Some(ParamFormatted::LOWBypass(msg.formatted_value)),
+        17 => Some(ParamFormatted::MIDBypass(msg.formatted_value)),
+        18 => Some(ParamFormatted::HIGHBypass(msg.formatted_value)),
+        19 => Some(ParamFormatted::AutoGain(msg.formatted_value)),
+        20 => Some(ParamFormatted::Quality(msg.formatted_value)),
+        21 => Some(ParamFormatted::Program(msg.formatted_value)),
+        22 => Some(ParamFormatted::Bypass_2(msg.formatted_value)),
+        23 => Some(ParamFormatted::Wet(msg.formatted_value)),
+        24 => Some(ParamFormatted::Delta(msg.formatted_value)),
         _ => None,
     }
 }

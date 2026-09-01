@@ -172,7 +172,7 @@ rotary_enum! {
 }
 
 /// Represents messages sent between the router and channel strip widgets (which define the UI)
-#[derive(Debug, Clone, Copy, EnumFrom)]
+#[derive(Debug, Clone, EnumFrom)]
 pub enum ChannelStripMsg {
     // Routeable messages
     #[enum_from]
@@ -185,6 +185,12 @@ pub enum ChannelStripMsg {
     Gain(GainMsg),
     #[enum_from]
     Trim(TrimMsg),
+
+    #[enum_from]
+    EqFormatted(EqMsgFormatted),
+    #[enum_from]
+    CompFormatted(CompMsgFormatted),
+    //...
 
     // Non-routeable messags
     EnableEq(EqType),
@@ -260,6 +266,32 @@ impl From<RoutableMsg> for ChannelStripMsg {
     }
 }
 
+#[derive(Debug, Clone)]
+pub enum FormattedMsg {
+    Eq(EqMsgFormatted),
+    Comp(CompMsgFormatted),
+}
+
+impl TryFrom<ChannelStripMsg> for FormattedMsg {
+    type Error = RouteConvertError;
+
+    fn try_from(msg: ChannelStripMsg) -> Result<Self, Self::Error> {
+        match msg {
+            ChannelStripMsg::EqFormatted(v) => Ok(FormattedMsg::Eq(EqMsgFormatted::from(v))),
+            ChannelStripMsg::CompFormatted(v) => Ok(FormattedMsg::Comp(CompMsgFormatted::from(v))),
+            other => Err(RouteConvertError::NotRoutable(other)),
+        }
+    }
+}
+impl From<FormattedMsg> for ChannelStripMsg {
+    fn from(value: FormattedMsg) -> Self {
+        match value {
+            FormattedMsg::Eq(m) => ChannelStripMsg::EqFormatted(m),
+            FormattedMsg::Comp(m) => ChannelStripMsg::CompFormatted(m),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum EqMsg {
     HpfFreq(f32),
@@ -284,6 +316,30 @@ pub enum EqMsg {
     HighSidesGain(f32),
 }
 
+#[derive(Debug, Clone)]
+pub enum EqMsgFormatted {
+    HpfFreq(String),
+    HpfSlope(String),
+    EqType(String),
+    LowFreq(String),
+    LowQ(String),
+    LowSlope(String),
+    LowBandMode(String),
+    LowGain(String),
+    LmFreq(String),
+    LmQ(String),
+    LmGain(String),
+    HmFreq(String),
+    HmQ(String),
+    HmGain(String),
+    HighFreq(String),
+    HighQ(String),
+    HighSlope(String),
+    HighBandMode(String),
+    HighGain(String),
+    HighSidesGain(String),
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum CompMsg {
     CompOrder(CompOrder),
@@ -304,6 +360,23 @@ pub enum CompMsg {
     Comp2Makeup(f32),
     Comp2Release(f32),
     Comp2Type(CompType),
+}
+
+#[derive(Debug, Clone)]
+pub enum CompMsgFormatted {
+    CompThresh(String),
+    CompScFilter(String),
+    CompRatio(String),
+    CompAttack(String),
+    CompMakeup(String),
+    CompRelease(String),
+
+    Comp2Thresh(String),
+    Comp2ScFilter(String),
+    Comp2Ratio(String),
+    Comp2Attack(String),
+    Comp2Makeup(String),
+    Comp2Release(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -695,6 +768,7 @@ impl ChannelStripRouter {
         &mut self,
         msg: track::DataMsg,
     ) -> Result<Vec<ChannelStripMsg>, TranslationErr> {
+        println!("Translating {:?} from upstream", msg);
         match msg {
             // This is our key message that alerts us of a new plugin
             track::DataMsg::FXName(msg) => {
@@ -757,6 +831,29 @@ impl ChannelStripRouter {
                             msgs.extend(
                                 spec.adapter
                                     .from_track_dyn(msg)
+                                    .into_iter()
+                                    .map(ChannelStripMsg::from),
+                            );
+                        }
+                    }
+                }
+                Ok(msgs)
+            }
+            track::DataMsg::FXParamValueFormatted(msg) => {
+                if msg.track_guid != self.track_guid {
+                    return Ok(vec![]); // not for us
+                }
+                let mut msgs: Vec<ChannelStripMsg> = Vec::new();
+                if let Some(fx_guid) = self.plugins.get_fx_guid_from_index(msg.fx_index) {
+                    for slot in self.slots.iter() {
+                        if let Some(active_instance) = &slot.active_instance
+                            && active_instance.guid == fx_guid
+                            && let Some(spec) =
+                                self.routing_registry.by_fx_id.get(&active_instance.fx_id)
+                        {
+                            msgs.extend(
+                                spec.adapter
+                                    .from_track_formatted_dyn(msg.clone())
                                     .into_iter()
                                     .map(ChannelStripMsg::from),
                             );

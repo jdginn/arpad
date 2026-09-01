@@ -413,21 +413,6 @@ fn process_yaml_fx(raw_yaml_fx_list: Vec<RawFx>, allow_names: Option<HashSet<Str
     out
 }
 
-fn write_fx_mod(code: &mut String, yaml_fx: &Fx) {
-    writeln!(code, "pub mod {} {{", pascal_to_snake(&yaml_fx.repr)).unwrap();
-    writeln!(code, "use super::*;\n").unwrap();
-
-    write_name_fn(code, yaml_fx);
-    writeln!(code).unwrap();
-
-    write_param_enums_for_presumed_enums(code, yaml_fx);
-    write_param_enum(code, yaml_fx);
-    write_encode_trackmsg(code, yaml_fx);
-    write_decode_trackmsg(code, yaml_fx);
-
-    writeln!(code, "}}").unwrap();
-}
-
 fn write_name_fn(code: &mut String, yaml_fx: &Fx) {
     writeln!(code, "pub const FX_NAME: &str = {:?};\n", yaml_fx.fx_name).unwrap();
 }
@@ -485,6 +470,17 @@ fn write_param_enum(code: &mut String, yaml_fx: &Fx) {
             ParamKind::Continuous => "f32".to_string(),
         };
         writeln!(code, "{}({}),", param.repr, ty).unwrap();
+    }
+
+    writeln!(code, "}}").unwrap();
+}
+
+fn write_param_formatted_enum(code: &mut String, yaml_fx: &Fx) {
+    writeln!(code, "#[derive(Debug, Clone, PartialEq)]").unwrap();
+    writeln!(code, "pub enum ParamFormatted {{").unwrap();
+
+    for param in &yaml_fx.params {
+        writeln!(code, "    {}(String),", param.repr).unwrap();
     }
 
     writeln!(code, "}}").unwrap();
@@ -597,18 +593,31 @@ fn write_decode_trackmsg(code: &mut String, yaml_fx: &Fx) {
     writeln!(code, "}}").unwrap();
 }
 
-fn write_imports(code: &mut String) {
-    writeln!(code, "use uuid::Uuid;").unwrap();
-    writeln!(code, "use crate::track::track;").unwrap();
+fn write_decode_formatted_trackmsg(code: &mut String, yaml_fx: &Fx) {
+    writeln!(
+        code,
+        "pub fn decode_formatted_trackmsg(msg: track::FXParamValueFormatted) -> Option<ParamFormatted> {{"
+    )
+    .unwrap();
+    writeln!(code, "    match msg.param_index {{").unwrap();
+
+    for param in &yaml_fx.params {
+        writeln!(
+            code,
+            "        {} => Some(ParamFormatted::{}(msg.formatted_value)),",
+            param.index, param.repr
+        )
+        .unwrap();
+    }
+
+    writeln!(code, "        _ => None,").unwrap();
+    writeln!(code, "    }}").unwrap();
+    writeln!(code, "}}").unwrap();
 }
 
-fn write_fx_enum(code: &mut String, effects: &[Fx]) {
-    writeln!(code, "#[derive(Debug, Clone, Copy, PartialEq)]").unwrap();
-    writeln!(code, "pub enum FX {{").unwrap();
-    for fx in effects {
-        writeln!(code, "{},", fx.repr).unwrap();
-    }
-    writeln!(code, "}}").unwrap();
+fn write_imports(code: &mut String) {
+    writeln!(code, "use uuid::Uuid;").unwrap();
+    writeln!(code, "use crate::track;").unwrap();
 }
 
 fn write_fx_file_content(yaml_fx: &Fx) -> String {
@@ -621,8 +630,10 @@ fn write_fx_file_content(yaml_fx: &Fx) -> String {
     writeln!(code).unwrap();
     write_param_enums_for_presumed_enums(&mut code, yaml_fx);
     write_param_enum(&mut code, yaml_fx);
+    write_param_formatted_enum(&mut code, yaml_fx);
     write_encode_trackmsg(&mut code, yaml_fx);
     write_decode_trackmsg(&mut code, yaml_fx);
+    write_decode_formatted_trackmsg(&mut code, yaml_fx);
 
     format_code(&code)
 }

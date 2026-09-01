@@ -565,30 +565,60 @@ impl WidgetView {
     fn line1_text(&self) -> String {
         match self.mode {
             WidgetMode::Disabled => self.line1_disabled.clone(),
-            WidgetMode::Normal => self.line1_normal.clone(),
-            WidgetMode::Press => self.line1_normal.clone(),
-            WidgetMode::Shift => self.line1_shift.clone(),
-            WidgetMode::ShiftPress => self.line1_shift.clone(),
+            WidgetMode::Normal | WidgetMode::Press => {
+                if self.line1_normal_ephemeral.is_some() {
+                    self.line1_normal_ephemeral.clone().unwrap()
+                } else {
+                    self.line1_normal.clone()
+                }
+            }
+            WidgetMode::Shift | WidgetMode::ShiftPress => {
+                if self.line1_shift_ephemeral.is_some() {
+                    self.line1_shift_ephemeral.clone().unwrap()
+                } else {
+                    self.line1_shift.clone()
+                }
+            }
         }
     }
 
     fn line2_text(&self) -> String {
         match self.mode {
             WidgetMode::Disabled => self.line2_disabled.clone(),
-            WidgetMode::Normal => self.line2_normal.clone(),
-            WidgetMode::Press => self.line2_normal.clone(),
-            WidgetMode::Shift => self.line2_shift.clone(),
-            WidgetMode::ShiftPress => self.line2_shift.clone(),
+            WidgetMode::Normal | WidgetMode::Press => {
+                if self.line2_normal_ephemeral.is_some() {
+                    self.line2_normal_ephemeral.clone().unwrap()
+                } else {
+                    self.line2_normal.clone()
+                }
+            }
+            WidgetMode::Shift | WidgetMode::ShiftPress => {
+                if self.line2_shift_ephemeral.is_some() {
+                    self.line2_shift_ephemeral.clone().unwrap()
+                } else {
+                    self.line2_shift.clone()
+                }
+            }
         }
     }
 
     fn color(&self) -> RgbColor {
         match self.mode {
             WidgetMode::Disabled => self.color_disabled,
-            WidgetMode::Normal => self.color_normal,
-            WidgetMode::Press => self.color_normal,
-            WidgetMode::Shift => self.color_shift,
-            WidgetMode::ShiftPress => self.color_shift,
+            WidgetMode::Normal | WidgetMode::Press => {
+                if let Some(color) = self.color_normal_ephemeral {
+                    color
+                } else {
+                    self.color_normal
+                }
+            }
+            WidgetMode::Shift | WidgetMode::ShiftPress => {
+                if let Some(color) = self.color_shift_ephemeral {
+                    color
+                } else {
+                    self.color_shift
+                }
+            }
         }
     }
 }

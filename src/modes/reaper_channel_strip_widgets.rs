@@ -5,7 +5,8 @@ use crate::modes::color;
 use crate::modes::color::RgbColor;
 use crate::modes::reaper_channel_strip_router::{
     BandMode, ChannelStripMsg, CompBypass, CompMsg, CompOrder, CompType, EqBypass, EqMsg,
-    EqPosition, EqType, GainMsg, SaturationBypass, SaturationMsg, SaturationType, TrimMsg,
+    EqMsgFormatted, EqPosition, EqType, GainMsg, SaturationBypass, SaturationMsg, SaturationType,
+    TrimMsg,
 };
 use crate::modes::timer_scheduler::SchedulerCmd;
 use crate::modes::widget;
@@ -293,17 +294,27 @@ impl Widget for HpfWidget {
                     self.slope = slope;
                     UpstreamOutcome::default().dirty(Dirty::LINE2)
                 }
-                EqMsg::HpfSlopeFormatted(formatted /*String*/) => UpstreamOutcome::default()
-                    .dirty(Dirty::LINE2)
-                    .schedule_msgs(self.set_line2_ephemeral(
-                        Disp::Normal,
-                        formatted,
-                        Duration::from_secs(2),
-                    )),
                 EqMsg::EqType(eq_type) => {
                     self.eq_type = eq_type;
                     UpstreamOutcome::default().dirty(Dirty::LINE2)
                 }
+                _ => UpstreamOutcome::default(),
+            },
+            ChannelStripMsg::EqFormatted(msg) => match msg {
+                EqMsgFormatted::HpfFreq(formatted /*String*/) => UpstreamOutcome::default()
+                    .dirty(Dirty::LINE1)
+                    .schedule_msgs(self.set_line1_ephemeral(
+                        Disp::Normal,
+                        &formatted,
+                        Duration::from_secs(2),
+                    )),
+                EqMsgFormatted::HpfSlope(formatted /*String*/) => UpstreamOutcome::default()
+                    .dirty(Dirty::LINE2)
+                    .schedule_msgs(self.set_line2_ephemeral(
+                        Disp::Normal,
+                        &formatted,
+                        Duration::from_secs(1),
+                    )),
                 _ => UpstreamOutcome::default(),
             },
             _ => UpstreamOutcome::default(),

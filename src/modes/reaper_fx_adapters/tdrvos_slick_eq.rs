@@ -1,4 +1,4 @@
-use crate::modes::reaper_channel_strip_router::{BandMode, EqMsg};
+use crate::modes::reaper_channel_strip_router::{BandMode, EqMsg, EqMsgFormatted};
 use crate::modes::reaper_fx::tdrvos_slick_eq_au;
 use crate::modes::reaper_fx_adapters::FxAdapterTyped;
 
@@ -6,6 +6,7 @@ pub struct TdrvosSlickEqAdapter;
 
 impl FxAdapterTyped for TdrvosSlickEqAdapter {
     type Msg = EqMsg;
+    type FormattedMsg = EqMsgFormatted;
 
     fn id(&self) -> &'static str {
         tdrvos_slick_eq_au::FX_NAME
@@ -108,6 +109,42 @@ impl FxAdapterTyped for TdrvosSlickEqAdapter {
             }
             Some(tdrvos_slick_eq_au::Param::HIGHGain(val)) => vec![EqMsg::HighGain(val)],
             Some(tdrvos_slick_eq_au::Param::HPFreq(val)) => vec![EqMsg::HpfFreq(val)],
+            _ => vec![],
+        }
+    }
+
+    fn from_track_formatted_typed(
+        &self,
+        msg: crate::track::FXParamValueFormatted,
+    ) -> Vec<Self::FormattedMsg> {
+        match tdrvos_slick_eq_au::decode_formatted_trackmsg(msg) {
+            Some(tdrvos_slick_eq_au::ParamFormatted::LOWFreq(val)) => {
+                vec![EqMsgFormatted::LowFreq(val)]
+            }
+            Some(tdrvos_slick_eq_au::ParamFormatted::LOWGain(val)) => {
+                vec![EqMsgFormatted::LowGain(val)]
+            }
+            Some(tdrvos_slick_eq_au::ParamFormatted::LOWShape(val)) => {
+                vec![EqMsgFormatted::LowBandMode(val)]
+            }
+            Some(tdrvos_slick_eq_au::ParamFormatted::MIDFreq(val)) => {
+                vec![EqMsgFormatted::LmFreq(val)]
+            }
+            Some(tdrvos_slick_eq_au::ParamFormatted::MIDGain(val)) => {
+                vec![EqMsgFormatted::LmGain(val)]
+            }
+            Some(tdrvos_slick_eq_au::ParamFormatted::HIGHFreq(val)) => {
+                vec![EqMsgFormatted::HighFreq(val)]
+            }
+            Some(tdrvos_slick_eq_au::ParamFormatted::HIGHShape(val)) => {
+                vec![EqMsgFormatted::HighBandMode(val)]
+            }
+            Some(tdrvos_slick_eq_au::ParamFormatted::HIGHGain(val)) => {
+                vec![EqMsgFormatted::HighGain(val)]
+            }
+            Some(tdrvos_slick_eq_au::ParamFormatted::HPFreq(val)) => {
+                vec![EqMsgFormatted::HpfFreq(format!("{}Hz", val))]
+            }
             _ => vec![],
         }
     }
