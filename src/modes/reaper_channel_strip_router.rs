@@ -190,7 +190,12 @@ pub enum ChannelStripMsg {
     EqFormatted(EqMsgFormatted),
     #[enum_from]
     CompFormatted(CompMsgFormatted),
-    //...
+    #[enum_from]
+    SaturationFormatted(SaturationMsgFormatted),
+    #[enum_from]
+    GainFormatted(GainMsgFormatted),
+    #[enum_from]
+    TrimFormatted(TrimMsgFormatted),
 
     // Non-routeable messags
     EnableEq(EqType),
@@ -384,14 +389,29 @@ pub enum SaturationMsg {
     Saturation(f32),
 }
 
+#[derive(Debug, Clone)]
+pub enum SaturationMsgFormatted {
+    Saturation(String),
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum GainMsg {
     Gain(f32),
 }
 
+#[derive(Debug, Clone)]
+pub enum GainMsgFormatted {
+    Gain(String),
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum TrimMsg {
     Trim(f32),
+}
+
+#[derive(Debug, Clone)]
+pub enum TrimMsgFormatted {
+    Trim(String),
 }
 
 // Architecture:

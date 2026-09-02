@@ -108,25 +108,108 @@ impl FxAdapterTyped for ReaEqAdapter {
         &self,
         msg: crate::track::FXParamValueFormatted,
     ) -> Vec<EqMsgFormatted> {
+        println!("CALLING from_track_formatted_typed with msg: {:?}", msg);
+        pub fn format_gain(input: String) -> String {
+            println!("input string: {}", input);
+            if input.is_empty() {
+                return input;
+            }
+
+            let (negative, digits) = if let Some(rest) = input.strip_prefix('-') {
+                (true, rest)
+            } else {
+                (false, input.as_str())
+            };
+
+            println!("Is negatie: {}, digits: {}", negative, digits);
+
+            // Must be optional '-' + digits only
+            if digits.is_empty() || !digits.chars().all(|c| c.is_ascii_digit()) {
+                return input;
+            }
+
+            if digits.len() == 1 {
+                if negative {
+                    format!("-0.{}", digits)
+                } else {
+                    format!("0.{}", digits)
+                }
+            } else {
+                let split = digits.len() - 1;
+                if negative {
+                    format!("-{}.{}", &digits[..split], &digits[split..])
+                } else {
+                    format!("{}.{}", &digits[..split], &digits[split..])
+                }
+            }
+        }
+        pub fn abbrv_k(input: String) -> String {
+            // Accept optional leading '-' and then digits only.
+            let (negative, digits) = if let Some(rest) = input.strip_prefix('-') {
+                (true, rest)
+            } else {
+                (false, input.as_str())
+            };
+
+            if digits.is_empty() || !digits.chars().all(|c| c.is_ascii_digit()) {
+                return input; // unchanged if not a whole-number string
+            }
+
+            let n: i64 = match input.parse() {
+                Ok(v) => v,
+                Err(_) => return input, // overflow or parse failure -> unchanged
+            };
+
+            let abs_n = n.abs();
+            if abs_n < 1000 {
+                return input; // leave < 1000 unchanged
+            }
+
+            // Show one decimal in "k", rounded to nearest 0.1k (i.e., nearest 100).
+            // Example: 2152 -> 2.2k, 15910 -> 15.9k
+            let k10 = ((abs_n as f64) / 100.0).round() as i64; // tenths of k
+            let whole = k10 / 10;
+            let frac = k10 % 10;
+
+            let sign = if negative { "-" } else { "" };
+            println!("Abbreviating {} to {}{}.{}k", input, sign, whole, frac);
+            format!("{sign}{whole}.{frac}k")
+        }
         match rea_eq::decode_formatted_trackmsg(msg) {
             Some(rea_eq::ParamFormatted::FreqLowShelf(val)) => {
                 vec![EqMsgFormatted::LowFreq(val)]
             }
-            Some(rea_eq::ParamFormatted::GainLowShelf(val)) => vec![EqMsgFormatted::LowGain(val)],
+            Some(rea_eq::ParamFormatted::GainLowShelf(val)) => {
+                vec![EqMsgFormatted::LowGain(format_gain(val))]
+            }
             Some(rea_eq::ParamFormatted::BWLowShelf(val)) => vec![EqMsgFormatted::LowQ(val)],
-            Some(rea_eq::ParamFormatted::FreqBand2(val)) => vec![EqMsgFormatted::LmFreq(val)],
-            Some(rea_eq::ParamFormatted::GainBand2(val)) => vec![EqMsgFormatted::LmGain(val)],
-            Some(rea_eq::ParamFormatted::BWBand2(val)) => vec![EqMsgFormatted::LmQ(val)],
-            Some(rea_eq::ParamFormatted::FreqBand3(val)) => vec![EqMsgFormatted::HmFreq(val)],
-            Some(rea_eq::ParamFormatted::GainBand3(val)) => vec![EqMsgFormatted::HmGain(val)],
-            Some(rea_eq::ParamFormatted::BWBand3(val)) => vec![EqMsgFormatted::HmQ(val)],
+            Some(rea_eq::ParamFormatted::FreqBand2(val)) => {
+                vec![EqMsgFormatted::LmFreq(format!("{}Hz", abbrv_k(val)))]
+            }
+            Some(rea_eq::ParamFormatted::GainBand2(val)) => {
+                vec![EqMsgFormatted::LmGain(format_gain(val))]
+            }
+            Some(rea_eq::ParamFormatted::BWBand2(val)) => {
+                vec![EqMsgFormatted::LmQ(format!("{}Q", val))]
+            }
+            Some(rea_eq::ParamFormatted::FreqBand3(val)) => {
+                vec![EqMsgFormatted::HmFreq(format!("{}Hz", abbrv_k(val)))]
+            }
+            Some(rea_eq::ParamFormatted::GainBand3(val)) => {
+                vec![EqMsgFormatted::HmGain(format_gain(val))]
+            }
+            Some(rea_eq::ParamFormatted::BWBand3(val)) => {
+                vec![EqMsgFormatted::HmQ(format!("{}Q", val))]
+            }
             Some(rea_eq::ParamFormatted::FreqHighShelf4(val)) => {
-                vec![EqMsgFormatted::HighFreq(val)]
+                vec![EqMsgFormatted::HighFreq(format!("{}Hz", abbrv_k(val)))]
             }
             Some(rea_eq::ParamFormatted::GainHighShelf4(val)) => {
-                vec![EqMsgFormatted::HighGain(val)]
+                vec![EqMsgFormatted::HighGain(format_gain(val))]
             }
-            Some(rea_eq::ParamFormatted::BWHighShelf4(val)) => vec![EqMsgFormatted::HighQ(val)],
+            Some(rea_eq::ParamFormatted::BWHighShelf4(val)) => {
+                vec![EqMsgFormatted::HighQ(format!("{}Q", val))]
+            }
             _ => vec![],
         }
     }

@@ -4,11 +4,11 @@ use crate::midi::v1m::EncoderRingMode::{FromCenter, FromLeft};
 use crate::modes::color;
 use crate::modes::color::RgbColor;
 use crate::modes::reaper_channel_strip_router::{
-    BandMode, ChannelStripMsg, CompBypass, CompMsg, CompOrder, CompType, EqBypass, EqMsg,
-    EqMsgFormatted, EqPosition, EqType, GainMsg, SaturationBypass, SaturationMsg, SaturationType,
-    TrimMsg,
+    BandMode, ChannelStripMsg, CompBypass, CompMsg, CompMsgFormatted, CompOrder, CompType,
+    EqBypass, EqMsg, EqMsgFormatted, EqPosition, EqType, GainMsg, GainMsgFormatted,
+    SaturationBypass, SaturationMsg, SaturationMsgFormatted, SaturationType, TrimMsg,
+    TrimMsgFormatted,
 };
-use crate::modes::timer_scheduler::SchedulerCmd;
 use crate::modes::widget;
 use crate::modes::widget::{
     Dirty, Disp, EncoderTurn, Widget, WidgetMode, WidgetView, WidgetViewBuilder, apply_accel,
@@ -104,8 +104,6 @@ use crate::modes::widget::{
 // Notably, we can route all messages from downstream exactly where they need to go, meaning there
 // is no need to send messages to all widgets and do fallthrough to the next widget if the message was irrelevant. Maybe we can do something similar in router for messages from upstream.
 //
-// TODO: define how router works
-//
 // ChannelMode processes messages from downstream and sets sets WidgetMode. Upstream can never
 // change WidgetMode. WidgetMode is a key driver of scribble strip values.
 //
@@ -116,6 +114,8 @@ use crate::modes::widget::{
 // Incoming ChannelMessages to a widget _can_ result in additional messages going downstream.
 //
 // IMPORTANT: widgets should NEVER access the upstream/downstream channels direcdtly
+
+const EPHEMERAL_DURATION: Duration = Duration::from_millis(2000);
 
 #[derive(Clone, Debug, Default)]
 pub struct ChannelStripSnapshot {
@@ -306,14 +306,14 @@ impl Widget for HpfWidget {
                     .schedule_msgs(self.set_line1_ephemeral(
                         Disp::Normal,
                         &formatted,
-                        Duration::from_secs(2),
+                        EPHEMERAL_DURATION,
                     )),
                 EqMsgFormatted::HpfSlope(formatted /*String*/) => UpstreamOutcome::default()
                     .dirty(Dirty::LINE2)
                     .schedule_msgs(self.set_line2_ephemeral(
                         Disp::Normal,
                         &formatted,
-                        Duration::from_secs(1),
+                        EPHEMERAL_DURATION,
                     )),
                 _ => UpstreamOutcome::default(),
             },
@@ -426,6 +426,16 @@ impl Widget for LowFreqWidget {
                 }
                 _ => UpstreamOutcome::default(),
             },
+            ChannelStripMsg::EqFormatted(msg) => match msg {
+                EqMsgFormatted::LowFreq(formatted /*String*/) => UpstreamOutcome::default()
+                    .dirty(Dirty::LINE1)
+                    .schedule_msgs(self.set_line1_ephemeral(
+                        Disp::Normal,
+                        &formatted,
+                        EPHEMERAL_DURATION,
+                    )),
+                _ => UpstreamOutcome::default(),
+            },
             _ => UpstreamOutcome::default(),
         }
         // TODO
@@ -533,6 +543,16 @@ impl Widget for LowGainWidget {
                 }
                 _ => UpstreamOutcome::default(),
             },
+            ChannelStripMsg::EqFormatted(msg) => match msg {
+                EqMsgFormatted::LowGain(formatted /*String*/) => UpstreamOutcome::default()
+                    .dirty(Dirty::LINE1)
+                    .schedule_msgs(self.set_line1_ephemeral(
+                        Disp::Normal,
+                        &formatted,
+                        EPHEMERAL_DURATION,
+                    )),
+                _ => UpstreamOutcome::default(),
+            },
             _ => UpstreamOutcome::default(),
         }
     }
@@ -626,6 +646,16 @@ impl Widget for LMFreqWidget {
                     self.q = q;
                     UpstreamOutcome::default().dirty(Dirty::LINE2)
                 }
+                _ => UpstreamOutcome::default(),
+            },
+            ChannelStripMsg::EqFormatted(msg) => match msg {
+                EqMsgFormatted::LmFreq(freq) => UpstreamOutcome::default()
+                    .dirty(Dirty::LINE1)
+                    .schedule_msgs(self.set_line1_ephemeral(
+                        Disp::Normal,
+                        &freq,
+                        EPHEMERAL_DURATION,
+                    )),
                 _ => UpstreamOutcome::default(),
             },
             _ => UpstreamOutcome::default(),
@@ -731,6 +761,16 @@ impl Widget for LMGainWidget {
                 }
                 _ => UpstreamOutcome::default(),
             },
+            ChannelStripMsg::EqFormatted(msg) => match msg {
+                EqMsgFormatted::LmGain(formatted /*String*/) => UpstreamOutcome::default()
+                    .dirty(Dirty::LINE1)
+                    .schedule_msgs(self.set_line1_ephemeral(
+                        Disp::Normal,
+                        &formatted,
+                        EPHEMERAL_DURATION,
+                    )),
+                _ => UpstreamOutcome::default(),
+            },
             _ => UpstreamOutcome::default(),
         }
     }
@@ -824,6 +864,16 @@ impl Widget for HMFreqWidget {
                     self.q = q;
                     UpstreamOutcome::default().dirty(Dirty::LINE2)
                 }
+                _ => UpstreamOutcome::default(),
+            },
+            ChannelStripMsg::EqFormatted(msg) => match msg {
+                EqMsgFormatted::HmFreq(freq) => UpstreamOutcome::default()
+                    .dirty(Dirty::LINE1)
+                    .schedule_msgs(self.set_line1_ephemeral(
+                        Disp::Normal,
+                        &freq,
+                        EPHEMERAL_DURATION,
+                    )),
                 _ => UpstreamOutcome::default(),
             },
             _ => UpstreamOutcome::default(),
@@ -927,6 +977,16 @@ impl Widget for HMGainWidget {
                         FromCenter,
                     ))
                 }
+                _ => UpstreamOutcome::default(),
+            },
+            ChannelStripMsg::EqFormatted(msg) => match msg {
+                EqMsgFormatted::HmGain(formatted /*String*/) => UpstreamOutcome::default()
+                    .dirty(Dirty::LINE1)
+                    .schedule_msgs(self.set_line1_ephemeral(
+                        Disp::Normal,
+                        &formatted,
+                        EPHEMERAL_DURATION,
+                    )),
                 _ => UpstreamOutcome::default(),
             },
             _ => UpstreamOutcome::default(),
@@ -1034,6 +1094,16 @@ impl Widget for HiFreqWidget {
                     self.band_mode = band_mode;
                     UpstreamOutcome::default().dirty(Dirty::LINE2)
                 }
+                _ => UpstreamOutcome::default(),
+            },
+            ChannelStripMsg::EqFormatted(msg) => match msg {
+                EqMsgFormatted::HighFreq(freq) => UpstreamOutcome::default()
+                    .dirty(Dirty::LINE1)
+                    .schedule_msgs(self.set_line1_ephemeral(
+                        Disp::Normal,
+                        &freq,
+                        EPHEMERAL_DURATION,
+                    )),
                 _ => UpstreamOutcome::default(),
             },
             _ => UpstreamOutcome::default(),
@@ -1167,6 +1237,23 @@ impl Widget for HiGainWidget {
                 self.set_mode(WidgetMode::Disabled);
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
+            ChannelStripMsg::EqFormatted(msg) => match msg {
+                EqMsgFormatted::HighGain(formatted /*String*/) => UpstreamOutcome::default()
+                    .dirty(Dirty::LINE1)
+                    .schedule_msgs(self.set_line1_ephemeral(
+                        Disp::Normal,
+                        &formatted,
+                        EPHEMERAL_DURATION,
+                    )),
+                EqMsgFormatted::HighSidesGain(formatted /*String*/) => UpstreamOutcome::default()
+                    .dirty(Dirty::LINE1)
+                    .schedule_msgs(self.set_line1_ephemeral(
+                        Disp::Shift,
+                        &formatted,
+                        EPHEMERAL_DURATION,
+                    )),
+                _ => UpstreamOutcome::default(),
+            },
             _ => UpstreamOutcome::default(),
         }
     }
@@ -1416,6 +1503,29 @@ impl Widget for CompThreshWidget {
             ChannelStripMsg::DisableComp2 => {
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
+            ChannelStripMsg::CompFormatted(msg) => match msg {
+                CompMsgFormatted::CompThresh(formatted) => UpstreamOutcome::default()
+                    .dirty(Dirty::LINE1)
+                    .schedule_msgs(self.set_line1_ephemeral(
+                        Disp::Normal,
+                        &formatted,
+                        EPHEMERAL_DURATION,
+                    )),
+                CompMsgFormatted::CompAttack(formatted) => UpstreamOutcome::default()
+                    .dirty(Dirty::LINE2)
+                    .schedule_msgs(self.set_line2_ephemeral(
+                        Disp::Normal,
+                        &formatted,
+                        EPHEMERAL_DURATION,
+                    )),
+                CompMsgFormatted::Comp2Thresh(msg) => UpstreamOutcome::default()
+                    .dirty(Dirty::LINE1)
+                    .schedule_msgs(self.set_line1_ephemeral(Disp::Shift, &msg, EPHEMERAL_DURATION)),
+                CompMsgFormatted::Comp2Attack(msg) => UpstreamOutcome::default()
+                    .dirty(Dirty::LINE2)
+                    .schedule_msgs(self.set_line2_ephemeral(Disp::Shift, &msg, EPHEMERAL_DURATION)),
+                _ => UpstreamOutcome::default(),
+            },
             _ => UpstreamOutcome::default(),
         }
     }
@@ -1533,6 +1643,37 @@ impl Widget for CompRatWidget {
             ChannelStripMsg::DisableComp2 => {
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
+            ChannelStripMsg::CompFormatted(msg) => match msg {
+                CompMsgFormatted::CompRatio(formatted) => UpstreamOutcome::default()
+                    .dirty(Dirty::LINE1)
+                    .schedule_msgs(self.set_line1_ephemeral(
+                        Disp::Normal,
+                        &formatted,
+                        EPHEMERAL_DURATION,
+                    )),
+                CompMsgFormatted::CompRelease(formatted) => UpstreamOutcome::default()
+                    .dirty(Dirty::LINE2)
+                    .schedule_msgs(self.set_line2_ephemeral(
+                        Disp::Normal,
+                        &formatted,
+                        EPHEMERAL_DURATION,
+                    )),
+                CompMsgFormatted::Comp2Ratio(formatted) => UpstreamOutcome::default()
+                    .dirty(Dirty::LINE1)
+                    .schedule_msgs(self.set_line1_ephemeral(
+                        Disp::Shift,
+                        &formatted,
+                        EPHEMERAL_DURATION,
+                    )),
+                CompMsgFormatted::Comp2Release(formatted) => UpstreamOutcome::default()
+                    .dirty(Dirty::LINE2)
+                    .schedule_msgs(self.set_line2_ephemeral(
+                        Disp::Shift,
+                        &formatted,
+                        EPHEMERAL_DURATION,
+                    )),
+                _ => UpstreamOutcome::default(),
+            },
             _ => UpstreamOutcome::default(),
         }
     }
@@ -1650,6 +1791,37 @@ impl Widget for CompMkpWidget {
             ChannelStripMsg::DisableComp2 => {
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
+            ChannelStripMsg::CompFormatted(msg) => match msg {
+                CompMsgFormatted::CompMakeup(formatted) => UpstreamOutcome::default()
+                    .dirty(Dirty::LINE1)
+                    .schedule_msgs(self.set_line1_ephemeral(
+                        Disp::Normal,
+                        &formatted,
+                        EPHEMERAL_DURATION,
+                    )),
+                CompMsgFormatted::CompScFilter(formatted) => UpstreamOutcome::default()
+                    .dirty(Dirty::LINE2)
+                    .schedule_msgs(self.set_line2_ephemeral(
+                        Disp::Normal,
+                        &formatted,
+                        EPHEMERAL_DURATION,
+                    )),
+                CompMsgFormatted::Comp2Makeup(formatted) => UpstreamOutcome::default()
+                    .dirty(Dirty::LINE1)
+                    .schedule_msgs(self.set_line1_ephemeral(
+                        Disp::Shift,
+                        &formatted,
+                        EPHEMERAL_DURATION,
+                    )),
+                CompMsgFormatted::Comp2ScFilter(formatted) => UpstreamOutcome::default()
+                    .dirty(Dirty::LINE2)
+                    .schedule_msgs(self.set_line2_ephemeral(
+                        Disp::Shift,
+                        &formatted,
+                        EPHEMERAL_DURATION,
+                    )),
+                _ => UpstreamOutcome::default(),
+            },
             _ => UpstreamOutcome::default(),
         }
     }
@@ -1851,6 +2023,16 @@ impl Widget for SatWidget {
                 self.set_mode(WidgetMode::Disabled);
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
+            ChannelStripMsg::SaturationFormatted(msg) => match msg {
+                SaturationMsgFormatted::Saturation(formatted) => UpstreamOutcome::default()
+                    .dirty(Dirty::LINE1)
+                    .schedule_msgs(self.set_line1_ephemeral(
+                        Disp::Normal,
+                        &formatted,
+                        EPHEMERAL_DURATION,
+                    )),
+                _ => UpstreamOutcome::default(),
+            },
             _ => UpstreamOutcome::default(),
         }
     }
@@ -1919,6 +2101,24 @@ impl Widget for GainWidget {
 
     fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) -> UpstreamOutcome {
         match msg {
+            ChannelStripMsg::GainFormatted(msg) => match msg {
+                GainMsgFormatted::Gain(formatted) => UpstreamOutcome::default()
+                    .dirty(Dirty::LINE1)
+                    .schedule_msgs(self.set_line1_ephemeral(
+                        Disp::Normal,
+                        &formatted,
+                        EPHEMERAL_DURATION,
+                    )),
+            },
+            ChannelStripMsg::TrimFormatted(msg) => match msg {
+                TrimMsgFormatted::Trim(formatted) => UpstreamOutcome::default()
+                    .dirty(Dirty::LINE1)
+                    .schedule_msgs(self.set_line1_ephemeral(
+                        Disp::Shift,
+                        &formatted,
+                        EPHEMERAL_DURATION,
+                    )),
+            },
             _ => UpstreamOutcome::default(),
         }
     }

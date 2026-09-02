@@ -56,9 +56,9 @@ This mode assumes 16 encoders are available. The encoders have the following fun
 | 8   | High freq   | High Q (bell) / slope (shelf) / Q (filt) | bell/shelf/filt |               |                |                 |
 | 9   | High gain   |                                          | sides gain      |               | zero High gain | zero sides gain |
 | 10  | EQ pos      |                                          | Comp order      |               | bypass EQ      |                 |
-| 11  | Comp thresh | Comp SC filter                           | Comp2 thresh    | Comp2 SC filt |                |                 |
-| 12  | Comp ratio  | Comp attack                              | Comp2 ratio     | Comp2 attack  |                |                 |
-| 13  | Comp makeup | Comp release                             | Comp2 makeup    | Comp2 release |                |                 |
+| 11  | Comp thresh | Comp attack                              | Comp2 thresh    | Comp2 attack  |                |                 |
+| 12  | Comp ratio  | Comp release                             | Comp2 ratio     | Comp2 release |                |                 |
+| 13  | Comp makeup | Comp SC filter                           | Comp2 makeup    | Comp2 sc filt |                |                 |
 | 14  | Comp type   |                                          | Comp2 type      |               | bypass Comp    | bypass Comp2    |
 | 15  | Saturation  |                                          | Saturation type |               | bypass Sat     |                 |
 | 16  | Gain        | Interface gain (only if armed)           | Trim            |               |                |                 |
