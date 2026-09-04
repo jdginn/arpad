@@ -727,15 +727,47 @@ impl PluginCatalog {
     }
 
     fn update_plugin_state(&mut self, plugin_guid: Uuid, plugin_name: &str, fx_index: i32) {
+        let new_idx = fx_index as usize;
+
+        // If this plugin already existed at a different index, clear old reverse mapping first.
+        let old_idx = self.by_guid.get(&plugin_guid).map(|i| i.fx_idx);
+
+        if let Some(old_idx) = old_idx {
+            if old_idx != new_idx {
+                self.guid_by_index.remove(&(old_idx as i32));
+            }
+        } else {
+            // New plugin discovered. If target slot already occupied, shift all >= new_idx up by 1.
+            if self.guid_by_index.contains_key(&fx_index) {
+                let mut to_shift: Vec<(i32, Uuid)> = self
+                    .guid_by_index
+                    .iter()
+                    .filter_map(|(idx, guid)| (*idx >= fx_index).then_some((*idx, *guid)))
+                    .collect();
+
+                to_shift.sort_by_key(|(idx, _)| -*idx); // descending to avoid clobber
+
+                for (idx, guid) in to_shift {
+                    self.guid_by_index.remove(&idx);
+                    self.guid_by_index.insert(idx + 1, guid);
+
+                    if let Some(info) = self.by_guid.get_mut(&guid) {
+                        info.fx_idx = (idx + 1) as usize;
+                    }
+                }
+            }
+        }
+
         self.by_guid
             .entry(plugin_guid)
             .and_modify(|info| {
                 info.name = plugin_name.to_string();
-                info.fx_idx = fx_index as usize;
+                info.fx_idx = new_idx;
+                // keep existing enabled state unless you intend otherwise
             })
             .or_insert(PluginInfo {
                 name: plugin_name.to_string(),
-                fx_idx: fx_index as usize,
+                fx_idx: new_idx,
                 enabled: true,
             });
 
@@ -744,7 +776,26 @@ impl PluginCatalog {
 
     fn delete_by_guid(&mut self, plugin_guid: Uuid) {
         if let Some(info) = self.by_guid.remove(&plugin_guid) {
-            self.guid_by_index.remove(&(info.fx_idx as i32));
+            let removed_idx = info.fx_idx as i32;
+            self.guid_by_index.remove(&removed_idx);
+
+            // Shift all indices above removed down by 1.
+            let mut to_shift: Vec<(i32, Uuid)> = self
+                .guid_by_index
+                .iter()
+                .filter_map(|(idx, guid)| (*idx > removed_idx).then_some((*idx, *guid)))
+                .collect();
+
+            to_shift.sort_by_key(|(idx, _)| *idx); // ascending for downward shift
+
+            for (idx, guid) in to_shift {
+                self.guid_by_index.remove(&idx);
+                self.guid_by_index.insert(idx - 1, guid);
+
+                if let Some(p) = self.by_guid.get_mut(&guid) {
+                    p.fx_idx = (idx - 1) as usize;
+                }
+            }
         }
     }
 
@@ -788,7 +839,6 @@ impl ChannelStripRouter {
         &mut self,
         msg: track::DataMsg,
     ) -> Result<Vec<ChannelStripMsg>, TranslationErr> {
-        println!("Translating {:?} from upstream", msg);
         match msg {
             // This is our key message that alerts us of a new plugin
             track::DataMsg::FXName(msg) => {
@@ -946,6 +996,18 @@ impl ChannelStripRouter {
                     }
                 }
                 Ok(msgs)
+            }
+            track::DataMsg::FXDeleted(msg) => {
+                self.plugins.delete_by_guid(msg.fx_guid);
+                self.slots.iter_mut().for_each(|slot| {
+                    slot.owned_instances.retain(|inst| inst.guid != msg.fx_guid);
+                    if let Some(active_instance) = slot.active_instance
+                        && active_instance.guid == msg.fx_guid
+                    {
+                        slot.active_instance = None;
+                    }
+                });
+                Ok(vec![])
             }
             _ => Ok(vec![]),
         }
