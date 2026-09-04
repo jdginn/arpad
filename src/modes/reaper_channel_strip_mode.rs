@@ -315,7 +315,7 @@ impl ModeHandler for ChannelStripMode {
                     break;
                 }
                 msgs.push(
-                    v1m::TopScribbleStripLine1TextMsg {
+                    v1m::TopScribbleStripLine1TextMsgRaw {
                         idx: (i - self.channel_offset) as i32,
                         text: w.line1_text(),
                     }
@@ -334,7 +334,7 @@ impl ModeHandler for ChannelStripMode {
                     break;
                 }
                 msgs.push(
-                    v1m::TopScribbleStripLine2TextMsg {
+                    v1m::TopScribbleStripLine2TextMsgRaw {
                         idx: (i - self.channel_offset) as i32,
                         text: w.line2_text(),
                     }
@@ -371,7 +371,7 @@ impl ModeHandler for ChannelStripMode {
     }
 
     fn next_wake_deadline(&self) -> Option<std::time::Instant> {
-        Some(std::time::Instant::now() + std::time::Duration::from_millis(50))
+        Some(std::time::Instant::now() + std::time::Duration::from_millis(100))
     }
 
     fn handle_msg_from_upstream(

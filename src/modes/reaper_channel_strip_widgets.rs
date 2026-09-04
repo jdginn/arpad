@@ -67,25 +67,9 @@ use crate::modes::widget::{
 //
 // Router links up messages to the appropriate ChannelWidget inputs?
 
-// TODO:
-// - Widgets should probably hold strings, not static &str
-// - Scribble text doesn't blindly follow mode
-// - Should probably rename mode->layer? Some other term? Mode is overloaded with the concept of
-// Mode according to the ModeManager. Could maybe be WidgetMode or WidgetActionLayer.
-// - Need to add support to change scribble strip based on feedback from upstream; i.e. an fx
-// parameter changes. Also, need to change top scribble strip to show value for some time after
-// encoder is turned.
-// - Need some kind of timer support to change scribble strip for N seconds and then change it back.
-// Watchdog timer? Does that become expensive? Do we need to dip into async rust for this? Is that expensive?
-
 // Architecture
 // ChannelMode is responsible for processing and dispatching messages from downstream. Router is
 // resopnsible for dispatching messages both to and from upsream.
-//
-// ChannelMode needs a few more members:
-// - Dirty flag (to know when to send feedback downstream)
-//      - TODO: we probably need at least two different dirty flags, since there are at least two
-//      downstream messages that set different portions of the text
 //
 // On receiving a message from downstream:
 // - Update state for EACH widget

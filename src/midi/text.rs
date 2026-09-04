@@ -1,3 +1,10 @@
+pub fn truncate_to_7_bytes(input: &str) -> Vec<u8> {
+    let mut result: Vec<u8> = input.bytes().collect();
+    result.truncate(7);
+    result.resize(7, 32); // Pad with spaces (ASCII 32)
+    result
+}
+
 /// Compacts a `&str` into exactly 7 ASCII bytes using camelCase conventions,
 /// vowel stripping, double-consonant compression, and null-padding.
 pub fn compact_to_7_bytes(input: &str) -> Vec<u8> {

@@ -11,12 +11,15 @@ use midir::{MidiInputPort, MidiOutputConnection};
 use coalescible_derive::{Coalescible, CoalescibleEnum};
 use derive_enum_from::EnumFrom;
 
-use crate::midi::base::{
-    ChannelPressure, ChannelPressureBuilder, ControlChange, ControlChangeBuilder, NoteOff,
-    NoteOffBuilder, NoteOn, NoteOnBuilder, PitchBend, PitchBendBuilder,
-};
 use crate::midi::text::compact_to_7_bytes;
 use crate::midi::{MidiDevice, MidiError};
+use crate::midi::{
+    base::{
+        ChannelPressure, ChannelPressureBuilder, ControlChange, ControlChangeBuilder, NoteOff,
+        NoteOffBuilder, NoteOn, NoteOnBuilder, PitchBend, PitchBendBuilder,
+    },
+    text::truncate_to_7_bytes,
+};
 use crate::modes::mode_manager::Barrier;
 use crate::traits::{Bind, Set};
 
@@ -303,7 +306,21 @@ pub struct TopScribbleStripLine1TextMsg {
 }
 
 #[derive(Clone, Debug, Coalescible)]
+pub struct TopScribbleStripLine1TextMsgRaw {
+    pub idx: i32,
+    #[data]
+    pub text: String,
+}
+
+#[derive(Clone, Debug, Coalescible)]
 pub struct TopScribbleStripLine2TextMsg {
+    pub idx: i32,
+    #[data]
+    pub text: String,
+}
+
+#[derive(Clone, Debug, Coalescible)]
+pub struct TopScribbleStripLine2TextMsgRaw {
     pub idx: i32,
     #[data]
     pub text: String,
@@ -427,7 +444,9 @@ pub enum UpstreamMsg {
 #[derive(Clone, Debug, EnumFrom)]
 pub enum TopScribbleStripMsg {
     Line1Text(TopScribbleStripLine1TextMsg),
+    Line1TextRaw(TopScribbleStripLine1TextMsgRaw),
     Line2Text(TopScribbleStripLine2TextMsg),
+    Line2TextRaw(TopScribbleStripLine2TextMsgRaw),
     BackgroundColor(TopScribbleStripColorMsg),
 }
 
@@ -467,7 +486,11 @@ pub enum DownstreamMsg {
     #[enum_from]
     TopScribbleStripLine1Text(TopScribbleStripLine1TextMsg),
     #[enum_from]
+    TopScribbleStripLine1TextRaw(TopScribbleStripLine1TextMsgRaw),
+    #[enum_from]
     TopScribbleStripLine2Text(TopScribbleStripLine2TextMsg),
+    #[enum_from]
+    TopScribbleStripLine2TextRaw(TopScribbleStripLine2TextMsgRaw),
     #[enum_from]
     TopScribbleStripBackgroundColor(TopScribbleStripColorMsg),
     #[enum_from]
@@ -791,8 +814,8 @@ impl Set<MasterMeterMsg> for MasterMeters {
 
 pub struct TopScribbleStrips {
     base: Arc<Mutex<MidiDevice>>,
-    line_1: Vec<String>,
-    line_2: Vec<String>,
+    line_1: Vec<Vec<u8>>,
+    line_2: Vec<Vec<u8>>,
     background_color: Vec<Color>,
 }
 
@@ -802,8 +825,8 @@ impl TopScribbleStrips {
     fn new(base: Arc<Mutex<MidiDevice>>, num_channels: usize) -> Self {
         Self {
             base,
-            line_1: vec![String::new(); num_channels],
-            line_2: vec![String::new(); num_channels],
+            line_1: vec![Vec::new(); num_channels],
+            line_2: vec![Vec::new(); num_channels],
             background_color: vec![Color { r: 0, g: 0, b: 0 }; num_channels],
         }
     }
@@ -817,16 +840,16 @@ impl TopScribbleStrips {
         // strips in one message.
 
         let mut msg_bytes = vec![0xf0, 0x00, 0x00, 0x66, 0x14, 0x12, 0x00];
-        for i in 0..self.line_2.len() {
-            let line2_bytes = compact_to_7_bytes(&self.line_2[i]);
-            // Append line1 and line2 bytes to the message
-            msg_bytes.extend_from_slice(&line2_bytes);
-        }
-        for i in 0..self.line_1.len() {
-            let line1_bytes = compact_to_7_bytes(&self.line_1[i]);
-            // Append line1 and line2 bytes to the message
-            msg_bytes.extend_from_slice(&line1_bytes);
-        }
+        msg_bytes.extend(self.line_2.iter().flat_map(|line| line.clone()));
+        msg_bytes.extend(self.line_1.iter().flat_map(|line| line.clone()));
+        // for i in 0..self.line_2.len() {
+        //     // Append line1 and line2 bytes to the message
+        //     msg_bytes.extend(self.line_2[i].clone());
+        // }
+        // for i in 0..self.line_1.len() {
+        //     // Append line1 and line2 bytes to the message
+        //     msg_bytes.extend(self.line_1[i].clone());
+        // }
         // Finally, append the sysex end byte
         msg_bytes.push(0xf7);
 
@@ -859,7 +882,15 @@ impl TopScribbleStrips {
 impl Set<TopScribbleStripLine1TextMsg> for TopScribbleStrips {
     type Error = ScribbleStripError;
     fn set(&mut self, value: TopScribbleStripLine1TextMsg) -> Result<(), Self::Error> {
-        self.line_1[value.idx as usize] = value.text;
+        self.line_1[value.idx as usize] = compact_to_7_bytes(&value.text);
+        self.write()
+    }
+}
+
+impl Set<TopScribbleStripLine1TextMsgRaw> for TopScribbleStrips {
+    type Error = ScribbleStripError;
+    fn set(&mut self, value: TopScribbleStripLine1TextMsgRaw) -> Result<(), Self::Error> {
+        self.line_1[value.idx as usize] = truncate_to_7_bytes(&value.text);
         self.write()
     }
 }
@@ -867,7 +898,15 @@ impl Set<TopScribbleStripLine1TextMsg> for TopScribbleStrips {
 impl Set<TopScribbleStripLine2TextMsg> for TopScribbleStrips {
     type Error = ScribbleStripError;
     fn set(&mut self, value: TopScribbleStripLine2TextMsg) -> Result<(), Self::Error> {
-        self.line_2[value.idx as usize] = value.text;
+        self.line_2[value.idx as usize] = compact_to_7_bytes(&value.text);
+        self.write()
+    }
+}
+
+impl Set<TopScribbleStripLine2TextMsgRaw> for TopScribbleStrips {
+    type Error = ScribbleStripError;
+    fn set(&mut self, value: TopScribbleStripLine2TextMsgRaw) -> Result<(), Self::Error> {
+        self.line_2[value.idx as usize] = truncate_to_7_bytes(&value.text);
         self.write()
     }
 }
@@ -889,13 +928,25 @@ impl Set<Vec<TopScribbleStripMsg>> for TopScribbleStrips {
                     if msg.idx > 7 {
                         continue;
                     }
-                    self.line_1[msg.idx as usize] = msg.text;
+                    self.line_1[msg.idx as usize] = compact_to_7_bytes(&msg.text);
                 }
                 TopScribbleStripMsg::Line2Text(msg) => {
                     if msg.idx > 7 {
                         continue;
                     }
-                    self.line_2[msg.idx as usize] = msg.text;
+                    self.line_2[msg.idx as usize] = compact_to_7_bytes(&msg.text);
+                }
+                TopScribbleStripMsg::Line1TextRaw(msg) => {
+                    if msg.idx > 7 {
+                        continue;
+                    }
+                    self.line_1[msg.idx as usize] = truncate_to_7_bytes(&msg.text);
+                }
+                TopScribbleStripMsg::Line2TextRaw(msg) => {
+                    if msg.idx > 7 {
+                        continue;
+                    }
+                    self.line_2[msg.idx as usize] = truncate_to_7_bytes(&msg.text);
                 }
                 TopScribbleStripMsg::BackgroundColor(msg) => {
                     if msg.idx > 7 {
