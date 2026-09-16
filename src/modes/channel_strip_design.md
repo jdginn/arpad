@@ -42,11 +42,13 @@ This mode assumes 16 encoders are available. The encoders have the following fun
 
 ## Controls in each mode
 
+While slot is enabled:
+
 <!-- markdownlint-disable MD060 -->
 
 | #   | Normal      | Pressed                                  | Shift           | Shift+Pressed | Click          | Shift+Click     |
 | --- | ----------- | ---------------------------------------- | --------------- | ------------- | -------------- | --------------- |
-| 1   | HP filter   | slope                                    | EQ type         |               |                |                 |
+| 1   | HP filter   |                                          | EQ type         |               | bypass EQ      | set EQ type     |
 | 2   | Low freq    | Low Q (bell) / slope (shelf)             | bell/shelf      |               |                |                 |
 | 3   | Low gain    |                                          |                 |               | zero Low gain  |                 |
 | 4   | LM freq     | LM Q                                     |                 |               |                |                 |
@@ -55,13 +57,79 @@ This mode assumes 16 encoders are available. The encoders have the following fun
 | 7   | HM gain     |                                          |                 |               | zero HM gain   |                 |
 | 8   | High freq   | High Q (bell) / slope (shelf) / Q (filt) | bell/shelf/filt |               |                |                 |
 | 9   | High gain   |                                          | sides gain      |               | zero High gain | zero sides gain |
-| 10  | EQ pos      |                                          | Comp order      |               | bypass EQ      |                 |
-| 11  | Comp thresh | Comp attack                              | Comp2 thresh    | Comp2 attack  |                |                 |
-| 12  | Comp ratio  | Comp release                             | Comp2 ratio     | Comp2 release |                |                 |
-| 13  | Comp makeup | Comp SC filter                           | Comp2 makeup    | Comp2 sc filt |                |                 |
-| 14  | Comp type   |                                          | Comp2 type      |               | bypass Comp    | bypass Comp2    |
-| 15  | Saturation  |                                          | Saturation type |               | bypass Sat     |                 |
+| 10  | EQ pos      |                                          | Comp order      |               | set EQ pos     | set comp order  |
+| 11  | Comp type   |                                          | Comp2 type      |               | bypass Comp    | bypass Comp2    |
+| 12  | Comp thresh | Comp attack                              | Comp2 thresh    | Comp2 attack  |                |                 |
+| 13  | Comp ratio  | Comp release                             | Comp2 ratio     | Comp2 release |                |                 |
+| 14  | Comp makeup | Comp SC filter                           | Comp2 makeup    | Comp2 sc filt |                |                 |
+| 15  | Saturation  |                                          | Saturation type |               | bypass Sat     | set Sat type    |
 | 16  | Gain        | Interface gain (only if armed)           | Trim            |               |                |                 |
+
+Proposed SlickEQ-only
+
+<!-- markdownlint-disable MD060 -->
+
+| #   | Normal      | Pressed                        | Shift           | Shift+Pressed | Click       | Shift+Click     |
+| --- | ----------- | ------------------------------ | --------------- | ------------- | ----------- | --------------- |
+| 1   | HP filter   |                                | EQ type         |               | bypass EQ   | HF filter slope |
+| 2   | Low freq    |                                | Out Stage type  |               | band mode   |                 |
+| 3   | Low gain    |                                |                 |               | bypass Low  | zero Low gain   |
+| 4   | Mid freq    |                                | Out Stage gain  |               | wide/narrow |                 |
+| 5   | Mid gain    |                                |                 |               | bypass Mid  | zero Mid gain   |
+| 6   | Tilt freq   |                                | EQ Sat          |               | Tilt shape  |                 |
+| 7   | Tilt gain   |                                |                 |               | bypass Tilt | zero Tilt gain  |
+| 8   | High freq   |                                | LF filter freq  |               | band mode   | LF filter slope |
+| 9   | High gain   |                                |                 |               | bypass High | zero High gain  |
+| 10  | EQ pos      |                                | Comp order      |               | set EQ pos  | set comp order  |
+| 11  | Comp type   |                                | Comp2 type      |               | bypass Comp | bypass Comp2    |
+| 12  | Comp thresh | Comp attack                    | Comp2 thresh    | Comp2 attack  |             |                 |
+| 13  | Comp ratio  | Comp release                   | Comp2 ratio     | Comp2 release |             |                 |
+| 14  | Comp makeup | Comp SC filter                 | Comp2 makeup    | Comp2 sc filt |             |                 |
+| 15  | Saturation  |                                | Saturation type |               | bypass Sat  | set Sat type    |
+| 16  | Gain        | Interface gain (only if armed) | Trim            |               |             |                 |
+
+<!-- markdownlint-disable MD060 -->
+
+| #   | Normal      | Pressed                        | Shift           | Shift+Pressed | Click       | Shift+Click     |
+| --- | ----------- | ------------------------------ | --------------- | ------------- | ----------- | --------------- |
+| 1   | Low freq    |                                | HP filter       |               | bypass EQ   | Low band/shelf  |
+| 2   | Low gain    |                                | EQ type         |               | bypass Low  |                 |
+| 3   | Mid freq    |                                | Out Stage gain  |               | wide/narrow |                 |
+| 4   | Mid gain    |                                | Out Stage type  |               | bypass Mid  |                 |
+| 5   | Tilt freq   |                                | EQ Sat          |               | Tilt shape  |                 |
+| 6   | Tilt gain   |                                |                 |               | bypass Tilt |                 |
+| 7   | High freq   |                                | LF filter freq  |               | band mode   | LF filter slope |
+| 8   | High gain   |                                |                 |               | bypass High |                 |
+| 10  | EQ pos      |                                | Comp order      |               | set EQ pos  | set comp order  |
+| 11  | Comp type   |                                | Comp2 type      |               | bypass Comp | bypass Comp2    |
+| 12  | Comp thresh | Comp attack                    | Comp2 thresh    | Comp2 attack  |             |                 |
+| 13  | Comp ratio  | Comp release                   | Comp2 ratio     | Comp2 release |             |                 |
+| 14  | Comp makeup | Comp SC filter                 | Comp2 makeup    | Comp2 sc filt |             |                 |
+| 15  | Saturation  |                                | Saturation type |               | bypass Sat  | set Sat type    |
+| 16  | Gain        | Interface gain (only if armed) | Trim            |               |             |                 |
+
+While slot is disabled:
+
+<!-- markdownlint-disable MD060 -->
+
+| #   | Normal      | Pressed                        | Shift       | Shift+Pressed | Click       | Shift+Click  |
+| --- | ----------- | ------------------------------ | ----------- | ------------- | ----------- | ------------ |
+| 1   | EQ type     |                                |             |               | Enable EQ   |              |
+| 2   |             |                                |             |               |             |              |
+| 3   |             |                                |             |               |             |              |
+| 4   |             |                                |             |               |             |              |
+| 5   |             |                                |             |               |             |              |
+| 6   |             |                                |             |               |             |              |
+| 7   |             |                                |             |               |             |              |
+| 8   |             |                                |             |               |             |              |
+| 9   |             |                                |             |               |             |              |
+| 10  | EQ pos      |                                | Comp order  |               | enable EQ   |              |
+| 11  | Comp type   |                                | Comp2 type  |               | enable Comp | enable Comp2 |
+| 12  |             |                                |             |               |             |              |
+| 13  |             |                                |             |               |             |              |
+| 14  |             |                                |             |               |             |              |
+| 15  | Sat type    |                                |             |               | enable Sat  |              |
+| 16  | enable Gain | Interface gain (only if armed) | enable Trim |               |             |              |
 
 Notes on specific controls:
 

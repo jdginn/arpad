@@ -8,6 +8,7 @@ pub enum EQModel {
     American,
     British,
     German,
+    Soviet,
 }
 impl EQModel {
     pub fn to_raw(self) -> f32 {
@@ -15,6 +16,7 @@ impl EQModel {
             Self::American => 0f32,
             Self::British => 1f32,
             Self::German => 2f32,
+            Self::Soviet => 3f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
@@ -23,6 +25,7 @@ impl EQModel {
             0 => Some(Self::American),
             1 => Some(Self::British),
             2 => Some(Self::German),
+            3 => Some(Self::Soviet),
             _ => None,
         }
     }
@@ -34,6 +37,7 @@ pub enum OUTStage {
     Silky,
     Mellow,
     Deep,
+    Funky,
 }
 impl OUTStage {
     pub fn to_raw(self) -> f32 {
@@ -42,6 +46,7 @@ impl OUTStage {
             Self::Silky => 1f32,
             Self::Mellow => 2f32,
             Self::Deep => 3f32,
+            Self::Funky => 4f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
@@ -51,6 +56,7 @@ impl OUTStage {
             1 => Some(Self::Silky),
             2 => Some(Self::Mellow),
             3 => Some(Self::Deep),
+            4 => Some(Self::Funky),
             _ => None,
         }
     }
@@ -63,6 +69,7 @@ pub enum Mode {
     Sum,
     Diff,
     Left,
+    Right,
 }
 impl Mode {
     pub fn to_raw(self) -> f32 {
@@ -72,6 +79,7 @@ impl Mode {
             Self::Sum => 2f32,
             Self::Diff => 3f32,
             Self::Left => 4f32,
+            Self::Right => 5f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
@@ -82,6 +90,7 @@ impl Mode {
             2 => Some(Self::Sum),
             3 => Some(Self::Diff),
             4 => Some(Self::Left),
+            5 => Some(Self::Right),
             _ => None,
         }
     }
@@ -91,12 +100,14 @@ impl Mode {
 pub enum Quality {
     Full,
     Eco,
+    Live,
 }
 impl Quality {
     pub fn to_raw(self) -> f32 {
         match self {
             Self::Full => 0f32,
             Self::Eco => 1f32,
+            Self::Live => 2f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
@@ -104,7 +115,176 @@ impl Quality {
         match rounded {
             0 => Some(Self::Full),
             1 => Some(Self::Eco),
+            2 => Some(Self::Live),
             _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum LOWShape {
+    On,
+    Off,
+}
+impl LOWShape {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum HIGHShape {
+    On,
+    Off,
+}
+impl HIGHShape {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum EQSat {
+    On,
+    Off,
+}
+impl EQSat {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Bypass {
+    On,
+    Off,
+}
+impl Bypass {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum LOWBypass {
+    On,
+    Off,
+}
+impl LOWBypass {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum MIDBypass {
+    On,
+    Off,
+}
+impl MIDBypass {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum HIGHBypass {
+    On,
+    Off,
+}
+impl HIGHBypass {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum AutoGain {
+    On,
+    Off,
+}
+impl AutoGain {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
         }
     }
 }
@@ -113,26 +293,26 @@ impl Quality {
 pub enum Param {
     LOWGain(f32),
     LOWFreq(f32),
-    LOWShape(bool),
+    LOWShape(LOWShape),
     MIDGain(f32),
     MIDFreq(f32),
     HIGHGain(f32),
     HIGHFreq(f32),
-    HIGHShape(bool),
+    HIGHShape(HIGHShape),
     EQModel(EQModel),
-    EQSat(bool),
+    EQSat(EQSat),
     HPFreq(f32),
     OUTStage(OUTStage),
     OUTDrive(f32),
     OUTGain(f32),
-    Bypass(bool),
+    Bypass(Bypass),
     Mode(Mode),
-    LOWBypass(bool),
-    MIDBypass(bool),
-    HIGHBypass(bool),
-    AutoGain(bool),
+    LOWBypass(LOWBypass),
+    MIDBypass(MIDBypass),
+    HIGHBypass(HIGHBypass),
+    AutoGain(AutoGain),
     Quality(Quality),
-    Bypass_2(f32),
+    Bypass2(f32),
     Wet(f32),
     Delta(f32),
 }
@@ -159,7 +339,7 @@ pub enum ParamFormatted {
     HIGHBypass(String),
     AutoGain(String),
     Quality(String),
-    Bypass_2(String),
+    Bypass2(String),
     Wet(String),
     Delta(String),
 }
@@ -183,7 +363,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 2,
-            value: if value { 1f32 } else { 0f32 },
+            value: value.to_raw(),
         }
         .into(),
         Param::MIDGain(value) => track::FXParamValue {
@@ -218,7 +398,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 7,
-            value: if value { 1f32 } else { 0f32 },
+            value: value.to_raw(),
         }
         .into(),
         Param::EQModel(value) => track::FXParamValue {
@@ -232,7 +412,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 9,
-            value: if value { 1f32 } else { 0f32 },
+            value: value.to_raw(),
         }
         .into(),
         Param::HPFreq(value) => track::FXParamValue {
@@ -267,7 +447,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 14,
-            value: if value { 1f32 } else { 0f32 },
+            value: value.to_raw(),
         }
         .into(),
         Param::Mode(value) => track::FXParamValue {
@@ -281,28 +461,28 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 16,
-            value: if value { 1f32 } else { 0f32 },
+            value: value.to_raw(),
         }
         .into(),
         Param::MIDBypass(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 17,
-            value: if value { 1f32 } else { 0f32 },
+            value: value.to_raw(),
         }
         .into(),
         Param::HIGHBypass(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 18,
-            value: if value { 1f32 } else { 0f32 },
+            value: value.to_raw(),
         }
         .into(),
         Param::AutoGain(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 19,
-            value: if value { 1f32 } else { 0f32 },
+            value: value.to_raw(),
         }
         .into(),
         Param::Quality(value) => track::FXParamValue {
@@ -312,7 +492,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             value: value.to_raw(),
         }
         .into(),
-        Param::Bypass_2(value) => track::FXParamValue {
+        Param::Bypass2(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 21,
@@ -339,26 +519,26 @@ pub fn decode_trackmsg(msg: track::FXParamValue) -> Option<Param> {
     match msg.param_index {
         0 => Some(Param::LOWGain(msg.value)),
         1 => Some(Param::LOWFreq(msg.value)),
-        2 => Some(Param::LOWShape(msg.value >= 0.5f32)),
+        2 => Some(Param::LOWShape(LOWShape::from_raw(msg.value))),
         3 => Some(Param::MIDGain(msg.value)),
         4 => Some(Param::MIDFreq(msg.value)),
         5 => Some(Param::HIGHGain(msg.value)),
         6 => Some(Param::HIGHFreq(msg.value)),
-        7 => Some(Param::HIGHShape(msg.value >= 0.5f32)),
+        7 => Some(Param::HIGHShape(HIGHShape::from_raw(msg.value))),
         8 => EQModel::from_raw(msg.value).map(Param::EQModel),
-        9 => Some(Param::EQSat(msg.value >= 0.5f32)),
+        9 => Some(Param::EQSat(EQSat::from_raw(msg.value))),
         10 => Some(Param::HPFreq(msg.value)),
         11 => OUTStage::from_raw(msg.value).map(Param::OUTStage),
         12 => Some(Param::OUTDrive(msg.value)),
         13 => Some(Param::OUTGain(msg.value)),
-        14 => Some(Param::Bypass(msg.value >= 0.5f32)),
+        14 => Some(Param::Bypass(Bypass::from_raw(msg.value))),
         15 => Mode::from_raw(msg.value).map(Param::Mode),
-        16 => Some(Param::LOWBypass(msg.value >= 0.5f32)),
-        17 => Some(Param::MIDBypass(msg.value >= 0.5f32)),
-        18 => Some(Param::HIGHBypass(msg.value >= 0.5f32)),
-        19 => Some(Param::AutoGain(msg.value >= 0.5f32)),
+        16 => Some(Param::LOWBypass(LOWBypass::from_raw(msg.value))),
+        17 => Some(Param::MIDBypass(MIDBypass::from_raw(msg.value))),
+        18 => Some(Param::HIGHBypass(HIGHBypass::from_raw(msg.value))),
+        19 => Some(Param::AutoGain(AutoGain::from_raw(msg.value))),
         20 => Quality::from_raw(msg.value).map(Param::Quality),
-        21 => Some(Param::Bypass_2(msg.value)),
+        21 => Some(Param::Bypass2(msg.value)),
         22 => Some(Param::Wet(msg.value)),
         23 => Some(Param::Delta(msg.value)),
         _ => None,
@@ -387,7 +567,7 @@ pub fn decode_formatted_trackmsg(msg: track::FXParamValueFormatted) -> Option<Pa
         18 => Some(ParamFormatted::HIGHBypass(msg.formatted_value)),
         19 => Some(ParamFormatted::AutoGain(msg.formatted_value)),
         20 => Some(ParamFormatted::Quality(msg.formatted_value)),
-        21 => Some(ParamFormatted::Bypass_2(msg.formatted_value)),
+        21 => Some(ParamFormatted::Bypass2(msg.formatted_value)),
         22 => Some(ParamFormatted::Wet(msg.formatted_value)),
         23 => Some(ParamFormatted::Delta(msg.formatted_value)),
         _ => None,

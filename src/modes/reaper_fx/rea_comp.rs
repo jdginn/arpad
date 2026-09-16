@@ -4,6 +4,100 @@ use uuid::Uuid;
 pub const FX_NAME: &str = "VST: ReaComp (Cockos)";
 
 #[derive(Debug, Clone, Copy, PartialEq)]
+pub enum LegacyAttackKneeOptions {
+    _000,
+    _025,
+    _050,
+    _075,
+    _100,
+}
+impl LegacyAttackKneeOptions {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::_000 => 0f32,
+            Self::_025 => 1f32,
+            Self::_050 => 2f32,
+            Self::_075 => 3f32,
+            Self::_100 => 4f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Option<Self> {
+        let rounded = value.round() as isize;
+        match rounded {
+            0 => Some(Self::_000),
+            1 => Some(Self::_025),
+            2 => Some(Self::_050),
+            3 => Some(Self::_075),
+            4 => Some(Self::_100),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum FilterPreview {
+    _1,
+    _0,
+}
+impl FilterPreview {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::_1 => 0f32,
+            Self::_0 => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::_1
+        } else {
+            Self::_0
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum AutoMakeUpGain {
+    _1,
+    _0,
+}
+impl AutoMakeUpGain {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::_1 => 0f32,
+            Self::_0 => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::_1
+        } else {
+            Self::_0
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum AutoRelease {
+    _1,
+    _0,
+}
+impl AutoRelease {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::_1 => 0f32,
+            Self::_0 => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::_1
+        } else {
+            Self::_0
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Param {
     Threshold(f32),
     Ratio(f32),
@@ -17,17 +111,17 @@ pub enum Param {
     AudIn(f32),
     Dry(f32),
     Wet(f32),
-    FilterPreview(bool),
+    FilterPreview(FilterPreview),
     RMSSize(f32),
     Knee(f32),
-    AutoMakeUpGain(bool),
-    AutoRelease(bool),
-    LegacyAttackKneeOptions(f32),
+    AutoMakeUpGain(AutoMakeUpGain),
+    AutoRelease(AutoRelease),
+    LegacyAttackKneeOptions(LegacyAttackKneeOptions),
     DeprecatedBrokenAntiAlias(f32),
     MultichannelMode(f32),
     MeteringIndex(f32),
     Bypass(f32),
-    Wet_2(f32),
+    Wet2(f32),
     Delta(f32),
 }
 #[derive(Debug, Clone, PartialEq)]
@@ -54,7 +148,7 @@ pub enum ParamFormatted {
     MultichannelMode(String),
     MeteringIndex(String),
     Bypass(String),
-    Wet_2(String),
+    Wet2(String),
     Delta(String),
 }
 pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::TrackMsg {
@@ -147,7 +241,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 12,
-            value: if value { 1f32 } else { 0f32 },
+            value: value.to_raw(),
         }
         .into(),
         Param::RMSSize(value) => track::FXParamValue {
@@ -168,21 +262,21 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 15,
-            value: if value { 1f32 } else { 0f32 },
+            value: value.to_raw(),
         }
         .into(),
         Param::AutoRelease(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 16,
-            value: if value { 1f32 } else { 0f32 },
+            value: value.to_raw(),
         }
         .into(),
         Param::LegacyAttackKneeOptions(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 17,
-            value,
+            value: value.to_raw(),
         }
         .into(),
         Param::DeprecatedBrokenAntiAlias(value) => track::FXParamValue {
@@ -213,7 +307,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             value,
         }
         .into(),
-        Param::Wet_2(value) => track::FXParamValue {
+        Param::Wet2(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 22,
@@ -243,17 +337,17 @@ pub fn decode_trackmsg(msg: track::FXParamValue) -> Option<Param> {
         9 => Some(Param::AudIn(msg.value)),
         10 => Some(Param::Dry(msg.value)),
         11 => Some(Param::Wet(msg.value)),
-        12 => Some(Param::FilterPreview(msg.value >= 0.5f32)),
+        12 => Some(Param::FilterPreview(FilterPreview::from_raw(msg.value))),
         13 => Some(Param::RMSSize(msg.value)),
         14 => Some(Param::Knee(msg.value)),
-        15 => Some(Param::AutoMakeUpGain(msg.value >= 0.5f32)),
-        16 => Some(Param::AutoRelease(msg.value >= 0.5f32)),
-        17 => Some(Param::LegacyAttackKneeOptions(msg.value)),
+        15 => Some(Param::AutoMakeUpGain(AutoMakeUpGain::from_raw(msg.value))),
+        16 => Some(Param::AutoRelease(AutoRelease::from_raw(msg.value))),
+        17 => LegacyAttackKneeOptions::from_raw(msg.value).map(Param::LegacyAttackKneeOptions),
         18 => Some(Param::DeprecatedBrokenAntiAlias(msg.value)),
         19 => Some(Param::MultichannelMode(msg.value)),
         20 => Some(Param::MeteringIndex(msg.value)),
         21 => Some(Param::Bypass(msg.value)),
-        22 => Some(Param::Wet_2(msg.value)),
+        22 => Some(Param::Wet2(msg.value)),
         23 => Some(Param::Delta(msg.value)),
         _ => None,
     }
@@ -284,7 +378,7 @@ pub fn decode_formatted_trackmsg(msg: track::FXParamValueFormatted) -> Option<Pa
         19 => Some(ParamFormatted::MultichannelMode(msg.formatted_value)),
         20 => Some(ParamFormatted::MeteringIndex(msg.formatted_value)),
         21 => Some(ParamFormatted::Bypass(msg.formatted_value)),
-        22 => Some(ParamFormatted::Wet_2(msg.formatted_value)),
+        22 => Some(ParamFormatted::Wet2(msg.formatted_value)),
         23 => Some(ParamFormatted::Delta(msg.formatted_value)),
         _ => None,
     }

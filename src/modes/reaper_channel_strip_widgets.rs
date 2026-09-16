@@ -9,6 +9,9 @@ use crate::modes::reaper_channel_strip_router::{
     SaturationBypass, SaturationMsg, SaturationMsgFormatted, SaturationType, TrimMsg,
     TrimMsgFormatted,
 };
+use crate::modes::reaper_fx::tdrvos_slick_eqge_au::{
+    EQModel, Param as SlickEqMsg, ParamFormatted as SlickEqMsgFormatted,
+};
 use crate::modes::widget;
 use crate::modes::widget::{
     Dirty, Disp, EncoderTurn, Widget, WidgetMode, WidgetView, WidgetViewBuilder, apply_accel,
@@ -104,7 +107,7 @@ const EPHEMERAL_DURATION: Duration = Duration::from_millis(2000);
 #[derive(Clone, Debug, Default)]
 pub struct ChannelStripSnapshot {
     pub eq_enabled: Option<bool>,
-    pub eq_type: Option<EqType>,
+    pub eq_type: Option<EQModel>,
     pub eq_pos: Option<EqPosition>,
     pub low_mode: Option<BandMode>,
     pub high_mode: Option<BandMode>,
@@ -132,7 +135,7 @@ pub struct HpfWidget {
     view: WidgetView,
     freq: f32,
     slope: f32,
-    eq_type: EqType,
+    eq_type: EQModel,
 }
 
 impl Widget for HpfWidget {
@@ -146,7 +149,7 @@ impl Widget for HpfWidget {
         &mut self.view
     }
     fn new(hw_idx: usize) -> Self {
-        const DEFAULT_EQ_TYPE: EqType = EqType::Digital;
+        const DEFAULT_EQ_TYPE: EQModel = EQModel::American;
         Self {
             hw_idx,
             view: WidgetViewBuilder::new()
@@ -180,7 +183,7 @@ impl Widget for HpfWidget {
         match self.mode() {
             WidgetMode::Disabled => Some(
                 DownstreamOutcome::default()
-                    .upstream(ChannelStripMsg::EnableEq(self.eq_type))
+                    .upstream(ChannelStripMsg::EnableEq)
                     .dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
                     .snapshot(ChannelStripSnapshot {
                         eq_enabled: Some(true),
@@ -205,7 +208,7 @@ impl Widget for HpfWidget {
     ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
         Some(
             DownstreamOutcome::default()
-                .upstream(ChannelStripMsg::EnableEq(self.eq_type))
+                .upstream(ChannelStripMsg::EnableEq)
                 .dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
                 .snapshot(ChannelStripSnapshot {
                     eq_enabled: Some(true),
@@ -223,7 +226,7 @@ impl Widget for HpfWidget {
                 self.set_line1(Disp::Disabled, self.eq_type.as_str());
                 Some(
                     DownstreamOutcome::default()
-                        .upstream(EqMsg::EqType(self.eq_type).into())
+                        .upstream(SlickEqMsg::EQModel(self.eq_type).into())
                         .dirty(Dirty::LINE1),
                 )
             }
@@ -231,7 +234,7 @@ impl Widget for HpfWidget {
                 self.freq = apply_accel(self.freq, turn);
                 Some(
                     DownstreamOutcome::default()
-                        .upstream(EqMsg::HpfFreq(self.freq).into())
+                        .upstream(SlickEqMsg::HPFreq(self.freq).into())
                         .downstream(encoder_ring_msg(self.hw_idx, self.freq, FromLeft))
                         .dirty(Dirty::LINE1),
                 )
@@ -240,7 +243,7 @@ impl Widget for HpfWidget {
                 self.slope = apply_accel(self.slope, turn);
                 Some(
                     DownstreamOutcome::default()
-                        .upstream(EqMsg::HpfSlope(self.slope).into())
+                        .upstream(SlickEqMsg::HfSlope(self.slope).into())
                         .dirty(Dirty::LINE2),
                 )
             }
@@ -1851,16 +1854,38 @@ impl Widget for CompTypeWidget {
         }
     }
 
+    fn handle_snapshot(&mut self, snapshot: &ChannelStripSnapshot) -> Option<DownstreamOutcome> {
+        if let Some(comp1_enabled) = snapshot.comp1_enabled
+            && self.mode() == WidgetMode::Disabled
+            && comp1_enabled
+        {
+            self.set_mode(WidgetMode::Normal);
+        }
+        if let Some(comp1_type) = snapshot.comp1_type {
+            self.comp1_type = comp1_type;
+        }
+        if let Some(comp2_type) = snapshot.comp2_type {
+            self.comp2_type = comp2_type;
+        }
+        None
+    }
+
     fn on_click(&mut self) -> Option<DownstreamOutcome> {
         self.comp1_in.next();
         self.set_line2(Disp::Normal, self.comp1_in.as_str());
         Some(match self.comp1_in {
-            CompBypass::IN => DownstreamOutcome::default()
-                .upstream(ChannelStripMsg::EnableComp1(self.comp1_type))
-                .dirty(Dirty::LINE2),
-            CompBypass::OUT => DownstreamOutcome::default()
-                .upstream(ChannelStripMsg::DisableComp1)
-                .dirty(Dirty::LINE2),
+            CompBypass::IN => {
+                self.comp1_in = CompBypass::OUT;
+                DownstreamOutcome::default()
+                    .upstream(ChannelStripMsg::EnableComp1(self.comp1_type))
+                    .dirty(Dirty::LINE2)
+            }
+            CompBypass::OUT => {
+                self.comp1_in = CompBypass::IN;
+                DownstreamOutcome::default()
+                    .upstream(ChannelStripMsg::DisableComp1)
+                    .dirty(Dirty::LINE2)
+            }
         })
     }
 
@@ -1868,12 +1893,18 @@ impl Widget for CompTypeWidget {
         self.comp2_in.next();
         self.set_line2(Disp::Shift, self.comp2_in.as_str());
         Some(match self.comp2_in {
-            CompBypass::IN => DownstreamOutcome::default()
-                .upstream(ChannelStripMsg::EnableComp2(self.comp2_type))
-                .dirty(Dirty::LINE2),
-            CompBypass::OUT => DownstreamOutcome::default()
-                .upstream(ChannelStripMsg::DisableComp2)
-                .dirty(Dirty::LINE2),
+            CompBypass::IN => {
+                self.comp2_in = CompBypass::OUT;
+                DownstreamOutcome::default()
+                    .upstream(ChannelStripMsg::EnableComp2(self.comp2_type))
+                    .dirty(Dirty::LINE2)
+            }
+            CompBypass::OUT => {
+                self.comp2_in = CompBypass::IN;
+                DownstreamOutcome::default()
+                    .upstream(ChannelStripMsg::DisableComp2)
+                    .dirty(Dirty::LINE2)
+            }
         })
     }
 

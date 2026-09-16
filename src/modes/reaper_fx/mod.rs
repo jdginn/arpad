@@ -12,6 +12,8 @@ pub mod tdr_nova_au;
 pub mod tdr_nova_vst;
 pub mod tdrvos_slick_eq_au;
 pub mod tdrvos_slick_eq_vst;
+pub mod tdrvos_slick_eqge_au;
+pub mod tdrvos_slick_eqge_vst;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum FxId {
@@ -23,6 +25,8 @@ pub enum FxId {
     TDRMolotok_VST,
     TDRNova_AU,
     TDRNova_VST,
+    TDRVOSSlickEQGE_AU,
+    TDRVOSSlickEQGE_VST,
     TDRVOSSlickEQ_AU,
     TDRVOSSlickEQ_VST,
     _1175Compressor,

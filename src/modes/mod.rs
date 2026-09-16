@@ -13,3 +13,5 @@ pub mod reaper_volume_pan_mode;
 pub mod reset;
 pub mod timer_scheduler;
 pub mod widget;
+
+pub mod eq_widgets;

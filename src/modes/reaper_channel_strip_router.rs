@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use uuid::Uuid;
 
-use crate::modes::reaper_fx::FxId;
+use crate::modes::reaper_fx::{FxId, tdrvos_slick_eqge_au};
 use crate::modes::reaper_fx_adapters::{
     FxAdapterDyn, rea_eq::ReaEqAdapter, tdr_molotok::TdrMolotokAdapter,
     tdrvos_slick_eq::TdrvosSlickEqAdapter,
@@ -51,6 +51,8 @@ macro_rules! rotary_enum {
     }
 }
 
+pub(crate) use rotary_enum;
+
 // | #  | Normal      | Pressed                          | Shift            | Shift+Pressed  | Click          | Shift+Click     |
 // |----|-------------|----------------------------------|------------------|----------------|--------------- |-----------------|
 // | 1  | HP filter   | slope                            | EQ type          |                |                |                 |
@@ -63,7 +65,7 @@ macro_rules! rotary_enum {
 // | 8  | High freq   | High Q (bell) / slope (slope)    | bell/shelf       |                |                |                 |
 // | 9  | High gain   |                                  | sides gain       |                | zero High gain | zero sides gain |
 // | 10 | EQ pos      |                                  | Comp order       |                | bypass EQ      |                 |
-// | 11 | ComGp thresh | Comp SC filter                   | Comp2  thresh    | Comp2 SC filt  |                |                 |
+// | 11 | Comp thresh | Comp SC filter                   | Comp2  thresh    | Comp2 SC filt  |                |                 |
 // | 12 | Comp ratio  | Comp attack                      | Comp2  ratio     | Comp2 attack   |                |                 |
 // | 13 | Comp makeup | Comp release                     | Comp2  makeup    | Comp2 release  |                |                 |
 // | 14 | Comp type   |                                  | Comp2  type      |                | bypass Comp    | bypass Comp2    |
@@ -176,8 +178,6 @@ rotary_enum! {
 pub enum ChannelStripMsg {
     // Routeable messages
     #[enum_from]
-    Eq(EqMsg),
-    #[enum_from]
     Comp(CompMsg),
     #[enum_from]
     Saturation(SaturationMsg),
@@ -187,7 +187,10 @@ pub enum ChannelStripMsg {
     Trim(TrimMsg),
 
     #[enum_from]
-    EqFormatted(EqMsgFormatted),
+    SlickEq(tdrvos_slick_eqge_au::Param),
+    #[enum_from]
+    SlickEqFormatted(tdrvos_slick_eqge_au::ParamFormatted),
+
     #[enum_from]
     CompFormatted(CompMsgFormatted),
     #[enum_from]
@@ -198,7 +201,7 @@ pub enum ChannelStripMsg {
     TrimFormatted(TrimMsgFormatted),
 
     // Non-routeable messags
-    EnableEq(EqType),
+    EnableEq,
     DisableEq,
     EnableComp1(CompType),
     DisableComp1,
@@ -233,7 +236,7 @@ pub enum ChannelStripMsg {
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum RoutableMsg {
-    Eq(EqMsg),
+    SlickEq(tdrvos_slick_eqge_au::Param),
     Comp(CompMsg),
     Saturation(SaturationMsg),
     Gain(GainMsg),
@@ -250,7 +253,7 @@ impl TryFrom<ChannelStripMsg> for RoutableMsg {
 
     fn try_from(msg: ChannelStripMsg) -> Result<Self, Self::Error> {
         match msg {
-            ChannelStripMsg::Eq(v) => Ok(RoutableMsg::Eq(v)),
+            ChannelStripMsg::SlickEq(v) => Ok(RoutableMsg::SlickEq(v)),
             ChannelStripMsg::Comp(v) => Ok(RoutableMsg::Comp(v)),
             ChannelStripMsg::Saturation(v) => Ok(RoutableMsg::Saturation(v)),
             ChannelStripMsg::Gain(v) => Ok(RoutableMsg::Gain(v)),
@@ -262,7 +265,7 @@ impl TryFrom<ChannelStripMsg> for RoutableMsg {
 impl From<RoutableMsg> for ChannelStripMsg {
     fn from(value: RoutableMsg) -> Self {
         match value {
-            RoutableMsg::Eq(m) => ChannelStripMsg::Eq(m),
+            RoutableMsg::SlickEq(m) => ChannelStripMsg::SlickEq(m),
             RoutableMsg::Comp(m) => ChannelStripMsg::Comp(m),
             RoutableMsg::Saturation(m) => ChannelStripMsg::Saturation(m),
             RoutableMsg::Gain(m) => ChannelStripMsg::Gain(m),
@@ -273,7 +276,7 @@ impl From<RoutableMsg> for ChannelStripMsg {
 
 #[derive(Debug, Clone)]
 pub enum FormattedMsg {
-    Eq(EqMsgFormatted),
+    Eq(tdrvos_slick_eqge_au::ParamFormatted),
     Comp(CompMsgFormatted),
 }
 
@@ -282,7 +285,9 @@ impl TryFrom<ChannelStripMsg> for FormattedMsg {
 
     fn try_from(msg: ChannelStripMsg) -> Result<Self, Self::Error> {
         match msg {
-            ChannelStripMsg::EqFormatted(v) => Ok(FormattedMsg::Eq(EqMsgFormatted::from(v))),
+            ChannelStripMsg::SlickEqFormatted(v) => Ok(FormattedMsg::Eq(
+                tdrvos_slick_eqge_au::ParamFormatted::from(v),
+            )),
             ChannelStripMsg::CompFormatted(v) => Ok(FormattedMsg::Comp(CompMsgFormatted::from(v))),
             other => Err(RouteConvertError::NotRoutable(other)),
         }
@@ -291,7 +296,7 @@ impl TryFrom<ChannelStripMsg> for FormattedMsg {
 impl From<FormattedMsg> for ChannelStripMsg {
     fn from(value: FormattedMsg) -> Self {
         match value {
-            FormattedMsg::Eq(m) => ChannelStripMsg::EqFormatted(m),
+            FormattedMsg::Eq(m) => ChannelStripMsg::SlickEqFormatted(m),
             FormattedMsg::Comp(m) => ChannelStripMsg::CompFormatted(m),
         }
     }
@@ -866,7 +871,7 @@ impl ChannelStripRouter {
                         slot.active_instance = Some(instance);
                         match role {
                             SlotRole::Eq => {
-                                msgs.push(ChannelStripMsg::EnableEq(EqType::Digital));
+                                msgs.push(ChannelStripMsg::EnableEq);
                             }
                             SlotRole::Comp1 => {
                                 msgs.push(ChannelStripMsg::EnableComp1(CompType::Digital));
@@ -947,7 +952,7 @@ impl ChannelStripRouter {
                                 {
                                     match spec.ui_type {
                                         FxUi::Eq(eq_type) => {
-                                            msgs.push(ChannelStripMsg::EnableEq(eq_type));
+                                            msgs.push(ChannelStripMsg::EnableEq);
                                         }
                                         FxUi::Comp(comp_type) => {
                                             if slot.role == SlotRole::Comp1 {
@@ -1029,12 +1034,8 @@ impl ChannelStripRouter {
     ) -> Result<Vec<track::TrackMsg>, TranslationErr> {
         let mut msgs = Vec::new();
         match msg {
-            ChannelStripMsg::EnableEq(eq_type) => {
-                let fx_id = match eq_type {
-                    EqType::Digital => FxId::ReaEQ,
-                    EqType::SSL => FxId::TDRVOSSlickEQ_AU,
-                    EqType::Neve => FxId::TDRVOSSlickEQ_AU,
-                };
+            ChannelStripMsg::EnableEq => {
+                let fx_id = FxId::TDRVOSSlickEQGE_AU;
                 // If we already have an owned instance of the requested eq_type, switch to that.
                 let old_fx_guid = self.slots.eq.active_instance.map(|inst| inst.guid);
                 match self.slots.toggle_fx_id(SlotRole::Eq, fx_id) {
@@ -1168,7 +1169,7 @@ impl ChannelStripRouter {
         };
         if let Ok(rmsg) = RoutableMsg::try_from(msg) {
             match rmsg {
-                RoutableMsg::Eq(_) => {
+                RoutableMsg::SlickEq(_) => {
                     msgs.extend(self.translate_slot(rmsg, SlotRole::Eq));
                 }
                 RoutableMsg::Comp(_) => {

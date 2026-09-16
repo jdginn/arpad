@@ -108,6 +108,7 @@ dependencies = [
  "regex",
  "reqwest",
  "rosc",
+ "rotary_enum_derive",
  "serde_json",
  "uuid",
 ]
@@ -1325,6 +1326,15 @@ dependencies = [
  "byteorder",
  "nom",
  "time",
+]
+
+[[package]]
+name = "rotary_enum_derive"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.101",
 ]
 
 [[package]]

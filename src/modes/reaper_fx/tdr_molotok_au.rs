@@ -15,6 +15,7 @@ pub enum Mode {
     _07,
     _08,
     _09,
+    _10,
 }
 impl Mode {
     pub fn to_raw(self) -> f32 {
@@ -29,6 +30,7 @@ impl Mode {
             Self::_07 => 7f32,
             Self::_08 => 8f32,
             Self::_09 => 9f32,
+            Self::_10 => 10f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
@@ -44,6 +46,7 @@ impl Mode {
             7 => Some(Self::_07),
             8 => Some(Self::_08),
             9 => Some(Self::_09),
+            10 => Some(Self::_10),
             _ => None,
         }
     }
@@ -53,12 +56,14 @@ impl Mode {
 pub enum Quality {
     Live,
     Eco,
+    Precise,
 }
 impl Quality {
     pub fn to_raw(self) -> f32 {
         match self {
             Self::Live => 0f32,
             Self::Eco => 1f32,
+            Self::Precise => 2f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
@@ -66,6 +71,7 @@ impl Quality {
         match rounded {
             0 => Some(Self::Live),
             1 => Some(Self::Eco),
+            2 => Some(Self::Precise),
             _ => None,
         }
     }
@@ -81,6 +87,7 @@ pub enum MeterRange {
     _12DB,
     _18DB,
     _24DB,
+    _32DB,
 }
 impl MeterRange {
     pub fn to_raw(self) -> f32 {
@@ -93,6 +100,7 @@ impl MeterRange {
             Self::_12DB => 5f32,
             Self::_18DB => 6f32,
             Self::_24DB => 7f32,
+            Self::_32DB => 8f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
@@ -106,7 +114,176 @@ impl MeterRange {
             5 => Some(Self::_12DB),
             6 => Some(Self::_18DB),
             7 => Some(Self::_24DB),
+            8 => Some(Self::_32DB),
             _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum SCFilterOn {
+    On,
+    Off,
+}
+impl SCFilterOn {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum StereoMode {
+    On,
+    Off,
+}
+impl StereoMode {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Bypass {
+    On,
+    Off,
+}
+impl Bypass {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum SidechainMode {
+    On,
+    Off,
+}
+impl SidechainMode {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Delta {
+    On,
+    Off,
+}
+impl Delta {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum MeterMode {
+    On,
+    Off,
+}
+impl MeterMode {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum MeterSource {
+    On,
+    Off,
+}
+impl MeterSource {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum MeterSpeed {
+    On,
+    Off,
+}
+impl MeterSpeed {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
         }
     }
 }
@@ -114,7 +291,7 @@ impl MeterRange {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Param {
     SCFilterFreq(f32),
-    SCFilterOn(bool),
+    SCFilterOn(SCFilterOn),
     Attack(f32),
     Mode(Mode),
     Release(f32),
@@ -124,18 +301,18 @@ pub enum Param {
     Makeup(f32),
     DryMix(f32),
     Output(f32),
-    StereoMode(bool),
+    StereoMode(StereoMode),
     Quality(Quality),
-    Bypass(bool),
-    SidechainMode(bool),
-    Delta(bool),
+    Bypass(Bypass),
+    SidechainMode(SidechainMode),
+    Delta(Delta),
     MeterRange(MeterRange),
-    MeterMode(bool),
-    MeterSource(bool),
-    MeterSpeed(bool),
-    Bypass_2(f32),
+    MeterMode(MeterMode),
+    MeterSource(MeterSource),
+    MeterSpeed(MeterSpeed),
+    Bypass2(f32),
     Wet(f32),
-    Delta_2(f32),
+    Delta2(f32),
 }
 #[derive(Debug, Clone, PartialEq)]
 pub enum ParamFormatted {
@@ -159,9 +336,9 @@ pub enum ParamFormatted {
     MeterMode(String),
     MeterSource(String),
     MeterSpeed(String),
-    Bypass_2(String),
+    Bypass2(String),
     Wet(String),
-    Delta_2(String),
+    Delta2(String),
 }
 pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::TrackMsg {
     match param {
@@ -176,7 +353,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 1,
-            value: if value { 1f32 } else { 0f32 },
+            value: value.to_raw(),
         }
         .into(),
         Param::Attack(value) => track::FXParamValue {
@@ -246,7 +423,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 11,
-            value: if value { 1f32 } else { 0f32 },
+            value: value.to_raw(),
         }
         .into(),
         Param::Quality(value) => track::FXParamValue {
@@ -260,21 +437,21 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 13,
-            value: if value { 1f32 } else { 0f32 },
+            value: value.to_raw(),
         }
         .into(),
         Param::SidechainMode(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 14,
-            value: if value { 1f32 } else { 0f32 },
+            value: value.to_raw(),
         }
         .into(),
         Param::Delta(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 15,
-            value: if value { 1f32 } else { 0f32 },
+            value: value.to_raw(),
         }
         .into(),
         Param::MeterRange(value) => track::FXParamValue {
@@ -288,24 +465,24 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 17,
-            value: if value { 1f32 } else { 0f32 },
+            value: value.to_raw(),
         }
         .into(),
         Param::MeterSource(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 18,
-            value: if value { 1f32 } else { 0f32 },
+            value: value.to_raw(),
         }
         .into(),
         Param::MeterSpeed(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 19,
-            value: if value { 1f32 } else { 0f32 },
+            value: value.to_raw(),
         }
         .into(),
-        Param::Bypass_2(value) => track::FXParamValue {
+        Param::Bypass2(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 20,
@@ -319,7 +496,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             value,
         }
         .into(),
-        Param::Delta_2(value) => track::FXParamValue {
+        Param::Delta2(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 22,
@@ -331,7 +508,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
 pub fn decode_trackmsg(msg: track::FXParamValue) -> Option<Param> {
     match msg.param_index {
         0 => Some(Param::SCFilterFreq(msg.value)),
-        1 => Some(Param::SCFilterOn(msg.value >= 0.5f32)),
+        1 => Some(Param::SCFilterOn(SCFilterOn::from_raw(msg.value))),
         2 => Some(Param::Attack(msg.value)),
         3 => Mode::from_raw(msg.value).map(Param::Mode),
         4 => Some(Param::Release(msg.value)),
@@ -341,18 +518,18 @@ pub fn decode_trackmsg(msg: track::FXParamValue) -> Option<Param> {
         8 => Some(Param::Makeup(msg.value)),
         9 => Some(Param::DryMix(msg.value)),
         10 => Some(Param::Output(msg.value)),
-        11 => Some(Param::StereoMode(msg.value >= 0.5f32)),
+        11 => Some(Param::StereoMode(StereoMode::from_raw(msg.value))),
         12 => Quality::from_raw(msg.value).map(Param::Quality),
-        13 => Some(Param::Bypass(msg.value >= 0.5f32)),
-        14 => Some(Param::SidechainMode(msg.value >= 0.5f32)),
-        15 => Some(Param::Delta(msg.value >= 0.5f32)),
+        13 => Some(Param::Bypass(Bypass::from_raw(msg.value))),
+        14 => Some(Param::SidechainMode(SidechainMode::from_raw(msg.value))),
+        15 => Some(Param::Delta(Delta::from_raw(msg.value))),
         16 => MeterRange::from_raw(msg.value).map(Param::MeterRange),
-        17 => Some(Param::MeterMode(msg.value >= 0.5f32)),
-        18 => Some(Param::MeterSource(msg.value >= 0.5f32)),
-        19 => Some(Param::MeterSpeed(msg.value >= 0.5f32)),
-        20 => Some(Param::Bypass_2(msg.value)),
+        17 => Some(Param::MeterMode(MeterMode::from_raw(msg.value))),
+        18 => Some(Param::MeterSource(MeterSource::from_raw(msg.value))),
+        19 => Some(Param::MeterSpeed(MeterSpeed::from_raw(msg.value))),
+        20 => Some(Param::Bypass2(msg.value)),
         21 => Some(Param::Wet(msg.value)),
-        22 => Some(Param::Delta_2(msg.value)),
+        22 => Some(Param::Delta2(msg.value)),
         _ => None,
     }
 }
@@ -378,9 +555,9 @@ pub fn decode_formatted_trackmsg(msg: track::FXParamValueFormatted) -> Option<Pa
         17 => Some(ParamFormatted::MeterMode(msg.formatted_value)),
         18 => Some(ParamFormatted::MeterSource(msg.formatted_value)),
         19 => Some(ParamFormatted::MeterSpeed(msg.formatted_value)),
-        20 => Some(ParamFormatted::Bypass_2(msg.formatted_value)),
+        20 => Some(ParamFormatted::Bypass2(msg.formatted_value)),
         21 => Some(ParamFormatted::Wet(msg.formatted_value)),
-        22 => Some(ParamFormatted::Delta_2(msg.formatted_value)),
+        22 => Some(ParamFormatted::Delta2(msg.formatted_value)),
         _ => None,
     }
 }

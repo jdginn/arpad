@@ -7,12 +7,14 @@ pub const FX_NAME: &str = "AU: MJUCjr (Klanghelm)";
 pub enum Timing {
     Fast,
     Slow,
+    Auto,
 }
 impl Timing {
     pub fn to_raw(self) -> f32 {
         match self {
             Self::Fast => 0f32,
             Self::Slow => 1f32,
+            Self::Auto => 2f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
@@ -20,6 +22,7 @@ impl Timing {
         match rounded {
             0 => Some(Self::Fast),
             1 => Some(Self::Slow),
+            2 => Some(Self::Auto),
             _ => None,
         }
     }
@@ -28,18 +31,42 @@ impl Timing {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum VuMode {
     GR,
+    VU,
 }
 impl VuMode {
     pub fn to_raw(self) -> f32 {
         match self {
             Self::GR => 0f32,
+            Self::VU => 1f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
         let rounded = value.round() as isize;
         match rounded {
             0 => Some(Self::GR),
+            1 => Some(Self::VU),
             _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Bypass {
+    On,
+    Off,
+}
+impl Bypass {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
         }
     }
 }
@@ -50,8 +77,8 @@ pub enum Param {
     Timing(Timing),
     VuMode(VuMode),
     Compress(f32),
-    Bypass(bool),
-    Bypass_2(f32),
+    Bypass(Bypass),
+    Bypass2(f32),
     Wet(f32),
     Delta(f32),
 }
@@ -62,7 +89,7 @@ pub enum ParamFormatted {
     VuMode(String),
     Compress(String),
     Bypass(String),
-    Bypass_2(String),
+    Bypass2(String),
     Wet(String),
     Delta(String),
 }
@@ -100,10 +127,10 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 4,
-            value: if value { 1f32 } else { 0f32 },
+            value: value.to_raw(),
         }
         .into(),
-        Param::Bypass_2(value) => track::FXParamValue {
+        Param::Bypass2(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 5,
@@ -132,8 +159,8 @@ pub fn decode_trackmsg(msg: track::FXParamValue) -> Option<Param> {
         1 => Timing::from_raw(msg.value).map(Param::Timing),
         2 => VuMode::from_raw(msg.value).map(Param::VuMode),
         3 => Some(Param::Compress(msg.value)),
-        4 => Some(Param::Bypass(msg.value >= 0.5f32)),
-        5 => Some(Param::Bypass_2(msg.value)),
+        4 => Some(Param::Bypass(Bypass::from_raw(msg.value))),
+        5 => Some(Param::Bypass2(msg.value)),
         6 => Some(Param::Wet(msg.value)),
         7 => Some(Param::Delta(msg.value)),
         _ => None,
@@ -146,7 +173,7 @@ pub fn decode_formatted_trackmsg(msg: track::FXParamValueFormatted) -> Option<Pa
         2 => Some(ParamFormatted::VuMode(msg.formatted_value)),
         3 => Some(ParamFormatted::Compress(msg.formatted_value)),
         4 => Some(ParamFormatted::Bypass(msg.formatted_value)),
-        5 => Some(ParamFormatted::Bypass_2(msg.formatted_value)),
+        5 => Some(ParamFormatted::Bypass2(msg.formatted_value)),
         6 => Some(ParamFormatted::Wet(msg.formatted_value)),
         7 => Some(ParamFormatted::Delta(msg.formatted_value)),
         _ => None,

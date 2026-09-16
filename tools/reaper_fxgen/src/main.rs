@@ -41,6 +41,10 @@ struct RawFxParam {
     #[serde(default)]
     is_toggle: bool,
     #[serde(default)]
+    toggle_true_variant: Option<String>,
+    #[serde(default)]
+    toggle_false_variant: Option<String>,
+    #[serde(default)]
     presumed_enum_values: Vec<RawEnumValue>,
 }
 
@@ -66,7 +70,11 @@ struct FxParam {
 #[derive(Debug, Clone, PartialEq)]
 enum ParamKind {
     Continuous,
-    Toggle,
+    Toggle {
+        enum_name: String,
+        true_repr: String,
+        false_repr: String,
+    },
     Enum {
         enum_name: String,
         variants: Vec<EnumVariant>,
@@ -207,7 +215,7 @@ fn make_unique(base: String, used: &mut HashSet<String>) -> String {
     }
     let mut n = 2usize;
     loop {
-        let candidate = format!("{base}_{n}");
+        let candidate = format!("{base}{n}");
         if used.insert(candidate.clone()) {
             return candidate;
         }
@@ -296,7 +304,22 @@ fn pascal_to_snake(s: &str) -> String {
 
 fn build_param_kind(param: &RawFxParam, used_type_names: &mut HashSet<String>) -> ParamKind {
     if param.is_toggle {
-        return ParamKind::Toggle;
+        return ParamKind::Toggle {
+            enum_name: format!(
+                "{}",
+                make_unique(sanitize_enum(&param.name), used_type_names)
+            ),
+            true_repr: param
+                .toggle_true_variant
+                .as_ref()
+                .map(|s| sanitize_enum(s))
+                .unwrap_or_else(|| "On".to_string()),
+            false_repr: param
+                .toggle_false_variant
+                .as_ref()
+                .map(|s| sanitize_enum(s))
+                .unwrap_or_else(|| "Off".to_string()),
+        };
     }
 
     if !param.presumed_enum_values.is_empty() {
@@ -459,13 +482,49 @@ fn write_param_enums_for_presumed_enums(code: &mut String, yaml_fx: &Fx) {
     }
 }
 
+fn write_param_enums_for_toggle(code: &mut String, yaml_fx: &Fx) {
+    for param in &yaml_fx.params {
+        if let ParamKind::Toggle {
+            enum_name,
+            true_repr,
+            false_repr,
+        } = &param.kind
+        {
+            writeln!(code, "#[derive(Debug, Clone, Copy, PartialEq)]").unwrap();
+            writeln!(code, "pub enum {} {{", enum_name).unwrap();
+            writeln!(code, "    {},", true_repr).unwrap();
+            writeln!(code, "    {},", false_repr).unwrap();
+            writeln!(code, "}}").unwrap();
+
+            writeln!(code, "impl {} {{", enum_name).unwrap();
+            writeln!(code, "pub fn to_raw(self) -> f32 {{").unwrap();
+            writeln!(code, "    match self {{").unwrap();
+            writeln!(code, "        Self::{} => {}f32,", true_repr, param.min).unwrap();
+            writeln!(code, "        Self::{} => {}f32,", false_repr, param.max).unwrap();
+            writeln!(code, "    }}").unwrap();
+            writeln!(code, "}}").unwrap();
+
+            writeln!(code, "pub fn from_raw(value: f32) -> Self {{").unwrap();
+            let midpoint = (param.min + param.max) / 2.0;
+            writeln!(
+                code,
+                "    if value >= {}f32 {{ Self::{} }} else {{ Self::{} }}",
+                midpoint, true_repr, false_repr,
+            )
+            .unwrap();
+            writeln!(code, "}}").unwrap();
+            writeln!(code, "}}\n").unwrap();
+        }
+    }
+}
+
 fn write_param_enum(code: &mut String, yaml_fx: &Fx) {
     writeln!(code, "#[derive(Debug, Clone, Copy, PartialEq)]").unwrap();
     writeln!(code, "pub enum Param {{").unwrap();
 
     for param in &yaml_fx.params {
         let ty = match &param.kind {
-            ParamKind::Toggle => "bool".to_string(),
+            ParamKind::Toggle { enum_name, .. } => enum_name.to_string(),
             ParamKind::Enum { enum_name, .. } => enum_name.clone(),
             ParamKind::Continuous => "f32".to_string(),
         };
@@ -510,7 +569,7 @@ fn write_encode_trackmsg(code: &mut String, yaml_fx: &Fx) {
                 writeln!(code, "        }}").unwrap();
                 writeln!(code, "        .into(),").unwrap();
             }
-            ParamKind::Toggle => {
+            ParamKind::Toggle { .. } => {
                 writeln!(
                     code,
                     "        Param::{}(value) => track::FXParamValue {{",
@@ -520,12 +579,7 @@ fn write_encode_trackmsg(code: &mut String, yaml_fx: &Fx) {
                 writeln!(code, "            track_guid,").unwrap();
                 writeln!(code, "            fx_index,").unwrap();
                 writeln!(code, "            param_index: {},", param.index).unwrap();
-                writeln!(
-                    code,
-                    "            value: if value {{ {}f32 }} else {{ {}f32 }},",
-                    param.max, param.min
-                )
-                .unwrap();
+                writeln!(code, "            value: value.to_raw(),").unwrap();
                 writeln!(code, "        }}").unwrap();
                 writeln!(code, "        .into(),").unwrap();
             }
@@ -568,12 +622,11 @@ fn write_decode_trackmsg(code: &mut String, yaml_fx: &Fx) {
                 )
                 .unwrap();
             }
-            ParamKind::Toggle => {
-                let midpoint = (param.min + param.max) / 2.0;
+            ParamKind::Toggle { enum_name, .. } => {
                 writeln!(
                     code,
-                    "        {} => Some(Param::{}(msg.value >= {}f32)),",
-                    param.index, param.repr, midpoint
+                    "        {} => Some(Param::{}({}::from_raw(msg.value))),",
+                    param.index, param.repr, enum_name,
                 )
                 .unwrap();
             }
@@ -629,6 +682,7 @@ fn write_fx_file_content(yaml_fx: &Fx) -> String {
     write_name_fn(&mut code, yaml_fx);
     writeln!(code).unwrap();
     write_param_enums_for_presumed_enums(&mut code, yaml_fx);
+    write_param_enums_for_toggle(&mut code, yaml_fx);
     write_param_enum(&mut code, yaml_fx);
     write_param_formatted_enum(&mut code, yaml_fx);
     write_encode_trackmsg(&mut code, yaml_fx);

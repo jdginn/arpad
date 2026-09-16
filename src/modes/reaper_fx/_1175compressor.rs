@@ -14,6 +14,7 @@ pub enum Ratio {
     _8,
     _12,
     _20,
+    All,
 }
 impl Ratio {
     pub fn to_raw(self) -> f32 {
@@ -27,6 +28,7 @@ impl Ratio {
             Self::_8 => 6f32,
             Self::_12 => 7f32,
             Self::_20 => 8f32,
+            Self::All => 9f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
@@ -41,6 +43,7 @@ impl Ratio {
             6 => Some(Self::_8),
             7 => Some(Self::_12),
             8 => Some(Self::_20),
+            9 => Some(Self::All),
             _ => None,
         }
     }

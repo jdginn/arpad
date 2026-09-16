@@ -7,12 +7,14 @@ pub const FX_NAME: &str = "AU: TDR Nova (Tokyo Dawn Labs)";
 pub enum Band1Type {
     LowS,
     Bell,
+    HighS,
 }
 impl Band1Type {
     pub fn to_raw(self) -> f32 {
         match self {
             Self::LowS => 0f32,
             Self::Bell => 1f32,
+            Self::HighS => 2f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
@@ -20,6 +22,7 @@ impl Band1Type {
         match rounded {
             0 => Some(Self::LowS),
             1 => Some(Self::Bell),
+            2 => Some(Self::HighS),
             _ => None,
         }
     }
@@ -29,12 +32,14 @@ impl Band1Type {
 pub enum Band1Dyn {
     Off,
     On,
+    Sticky,
 }
 impl Band1Dyn {
     pub fn to_raw(self) -> f32 {
         match self {
             Self::Off => 0f32,
             Self::On => 1f32,
+            Self::Sticky => 2f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
@@ -42,6 +47,7 @@ impl Band1Dyn {
         match rounded {
             0 => Some(Self::Off),
             1 => Some(Self::On),
+            2 => Some(Self::Sticky),
             _ => None,
         }
     }
@@ -51,12 +57,14 @@ impl Band1Dyn {
 pub enum Band2Type {
     LowS,
     Bell,
+    HighS,
 }
 impl Band2Type {
     pub fn to_raw(self) -> f32 {
         match self {
             Self::LowS => 0f32,
             Self::Bell => 1f32,
+            Self::HighS => 2f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
@@ -64,6 +72,7 @@ impl Band2Type {
         match rounded {
             0 => Some(Self::LowS),
             1 => Some(Self::Bell),
+            2 => Some(Self::HighS),
             _ => None,
         }
     }
@@ -73,12 +82,14 @@ impl Band2Type {
 pub enum Band2Dyn {
     Off,
     On,
+    Sticky,
 }
 impl Band2Dyn {
     pub fn to_raw(self) -> f32 {
         match self {
             Self::Off => 0f32,
             Self::On => 1f32,
+            Self::Sticky => 2f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
@@ -86,6 +97,7 @@ impl Band2Dyn {
         match rounded {
             0 => Some(Self::Off),
             1 => Some(Self::On),
+            2 => Some(Self::Sticky),
             _ => None,
         }
     }
@@ -95,12 +107,14 @@ impl Band2Dyn {
 pub enum Band3Type {
     LowS,
     Bell,
+    HighS,
 }
 impl Band3Type {
     pub fn to_raw(self) -> f32 {
         match self {
             Self::LowS => 0f32,
             Self::Bell => 1f32,
+            Self::HighS => 2f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
@@ -108,6 +122,7 @@ impl Band3Type {
         match rounded {
             0 => Some(Self::LowS),
             1 => Some(Self::Bell),
+            2 => Some(Self::HighS),
             _ => None,
         }
     }
@@ -117,12 +132,14 @@ impl Band3Type {
 pub enum Band3Dyn {
     Off,
     On,
+    Sticky,
 }
 impl Band3Dyn {
     pub fn to_raw(self) -> f32 {
         match self {
             Self::Off => 0f32,
             Self::On => 1f32,
+            Self::Sticky => 2f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
@@ -130,6 +147,7 @@ impl Band3Dyn {
         match rounded {
             0 => Some(Self::Off),
             1 => Some(Self::On),
+            2 => Some(Self::Sticky),
             _ => None,
         }
     }
@@ -139,12 +157,14 @@ impl Band3Dyn {
 pub enum Band4Type {
     LowS,
     Bell,
+    HighS,
 }
 impl Band4Type {
     pub fn to_raw(self) -> f32 {
         match self {
             Self::LowS => 0f32,
             Self::Bell => 1f32,
+            Self::HighS => 2f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
@@ -152,6 +172,7 @@ impl Band4Type {
         match rounded {
             0 => Some(Self::LowS),
             1 => Some(Self::Bell),
+            2 => Some(Self::HighS),
             _ => None,
         }
     }
@@ -161,12 +182,14 @@ impl Band4Type {
 pub enum Band4Dyn {
     Off,
     On,
+    Sticky,
 }
 impl Band4Dyn {
     pub fn to_raw(self) -> f32 {
         match self {
             Self::Off => 0f32,
             Self::On => 1f32,
+            Self::Sticky => 2f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
@@ -174,6 +197,7 @@ impl Band4Dyn {
         match rounded {
             0 => Some(Self::Off),
             1 => Some(Self::On),
+            2 => Some(Self::Sticky),
             _ => None,
         }
     }
@@ -184,6 +208,7 @@ pub enum HPType {
     _6dBOct,
     _12dBOct,
     _24dBOct,
+    _72dBOct,
 }
 impl HPType {
     pub fn to_raw(self) -> f32 {
@@ -191,6 +216,7 @@ impl HPType {
             Self::_6dBOct => 0f32,
             Self::_12dBOct => 1f32,
             Self::_24dBOct => 2f32,
+            Self::_72dBOct => 3f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
@@ -199,6 +225,7 @@ impl HPType {
             0 => Some(Self::_6dBOct),
             1 => Some(Self::_12dBOct),
             2 => Some(Self::_24dBOct),
+            3 => Some(Self::_72dBOct),
             _ => None,
         }
     }
@@ -209,6 +236,7 @@ pub enum LPType {
     _6dBOct,
     _12dBOct,
     _24dBOct,
+    _72dBOct,
 }
 impl LPType {
     pub fn to_raw(self) -> f32 {
@@ -216,6 +244,7 @@ impl LPType {
             Self::_6dBOct => 0f32,
             Self::_12dBOct => 1f32,
             Self::_24dBOct => 2f32,
+            Self::_72dBOct => 3f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
@@ -224,6 +253,7 @@ impl LPType {
             0 => Some(Self::_6dBOct),
             1 => Some(Self::_12dBOct),
             2 => Some(Self::_24dBOct),
+            3 => Some(Self::_72dBOct),
             _ => None,
         }
     }
@@ -233,12 +263,14 @@ impl LPType {
 pub enum Quality {
     Eco,
     Precise,
+    Precise2,
 }
 impl Quality {
     pub fn to_raw(self) -> f32 {
         match self {
             Self::Eco => 0f32,
             Self::Precise => 1f32,
+            Self::Precise2 => 2f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
@@ -246,6 +278,7 @@ impl Quality {
         match rounded {
             0 => Some(Self::Eco),
             1 => Some(Self::Precise),
+            2 => Some(Self::Precise2),
             _ => None,
         }
     }
@@ -259,6 +292,7 @@ pub enum Channels {
     Diff,
     Left,
     Right,
+    DualMono,
 }
 impl Channels {
     pub fn to_raw(self) -> f32 {
@@ -269,6 +303,7 @@ impl Channels {
             Self::Diff => 3f32,
             Self::Left => 4f32,
             Self::Right => 5f32,
+            Self::DualMono => 6f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
@@ -280,6 +315,7 @@ impl Channels {
             3 => Some(Self::Diff),
             4 => Some(Self::Left),
             5 => Some(Self::Right),
+            6 => Some(Self::DualMono),
             _ => None,
         }
     }
@@ -291,6 +327,7 @@ pub enum AnalyzerMode {
     AnalyzerOut,
     AnalyzerSC,
     AnalyzerOff,
+    DisplayHidden,
 }
 impl AnalyzerMode {
     pub fn to_raw(self) -> f32 {
@@ -299,6 +336,7 @@ impl AnalyzerMode {
             Self::AnalyzerOut => 1f32,
             Self::AnalyzerSC => 2f32,
             Self::AnalyzerOff => 3f32,
+            Self::DisplayHidden => 4f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
@@ -308,6 +346,7 @@ impl AnalyzerMode {
             1 => Some(Self::AnalyzerOut),
             2 => Some(Self::AnalyzerSC),
             3 => Some(Self::AnalyzerOff),
+            4 => Some(Self::DisplayHidden),
             _ => None,
         }
     }
@@ -317,12 +356,14 @@ impl AnalyzerMode {
 pub enum SidechainMode {
     IntSC,
     ExtSC,
+    IntSC2,
 }
 impl SidechainMode {
     pub fn to_raw(self) -> f32 {
         match self {
             Self::IntSC => 0f32,
             Self::ExtSC => 1f32,
+            Self::IntSC2 => 2f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
@@ -330,6 +371,7 @@ impl SidechainMode {
         match rounded {
             0 => Some(Self::IntSC),
             1 => Some(Self::ExtSC),
+            2 => Some(Self::IntSC2),
             _ => None,
         }
     }
@@ -339,12 +381,14 @@ impl SidechainMode {
 pub enum AnalyzerSpeed {
     Fast,
     Normal,
+    Original,
 }
 impl AnalyzerSpeed {
     pub fn to_raw(self) -> f32 {
         match self {
             Self::Fast => 0f32,
             Self::Normal => 1f32,
+            Self::Original => 2f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
@@ -352,15 +396,499 @@ impl AnalyzerSpeed {
         match rounded {
             0 => Some(Self::Fast),
             1 => Some(Self::Normal),
+            2 => Some(Self::Original),
             _ => None,
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Band1Selected {
+    On,
+    Off,
+}
+impl Band1Selected {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Band1Active {
+    On,
+    Off,
+}
+impl Band1Active {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Band1Split {
+    On,
+    Off,
+}
+impl Band1Split {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Band2Selected {
+    On,
+    Off,
+}
+impl Band2Selected {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Band2Active {
+    On,
+    Off,
+}
+impl Band2Active {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Band2Split {
+    On,
+    Off,
+}
+impl Band2Split {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Band3Selected {
+    On,
+    Off,
+}
+impl Band3Selected {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Band3Active {
+    On,
+    Off,
+}
+impl Band3Active {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Band3Split {
+    On,
+    Off,
+}
+impl Band3Split {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Band4Selected {
+    On,
+    Off,
+}
+impl Band4Selected {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Band4Active {
+    On,
+    Off,
+}
+impl Band4Active {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Band4Split {
+    On,
+    Off,
+}
+impl Band4Split {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum HPSelected {
+    On,
+    Off,
+}
+impl HPSelected {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum HPActive {
+    On,
+    Off,
+}
+impl HPActive {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum LPSelected {
+    On,
+    Off,
+}
+impl LPSelected {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum LPActive {
+    On,
+    Off,
+}
+impl LPActive {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum WideBandDyn {
+    On,
+    Off,
+}
+impl WideBandDyn {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum MasterBypass {
+    On,
+    Off,
+}
+impl MasterBypass {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum DynamicDelta {
+    On,
+    Off,
+}
+impl DynamicDelta {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum EQAutoGain {
+    On,
+    Off,
+}
+impl EQAutoGain {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum DisplayEQRange {
+    On,
+    Off,
+}
+impl DisplayEQRange {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum DisplayFFTFloor {
+    On,
+    Off,
+}
+impl DisplayFFTFloor {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Solo {
+    On,
+    Off,
+}
+impl Solo {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Param {
-    Band1Selected(bool),
-    Band1Active(bool),
+    Band1Selected(Band1Selected),
+    Band1Active(Band1Active),
     Band1Gain(f32),
     Band1Q(f32),
     Band1Frequency(f32),
@@ -368,11 +896,11 @@ pub enum Param {
     Band1Dyn(Band1Dyn),
     Band1Threshold(f32),
     Band1Ratio(f32),
-    Band1Split(bool),
+    Band1Split(Band1Split),
     Band1Attack(f32),
     Band1Release(f32),
-    Band2Selected(bool),
-    Band2Active(bool),
+    Band2Selected(Band2Selected),
+    Band2Active(Band2Active),
     Band2Gain(f32),
     Band2Q(f32),
     Band2Frequency(f32),
@@ -380,11 +908,11 @@ pub enum Param {
     Band2Dyn(Band2Dyn),
     Band2Threshold(f32),
     Band2Ratio(f32),
-    Band2Split(bool),
+    Band2Split(Band2Split),
     Band2Attack(f32),
     Band2Release(f32),
-    Band3Selected(bool),
-    Band3Active(bool),
+    Band3Selected(Band3Selected),
+    Band3Active(Band3Active),
     Band3Gain(f32),
     Band3Q(f32),
     Band3Frequency(f32),
@@ -392,11 +920,11 @@ pub enum Param {
     Band3Dyn(Band3Dyn),
     Band3Threshold(f32),
     Band3Ratio(f32),
-    Band3Split(bool),
+    Band3Split(Band3Split),
     Band3Attack(f32),
     Band3Release(f32),
-    Band4Selected(bool),
-    Band4Active(bool),
+    Band4Selected(Band4Selected),
+    Band4Active(Band4Active),
     Band4Gain(f32),
     Band4Q(f32),
     Band4Frequency(f32),
@@ -404,36 +932,36 @@ pub enum Param {
     Band4Dyn(Band4Dyn),
     Band4Threshold(f32),
     Band4Ratio(f32),
-    Band4Split(bool),
+    Band4Split(Band4Split),
     Band4Attack(f32),
     Band4Release(f32),
-    HPSelected(bool),
-    HPActive(bool),
+    HPSelected(HPSelected),
+    HPActive(HPActive),
     HPFrequency(f32),
     HPType(HPType),
-    LPSelected(bool),
-    LPActive(bool),
+    LPSelected(LPSelected),
+    LPActive(LPActive),
     LPFrequency(f32),
     LPType(LPType),
     WideBandGain(f32),
-    WideBandDyn(bool),
+    WideBandDyn(WideBandDyn),
     WideBandThreshold(f32),
     WideBandRatio(f32),
     WideBandAttack(f32),
     WideBandRelease(f32),
-    MasterBypass(bool),
-    DynamicDelta(bool),
+    MasterBypass(MasterBypass),
+    DynamicDelta(DynamicDelta),
     DryMix(f32),
     OutputGain(f32),
-    EQAutoGain(bool),
+    EQAutoGain(EQAutoGain),
     Quality(Quality),
     Channels(Channels),
     AnalyzerMode(AnalyzerMode),
-    DisplayEQRange(bool),
-    DisplayFFTFloor(bool),
+    DisplayEQRange(DisplayEQRange),
+    DisplayFFTFloor(DisplayFFTFloor),
     SidechainMode(SidechainMode),
     AnalyzerSpeed(AnalyzerSpeed),
-    Solo(bool),
+    Solo(Solo),
     Bypass(f32),
     Wet(f32),
     Delta(f32),
@@ -525,14 +1053,14 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 0,
-            value: if value { 1f32 } else { 0f32 },
+            value: value.to_raw(),
         }
         .into(),
         Param::Band1Active(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 1,
-            value: if value { 1f32 } else { 0f32 },
+            value: value.to_raw(),
         }
         .into(),
         Param::Band1Gain(value) => track::FXParamValue {
@@ -588,7 +1116,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 9,
-            value: if value { 1f32 } else { 0f32 },
+            value: value.to_raw(),
         }
         .into(),
         Param::Band1Attack(value) => track::FXParamValue {
@@ -609,14 +1137,14 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 12,
-            value: if value { 1f32 } else { 0f32 },
+            value: value.to_raw(),
         }
         .into(),
         Param::Band2Active(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 13,
-            value: if value { 1f32 } else { 0f32 },
+            value: value.to_raw(),
         }
         .into(),
         Param::Band2Gain(value) => track::FXParamValue {
@@ -672,7 +1200,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 21,
-            value: if value { 1f32 } else { 0f32 },
+            value: value.to_raw(),
         }
         .into(),
         Param::Band2Attack(value) => track::FXParamValue {
@@ -693,14 +1221,14 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 24,
-            value: if value { 1f32 } else { 0f32 },
+            value: value.to_raw(),
         }
         .into(),
         Param::Band3Active(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 25,
-            value: if value { 1f32 } else { 0f32 },
+            value: value.to_raw(),
         }
         .into(),
         Param::Band3Gain(value) => track::FXParamValue {
@@ -756,7 +1284,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 33,
-            value: if value { 1f32 } else { 0f32 },
+            value: value.to_raw(),
         }
         .into(),
         Param::Band3Attack(value) => track::FXParamValue {
@@ -777,14 +1305,14 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 36,
-            value: if value { 1f32 } else { 0f32 },
+            value: value.to_raw(),
         }
         .into(),
         Param::Band4Active(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 37,
-            value: if value { 1f32 } else { 0f32 },
+            value: value.to_raw(),
         }
         .into(),
         Param::Band4Gain(value) => track::FXParamValue {
@@ -840,7 +1368,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 45,
-            value: if value { 1f32 } else { 0f32 },
+            value: value.to_raw(),
         }
         .into(),
         Param::Band4Attack(value) => track::FXParamValue {
@@ -861,14 +1389,14 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 48,
-            value: if value { 1f32 } else { 0f32 },
+            value: value.to_raw(),
         }
         .into(),
         Param::HPActive(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 49,
-            value: if value { 1f32 } else { 0f32 },
+            value: value.to_raw(),
         }
         .into(),
         Param::HPFrequency(value) => track::FXParamValue {
@@ -889,14 +1417,14 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 52,
-            value: if value { 1f32 } else { 0f32 },
+            value: value.to_raw(),
         }
         .into(),
         Param::LPActive(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 53,
-            value: if value { 1f32 } else { 0f32 },
+            value: value.to_raw(),
         }
         .into(),
         Param::LPFrequency(value) => track::FXParamValue {
@@ -924,7 +1452,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 57,
-            value: if value { 1f32 } else { 0f32 },
+            value: value.to_raw(),
         }
         .into(),
         Param::WideBandThreshold(value) => track::FXParamValue {
@@ -959,14 +1487,14 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 62,
-            value: if value { 1f32 } else { 0f32 },
+            value: value.to_raw(),
         }
         .into(),
         Param::DynamicDelta(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 63,
-            value: if value { 1f32 } else { 0f32 },
+            value: value.to_raw(),
         }
         .into(),
         Param::DryMix(value) => track::FXParamValue {
@@ -987,7 +1515,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 66,
-            value: if value { 1f32 } else { 0f32 },
+            value: value.to_raw(),
         }
         .into(),
         Param::Quality(value) => track::FXParamValue {
@@ -1015,14 +1543,14 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 70,
-            value: if value { 1f32 } else { 0f32 },
+            value: value.to_raw(),
         }
         .into(),
         Param::DisplayFFTFloor(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 71,
-            value: if value { 1f32 } else { 0f32 },
+            value: value.to_raw(),
         }
         .into(),
         Param::SidechainMode(value) => track::FXParamValue {
@@ -1043,7 +1571,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 74,
-            value: if value { 1f32 } else { 0f32 },
+            value: value.to_raw(),
         }
         .into(),
         Param::Bypass(value) => track::FXParamValue {
@@ -1071,8 +1599,8 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
 }
 pub fn decode_trackmsg(msg: track::FXParamValue) -> Option<Param> {
     match msg.param_index {
-        0 => Some(Param::Band1Selected(msg.value >= 0.5f32)),
-        1 => Some(Param::Band1Active(msg.value >= 0.5f32)),
+        0 => Some(Param::Band1Selected(Band1Selected::from_raw(msg.value))),
+        1 => Some(Param::Band1Active(Band1Active::from_raw(msg.value))),
         2 => Some(Param::Band1Gain(msg.value)),
         3 => Some(Param::Band1Q(msg.value)),
         4 => Some(Param::Band1Frequency(msg.value)),
@@ -1080,11 +1608,11 @@ pub fn decode_trackmsg(msg: track::FXParamValue) -> Option<Param> {
         6 => Band1Dyn::from_raw(msg.value).map(Param::Band1Dyn),
         7 => Some(Param::Band1Threshold(msg.value)),
         8 => Some(Param::Band1Ratio(msg.value)),
-        9 => Some(Param::Band1Split(msg.value >= 0.5f32)),
+        9 => Some(Param::Band1Split(Band1Split::from_raw(msg.value))),
         10 => Some(Param::Band1Attack(msg.value)),
         11 => Some(Param::Band1Release(msg.value)),
-        12 => Some(Param::Band2Selected(msg.value >= 0.5f32)),
-        13 => Some(Param::Band2Active(msg.value >= 0.5f32)),
+        12 => Some(Param::Band2Selected(Band2Selected::from_raw(msg.value))),
+        13 => Some(Param::Band2Active(Band2Active::from_raw(msg.value))),
         14 => Some(Param::Band2Gain(msg.value)),
         15 => Some(Param::Band2Q(msg.value)),
         16 => Some(Param::Band2Frequency(msg.value)),
@@ -1092,11 +1620,11 @@ pub fn decode_trackmsg(msg: track::FXParamValue) -> Option<Param> {
         18 => Band2Dyn::from_raw(msg.value).map(Param::Band2Dyn),
         19 => Some(Param::Band2Threshold(msg.value)),
         20 => Some(Param::Band2Ratio(msg.value)),
-        21 => Some(Param::Band2Split(msg.value >= 0.5f32)),
+        21 => Some(Param::Band2Split(Band2Split::from_raw(msg.value))),
         22 => Some(Param::Band2Attack(msg.value)),
         23 => Some(Param::Band2Release(msg.value)),
-        24 => Some(Param::Band3Selected(msg.value >= 0.5f32)),
-        25 => Some(Param::Band3Active(msg.value >= 0.5f32)),
+        24 => Some(Param::Band3Selected(Band3Selected::from_raw(msg.value))),
+        25 => Some(Param::Band3Active(Band3Active::from_raw(msg.value))),
         26 => Some(Param::Band3Gain(msg.value)),
         27 => Some(Param::Band3Q(msg.value)),
         28 => Some(Param::Band3Frequency(msg.value)),
@@ -1104,11 +1632,11 @@ pub fn decode_trackmsg(msg: track::FXParamValue) -> Option<Param> {
         30 => Band3Dyn::from_raw(msg.value).map(Param::Band3Dyn),
         31 => Some(Param::Band3Threshold(msg.value)),
         32 => Some(Param::Band3Ratio(msg.value)),
-        33 => Some(Param::Band3Split(msg.value >= 0.5f32)),
+        33 => Some(Param::Band3Split(Band3Split::from_raw(msg.value))),
         34 => Some(Param::Band3Attack(msg.value)),
         35 => Some(Param::Band3Release(msg.value)),
-        36 => Some(Param::Band4Selected(msg.value >= 0.5f32)),
-        37 => Some(Param::Band4Active(msg.value >= 0.5f32)),
+        36 => Some(Param::Band4Selected(Band4Selected::from_raw(msg.value))),
+        37 => Some(Param::Band4Active(Band4Active::from_raw(msg.value))),
         38 => Some(Param::Band4Gain(msg.value)),
         39 => Some(Param::Band4Q(msg.value)),
         40 => Some(Param::Band4Frequency(msg.value)),
@@ -1116,36 +1644,36 @@ pub fn decode_trackmsg(msg: track::FXParamValue) -> Option<Param> {
         42 => Band4Dyn::from_raw(msg.value).map(Param::Band4Dyn),
         43 => Some(Param::Band4Threshold(msg.value)),
         44 => Some(Param::Band4Ratio(msg.value)),
-        45 => Some(Param::Band4Split(msg.value >= 0.5f32)),
+        45 => Some(Param::Band4Split(Band4Split::from_raw(msg.value))),
         46 => Some(Param::Band4Attack(msg.value)),
         47 => Some(Param::Band4Release(msg.value)),
-        48 => Some(Param::HPSelected(msg.value >= 0.5f32)),
-        49 => Some(Param::HPActive(msg.value >= 0.5f32)),
+        48 => Some(Param::HPSelected(HPSelected::from_raw(msg.value))),
+        49 => Some(Param::HPActive(HPActive::from_raw(msg.value))),
         50 => Some(Param::HPFrequency(msg.value)),
         51 => HPType::from_raw(msg.value).map(Param::HPType),
-        52 => Some(Param::LPSelected(msg.value >= 0.5f32)),
-        53 => Some(Param::LPActive(msg.value >= 0.5f32)),
+        52 => Some(Param::LPSelected(LPSelected::from_raw(msg.value))),
+        53 => Some(Param::LPActive(LPActive::from_raw(msg.value))),
         54 => Some(Param::LPFrequency(msg.value)),
         55 => LPType::from_raw(msg.value).map(Param::LPType),
         56 => Some(Param::WideBandGain(msg.value)),
-        57 => Some(Param::WideBandDyn(msg.value >= 0.5f32)),
+        57 => Some(Param::WideBandDyn(WideBandDyn::from_raw(msg.value))),
         58 => Some(Param::WideBandThreshold(msg.value)),
         59 => Some(Param::WideBandRatio(msg.value)),
         60 => Some(Param::WideBandAttack(msg.value)),
         61 => Some(Param::WideBandRelease(msg.value)),
-        62 => Some(Param::MasterBypass(msg.value >= 0.5f32)),
-        63 => Some(Param::DynamicDelta(msg.value >= 0.5f32)),
+        62 => Some(Param::MasterBypass(MasterBypass::from_raw(msg.value))),
+        63 => Some(Param::DynamicDelta(DynamicDelta::from_raw(msg.value))),
         64 => Some(Param::DryMix(msg.value)),
         65 => Some(Param::OutputGain(msg.value)),
-        66 => Some(Param::EQAutoGain(msg.value >= 0.5f32)),
+        66 => Some(Param::EQAutoGain(EQAutoGain::from_raw(msg.value))),
         67 => Quality::from_raw(msg.value).map(Param::Quality),
         68 => Channels::from_raw(msg.value).map(Param::Channels),
         69 => AnalyzerMode::from_raw(msg.value).map(Param::AnalyzerMode),
-        70 => Some(Param::DisplayEQRange(msg.value >= 0.5f32)),
-        71 => Some(Param::DisplayFFTFloor(msg.value >= 0.5f32)),
+        70 => Some(Param::DisplayEQRange(DisplayEQRange::from_raw(msg.value))),
+        71 => Some(Param::DisplayFFTFloor(DisplayFFTFloor::from_raw(msg.value))),
         72 => SidechainMode::from_raw(msg.value).map(Param::SidechainMode),
         73 => AnalyzerSpeed::from_raw(msg.value).map(Param::AnalyzerSpeed),
-        74 => Some(Param::Solo(msg.value >= 0.5f32)),
+        74 => Some(Param::Solo(Solo::from_raw(msg.value))),
         75 => Some(Param::Bypass(msg.value)),
         76 => Some(Param::Wet(msg.value)),
         77 => Some(Param::Delta(msg.value)),
