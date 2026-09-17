@@ -2,10 +2,7 @@ use std::collections::HashMap;
 use uuid::Uuid;
 
 use crate::modes::reaper_fx::{FxId, tdrvos_slick_eqge_vst};
-use crate::modes::reaper_fx_adapters::{
-    FxAdapterDyn, rea_eq::ReaEqAdapter, tdr_molotok::TdrMolotokAdapter,
-    tdrvos_slick_eq::TdrvosSlickEqAdapter,
-};
+use crate::modes::reaper_fx_adapters::{FxAdapterDyn, tdr_molotok::TdrMolotokAdapter};
 use crate::modes::widget::EncoderTurn;
 use crate::track;
 
@@ -276,7 +273,7 @@ impl From<RoutableMsg> for ChannelStripMsg {
 
 #[derive(Debug, Clone)]
 pub enum FormattedMsg {
-    Eq(tdrvos_slick_eqge_vst::ParamFormatted),
+    SlickEq(tdrvos_slick_eqge_vst::ParamFormatted),
     Comp(CompMsgFormatted),
 }
 
@@ -285,7 +282,7 @@ impl TryFrom<ChannelStripMsg> for FormattedMsg {
 
     fn try_from(msg: ChannelStripMsg) -> Result<Self, Self::Error> {
         match msg {
-            ChannelStripMsg::SlickEqFormatted(v) => Ok(FormattedMsg::Eq(
+            ChannelStripMsg::SlickEqFormatted(v) => Ok(FormattedMsg::SlickEq(
                 tdrvos_slick_eqge_vst::ParamFormatted::from(v),
             )),
             ChannelStripMsg::CompFormatted(v) => Ok(FormattedMsg::Comp(CompMsgFormatted::from(v))),
@@ -296,7 +293,7 @@ impl TryFrom<ChannelStripMsg> for FormattedMsg {
 impl From<FormattedMsg> for ChannelStripMsg {
     fn from(value: FormattedMsg) -> Self {
         match value {
-            FormattedMsg::Eq(m) => ChannelStripMsg::SlickEqFormatted(m),
+            FormattedMsg::SlickEq(m) => ChannelStripMsg::SlickEqFormatted(m),
             FormattedMsg::Comp(m) => ChannelStripMsg::CompFormatted(m),
         }
     }
@@ -522,23 +519,23 @@ impl RoutingRegistry {
         ];
 
         let fx_specs: &'static [FxSpec] = &[
+            // FxSpec {
+            //     id: FxId::ReaEQ,
+            //     ui_type: FxUi::Eq(EqType::Digital),
+            //     categories: &[FxCategory::Eq],
+            //     adapter: &ReaEqAdapter {},
+            // },
+            // FxSpec {
+            //     id: FxId::TDRVOSSlickEQ_AU,
+            //     ui_type: FxUi::Eq(EqType::SSL),
+            //     categories: &[FxCategory::Eq],
+            //     adapter: &TdrvosSlickEqAdapter {},
+            // },
             FxSpec {
-                id: FxId::ReaEQ,
-                ui_type: FxUi::Eq(EqType::Digital),
-                categories: &[FxCategory::Eq],
-                adapter: &ReaEqAdapter {},
-            },
-            FxSpec {
-                id: FxId::TDRVOSSlickEQ_AU,
-                ui_type: FxUi::Eq(EqType::SSL),
-                categories: &[FxCategory::Eq],
-                adapter: &TdrvosSlickEqAdapter {},
-            },
-            FxSpec {
-                id: FxId::TDRVOSSlickEQ_AU,
+                id: FxId::TDRVOSSlickEQ_VST,
                 ui_type: FxUi::Eq(EqType::Neve),
                 categories: &[FxCategory::Eq],
-                adapter: &TdrvosSlickEqAdapter {},
+                adapter: &tdrvos_slick_eqge_vst::Adapter {},
             },
             FxSpec {
                 id: FxId::TDRMolotok_AU,

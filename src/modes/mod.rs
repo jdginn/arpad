@@ -14,4 +14,4 @@ pub mod reset;
 pub mod timer_scheduler;
 pub mod widget;
 
-pub mod eq_widgets;
+// pub mod eq_widgets;

@@ -3,9 +3,12 @@ use uuid::Uuid;
 use crate::modes::reaper_channel_strip_router::{FormattedMsg, RoutableMsg};
 use crate::track;
 
+use crate::modes::reaper_fx::tdrvos_slick_eqge_vst;
+use crate::modes::reaper_fx::tdrvos_slick_eqge_vst::Param;
+
 pub mod rea_eq;
 pub mod tdr_molotok;
-pub mod tdrvos_slick_eq;
+// pub mod tdrvos_slick_eq;
 
 pub trait FxAdapterDyn: Send + Sync {
     fn id(&self) -> &'static str; // "rea_eq", "fabfilter_pro_q3", etc.
@@ -92,6 +95,5 @@ macro_rules! impl_fx_adapter_dyn_bridge {
     };
 }
 
-impl_fx_adapter_dyn_bridge!(rea_eq::ReaEqAdapter, Eq);
-impl_fx_adapter_dyn_bridge!(tdrvos_slick_eq::TdrvosSlickEqAdapter, Eq);
 impl_fx_adapter_dyn_bridge!(tdr_molotok::TdrMolotokAdapter, Comp);
+impl_fx_adapter_dyn_bridge!(tdrvos_slick_eqge_vst::Adapter, SlickEq);

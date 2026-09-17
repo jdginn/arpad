@@ -18,13 +18,12 @@ use crate::modes::widget::{Dirty, EncoderTurn, SchedulableMsg, TimerKey, Widget}
 use crate::track;
 
 struct Widgets {
-    hp_filter: widgets::HpfWidget,
     low_freq: widgets::LowFreqWidget,
     low_gain: widgets::LowGainWidget,
-    lm_freq: widgets::LMFreqWidget,
-    lm_gain: widgets::LMGainWidget,
-    hm_freq: widgets::HMFreqWidget,
-    hm_gain: widgets::HMGainWidget,
+    mid_freq: widgets::MidFreqWidget,
+    mid_gain: widgets::MidGainWidget,
+    tilt_freq: widgets::TiltFreqWidget,
+    tilt_gain: widgets::TiltGainWidget,
     high_freq: widgets::HiFreqWidget,
     high_gain: widgets::HiGainWidget,
     eq_pos: widgets::EqPosWidget,
@@ -39,15 +38,14 @@ struct Widgets {
 impl Widgets {
     fn new() -> Self {
         Widgets {
-            hp_filter: widgets::HpfWidget::new(0),
-            low_freq: widgets::LowFreqWidget::new(1),
-            low_gain: widgets::LowGainWidget::new(2),
-            lm_freq: widgets::LMFreqWidget::new(3),
-            lm_gain: widgets::LMGainWidget::new(4),
-            hm_freq: widgets::HMFreqWidget::new(5),
-            hm_gain: widgets::HMGainWidget::new(6),
-            high_freq: widgets::HiFreqWidget::new(7),
-            high_gain: widgets::HiGainWidget::new(8),
+            low_freq: widgets::LowFreqWidget::new(0),
+            low_gain: widgets::LowGainWidget::new(1),
+            mid_freq: widgets::MidFreqWidget::new(2),
+            mid_gain: widgets::MidGainWidget::new(3),
+            tilt_freq: widgets::TiltFreqWidget::new(4),
+            tilt_gain: widgets::TiltGainWidget::new(5),
+            high_freq: widgets::HiFreqWidget::new(6),
+            high_gain: widgets::HiGainWidget::new(7),
             eq_pos: widgets::EqPosWidget::new(9),
             comp_thresh: widgets::CompThreshWidget::new(10),
             comp_ratio: widgets::CompRatWidget::new(11),
@@ -60,15 +58,14 @@ impl Widgets {
 
     fn at_index(&mut self, idx: usize) -> &mut ChannelStripWidget {
         match idx {
-            0 => &mut self.hp_filter,
-            1 => &mut self.low_freq,
-            2 => &mut self.low_gain,
-            3 => &mut self.lm_freq,
-            4 => &mut self.lm_gain,
-            5 => &mut self.hm_freq,
-            6 => &mut self.hm_gain,
-            7 => &mut self.high_freq,
-            8 => &mut self.high_gain,
+            0 => &mut self.low_freq,
+            1 => &mut self.low_gain,
+            2 => &mut self.mid_freq,
+            3 => &mut self.mid_gain,
+            4 => &mut self.tilt_freq,
+            5 => &mut self.tilt_gain,
+            6 => &mut self.high_freq,
+            7 => &mut self.high_gain,
             9 => &mut self.eq_pos,
             10 => &mut self.comp_thresh,
             11 => &mut self.comp_ratio,
@@ -82,13 +79,12 @@ impl Widgets {
 
     pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut ChannelStripWidget> {
         let Widgets {
-            hp_filter,
             low_freq,
             low_gain,
-            lm_freq,
-            lm_gain,
-            hm_freq,
-            hm_gain,
+            mid_freq: lm_freq,
+            mid_gain: lm_gain,
+            tilt_freq: hm_freq,
+            tilt_gain: hm_gain,
             high_freq,
             high_gain,
             eq_pos,
@@ -101,7 +97,6 @@ impl Widgets {
         } = self;
 
         [
-            hp_filter as &mut ChannelStripWidget,
             low_freq as &mut ChannelStripWidget,
             low_gain as &mut ChannelStripWidget,
             lm_freq as &mut ChannelStripWidget,
@@ -123,13 +118,12 @@ impl Widgets {
 
     pub fn iter(&self) -> impl Iterator<Item = &ChannelStripWidget> {
         let Widgets {
-            hp_filter,
             low_freq,
             low_gain,
-            lm_freq,
-            lm_gain,
-            hm_freq,
-            hm_gain,
+            mid_freq: lm_freq,
+            mid_gain: lm_gain,
+            tilt_freq: hm_freq,
+            tilt_gain: hm_gain,
             high_freq,
             high_gain,
             eq_pos,
@@ -142,7 +136,6 @@ impl Widgets {
         } = self;
 
         [
-            hp_filter as &ChannelStripWidget,
             low_freq as &ChannelStripWidget,
             low_gain as &ChannelStripWidget,
             lm_freq as &ChannelStripWidget,
