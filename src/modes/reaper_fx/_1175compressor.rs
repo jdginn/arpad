@@ -1,9 +1,12 @@
-use crate::track;
 use uuid::Uuid;
+
+use crate::modes::widget::EncoderTurn;
+use crate::track;
+use rotary_enum_derive::RotaryEnum;
 
 pub const FX_NAME: &str = "JS: 1175 Compressor";
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum Ratio {
     BlownCapacitor4,
     BlownCapacitor8,

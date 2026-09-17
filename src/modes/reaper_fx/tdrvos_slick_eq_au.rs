@@ -1,9 +1,12 @@
-use crate::track;
 use uuid::Uuid;
+
+use crate::modes::widget::EncoderTurn;
+use crate::track;
+use rotary_enum_derive::RotaryEnum;
 
 pub const FX_NAME: &str = "AU: TDR VOS SlickEQ (Tokyo Dawn Labs)";
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum EQModel {
     American,
     British,
@@ -31,7 +34,7 @@ impl EQModel {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum OUTStage {
     Linear,
     Silky,
@@ -62,7 +65,7 @@ impl OUTStage {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum Mode {
     Mono,
     Stereo,
@@ -96,7 +99,7 @@ impl Mode {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum Quality {
     Full,
     Eco,
@@ -121,7 +124,7 @@ impl Quality {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum LOWShape {
     On,
     Off,
@@ -142,7 +145,7 @@ impl LOWShape {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum HIGHShape {
     On,
     Off,
@@ -163,7 +166,7 @@ impl HIGHShape {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum EQSat {
     On,
     Off,
@@ -184,7 +187,7 @@ impl EQSat {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum Bypass {
     On,
     Off,
@@ -205,7 +208,7 @@ impl Bypass {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum LOWBypass {
     On,
     Off,
@@ -226,7 +229,7 @@ impl LOWBypass {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum MIDBypass {
     On,
     Off,
@@ -247,7 +250,7 @@ impl MIDBypass {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum HIGHBypass {
     On,
     Off,
@@ -268,7 +271,7 @@ impl HIGHBypass {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum AutoGain {
     On,
     Off,

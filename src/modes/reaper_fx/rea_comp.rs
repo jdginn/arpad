@@ -1,9 +1,12 @@
-use crate::track;
 use uuid::Uuid;
+
+use crate::modes::widget::EncoderTurn;
+use crate::track;
+use rotary_enum_derive::RotaryEnum;
 
 pub const FX_NAME: &str = "VST: ReaComp (Cockos)";
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum LegacyAttackKneeOptions {
     _000,
     _025,
@@ -34,7 +37,7 @@ impl LegacyAttackKneeOptions {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum FilterPreview {
     _1,
     _0,
@@ -55,7 +58,7 @@ impl FilterPreview {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum AutoMakeUpGain {
     _1,
     _0,
@@ -76,7 +79,7 @@ impl AutoMakeUpGain {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum AutoRelease {
     _1,
     _0,

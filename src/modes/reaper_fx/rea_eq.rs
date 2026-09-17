@@ -1,5 +1,8 @@
-use crate::track;
 use uuid::Uuid;
+
+use crate::modes::widget::EncoderTurn;
+use crate::track;
+use rotary_enum_derive::RotaryEnum;
 
 pub const FX_NAME: &str = "VST: ReaEQ (Cockos)";
 

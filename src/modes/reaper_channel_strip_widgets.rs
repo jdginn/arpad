@@ -9,9 +9,7 @@ use crate::modes::reaper_channel_strip_router::{
     SaturationBypass, SaturationMsg, SaturationMsgFormatted, SaturationType, TrimMsg,
     TrimMsgFormatted,
 };
-use crate::modes::reaper_fx::tdrvos_slick_eqge_au::{
-    EQModel, Param as SlickEqMsg, ParamFormatted as SlickEqMsgFormatted,
-};
+use crate::modes::reaper_fx::tdrvos_slick_eqge_vst as Slick;
 use crate::modes::widget;
 use crate::modes::widget::{
     Dirty, Disp, EncoderTurn, Widget, WidgetMode, WidgetView, WidgetViewBuilder, apply_accel,
@@ -107,7 +105,7 @@ const EPHEMERAL_DURATION: Duration = Duration::from_millis(2000);
 #[derive(Clone, Debug, Default)]
 pub struct ChannelStripSnapshot {
     pub eq_enabled: Option<bool>,
-    pub eq_type: Option<EQModel>,
+    pub eq_type: Option<Slick::EQModel>,
     pub eq_pos: Option<EqPosition>,
     pub low_mode: Option<BandMode>,
     pub high_mode: Option<BandMode>,
@@ -130,15 +128,25 @@ pub type ChannelStripWidget =
 pub type DownstreamOutcome = widget::DownstreamOutcome<ChannelStripMsg, ChannelStripSnapshot>;
 pub type UpstreamOutcome = widget::UpstreamOutcome;
 
-pub struct HpfWidget {
+// FIXME: it seems like we could ignore most feedback on the handle_click, handle_encoder_turn paths
+// and trust handle_upstream to do all of it. This would simplify things significantly.
+//
+// TODO: we can probably change .dirty() to be aware of scopes, thus only updating if we are in the
+// relevant shift/non-shift scope?
+//
+// TODO: in very many cases, we process Msg and MsgFormatted on the same widget elements. We could
+// probably combine these into a single config directive to majorly reduce boilerplate in the handle_upsream match arms.
+//
+// FIXME: spec for EQ widgets has changed. Update according to channel_strip_design.md
+
+pub struct LowFreqWidget {
     hw_idx: usize,
     view: WidgetView,
     freq: f32,
-    slope: f32,
-    eq_type: EQModel,
+    hpf_mode: Slick::HPMode,
 }
 
-impl Widget for HpfWidget {
+impl Widget for LowFreqWidget {
     type UpstreamMsg = ChannelStripMsg;
     type Snapshot = ChannelStripSnapshot;
 
@@ -149,22 +157,21 @@ impl Widget for HpfWidget {
         &mut self.view
     }
     fn new(hw_idx: usize) -> Self {
-        const DEFAULT_EQ_TYPE: EQModel = EQModel::American;
+        const DEFAULT_HP_MODE: Slick::HPMode = Slick::HPMode::Normal;
         Self {
             hw_idx,
             view: WidgetViewBuilder::new()
-                .line1_disabled(DEFAULT_EQ_TYPE.as_str())
-                .line2_disabled("EnablEQ")
-                .line1_normal("HP Filter")
+                .line1_disabled("EnablEQ")
+                .line2_disabled("")
+                .line1_normal("Low Freq")
                 .line2_normal("DisblEQ")
-                .line1_shift("EQ Type")
-                .line2_shift(DEFAULT_EQ_TYPE.as_str())
+                .line1_shift("HP Freq")
+                .line2_shift(DEFAULT_HP_MODE.as_str())
                 .color_normal(color::DARK_BROWN)
                 .color_shift(color::DARK_BROWN)
                 .build(),
             freq: 0.1,
-            slope: 0.0, // TODO: how do we represent this?
-            eq_type: DEFAULT_EQ_TYPE,
+            hpf_mode: Slick::HPMode::Normal,
         }
     }
     fn handle_snapshot(&mut self, snapshot: &ChannelStripSnapshot) -> Option<DownstreamOutcome> {
@@ -172,10 +179,6 @@ impl Widget for HpfWidget {
             self.set_mode(WidgetMode::Normal);
         } else {
             self.set_mode(WidgetMode::Disabled);
-        }
-        if let Some(eq_type) = snapshot.eq_type {
-            self.eq_type = eq_type;
-            self.set_line2(Disp::Disabled | Disp::Shift, eq_type.as_str());
         }
         None
     }
@@ -206,12 +209,12 @@ impl Widget for HpfWidget {
     fn on_shift_click(
         &mut self,
     ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+        self.hpf_mode.next();
         Some(
             DownstreamOutcome::default()
-                .upstream(ChannelStripMsg::EnableEq)
-                .dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
+                .upstream(Slick::Param::HPMode(self.hpf_mode).into())
+                .dirty(Dirty::LINE2)
                 .snapshot(ChannelStripSnapshot {
-                    eq_enabled: Some(true),
                     ..Default::default()
                 }),
         )
@@ -219,83 +222,59 @@ impl Widget for HpfWidget {
 
     fn handle_encoder_turn(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
         match self.mode() {
-            WidgetMode::Disabled => {
-                self.eq_type = self.eq_type.step(turn);
-                println!("Stepping to eq type: {:?}", self.eq_type);
-                self.set_line2(Disp::Shift, self.eq_type.as_str());
-                self.set_line1(Disp::Disabled, self.eq_type.as_str());
-                Some(
-                    DownstreamOutcome::default()
-                        .upstream(SlickEqMsg::EQModel(self.eq_type).into())
-                        .dirty(Dirty::LINE1),
-                )
-            }
             WidgetMode::Normal => {
                 self.freq = apply_accel(self.freq, turn);
                 Some(
                     DownstreamOutcome::default()
-                        .upstream(SlickEqMsg::HPFreq(self.freq).into())
+                        .upstream(Slick::Param::HPFreq(self.freq).into())
                         .downstream(encoder_ring_msg(self.hw_idx, self.freq, FromLeft))
                         .dirty(Dirty::LINE1),
                 )
             }
-            WidgetMode::Press => {
-                self.slope = apply_accel(self.slope, turn);
+            WidgetMode::Shift => {
+                self.hpf_mode.step(turn);
                 Some(
                     DownstreamOutcome::default()
-                        .upstream(SlickEqMsg::HfSlope(self.slope).into())
+                        .upstream(Slick::Param::HPMode(self.hpf_mode).into())
                         .dirty(Dirty::LINE2),
                 )
             }
-            WidgetMode::Shift | WidgetMode::ShiftPress => {
-                self.eq_type = self.eq_type.step(turn);
-                self.set_line2(Disp::Disabled | Disp::Shift, self.eq_type.as_str());
-                Some(
-                    DownstreamOutcome::default()
-                        .upstream(EqMsg::EqType(self.eq_type).into())
-                        .dirty(Dirty::LINE2),
-                )
-            }
+            _ => None,
         }
     }
 
     fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) -> UpstreamOutcome {
         match msg {
-            ChannelStripMsg::EnableEq(eq_type) => {
+            ChannelStripMsg::EnableEq => {
                 self.set_mode(WidgetMode::Normal);
-                self.eq_type = eq_type;
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             ChannelStripMsg::DisableEq => {
                 self.set_mode(WidgetMode::Disabled);
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
-            ChannelStripMsg::Eq(msg) => match msg {
-                EqMsg::HpfFreq(freq) => {
+            ChannelStripMsg::SlickEq(msg) => match msg {
+                Slick::Param::HPFreq(freq) => {
                     self.freq = freq;
                     UpstreamOutcome::default()
                         .dirty(Dirty::LINE1)
                         .downstream(encoder_ring_msg(self.hw_idx, self.freq, FromLeft))
                 }
-                EqMsg::HpfSlope(slope) => {
-                    self.slope = slope;
-                    UpstreamOutcome::default().dirty(Dirty::LINE2)
-                }
-                EqMsg::EqType(eq_type) => {
-                    self.eq_type = eq_type;
+                Slick::Param::HPMode(hpf_mode) => {
+                    self.hpf_mode = hpf_mode;
                     UpstreamOutcome::default().dirty(Dirty::LINE2)
                 }
                 _ => UpstreamOutcome::default(),
             },
-            ChannelStripMsg::EqFormatted(msg) => match msg {
-                EqMsgFormatted::HpfFreq(formatted /*String*/) => UpstreamOutcome::default()
+            ChannelStripMsg::SlickEqFormatted(msg) => match msg {
+                Slick::ParamFormatted::HPFreq(formatted /*String*/) => UpstreamOutcome::default()
                     .dirty(Dirty::LINE1)
                     .schedule_msgs(self.set_line1_ephemeral(
                         Disp::Normal,
                         &formatted,
                         EPHEMERAL_DURATION,
                     )),
-                EqMsgFormatted::HpfSlope(formatted /*String*/) => UpstreamOutcome::default()
+                Slick::ParamFormatted::HPMode(formatted /*String*/) => UpstreamOutcome::default()
                     .dirty(Dirty::LINE2)
                     .schedule_msgs(self.set_line2_ephemeral(
                         Disp::Normal,
@@ -309,141 +288,14 @@ impl Widget for HpfWidget {
     }
 }
 
-pub struct LowFreqWidget {
-    hw_idx: usize,
-    view: WidgetView,
-
-    freq: f32,
-    q: f32,
-    band_mode: BandMode,
-}
-
-impl Widget for LowFreqWidget {
-    type UpstreamMsg = ChannelStripMsg;
-    type Snapshot = ChannelStripSnapshot;
-
-    fn view(&self) -> &WidgetView {
-        &self.view
-    }
-    fn view_mut(&mut self) -> &mut WidgetView {
-        &mut self.view
-    }
-    fn new(hw_idx: usize) -> Self {
-        const DEFAULT_BAND_MODE: BandMode = BandMode::Shelf;
-        Self {
-            hw_idx,
-            view: WidgetViewBuilder::new()
-                .line1_normal("LowFreq")
-                .line1_shift("LowMode")
-                .line2_shift(DEFAULT_BAND_MODE.as_str())
-                .color_normal(color::BROWN)
-                .color_shift(color::BROWN)
-                .build(),
-            freq: 0.2,
-            q: 0.72,
-            band_mode: DEFAULT_BAND_MODE,
-        }
-    }
-    fn handle_snapshot(&mut self, snapshot: &ChannelStripSnapshot) -> Option<DownstreamOutcome> {
-        if snapshot.eq_enabled == Some(true) {
-            self.set_mode(WidgetMode::Normal);
-        } else {
-            self.set_mode(WidgetMode::Disabled);
-        }
-        None
-    }
-
-    fn handle_encoder_turn(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
-        match self.mode() {
-            WidgetMode::Disabled => None,
-            WidgetMode::Normal => {
-                self.freq = apply_accel(self.freq, turn);
-                Some(
-                    DownstreamOutcome::default()
-                        .upstream(EqMsg::LowFreq(self.freq).into())
-                        .downstream(encoder_ring_msg(self.hw_idx, self.freq, FromLeft))
-                        .dirty(Dirty::LINE1),
-                )
-            }
-            WidgetMode::Press => {
-                self.q = apply_accel(self.q, turn);
-                Some(
-                    DownstreamOutcome::default()
-                        .upstream(EqMsg::LowSlope(self.q).into())
-                        .dirty(Dirty::LINE2),
-                )
-            }
-            WidgetMode::Shift | WidgetMode::ShiftPress => {
-                self.band_mode = self.band_mode.step(turn);
-                Some(
-                    DownstreamOutcome::default()
-                        .upstream(EqMsg::LowBandMode(self.band_mode).into())
-                        .dirty(Dirty::LINE2),
-                )
-            }
-        }
-    }
-
-    fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) -> UpstreamOutcome {
-        match msg {
-            ChannelStripMsg::EnableEq(_) => {
-                self.set_mode(WidgetMode::Normal);
-                UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
-            }
-            ChannelStripMsg::DisableEq => {
-                self.set_mode(WidgetMode::Disabled);
-                UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
-            }
-            ChannelStripMsg::Eq(msg) => match msg {
-                EqMsg::LowFreq(freq) => {
-                    self.freq = freq;
-                    UpstreamOutcome::default().downstream(encoder_ring_msg(
-                        self.hw_idx,
-                        self.freq,
-                        FromLeft,
-                    ))
-                }
-                EqMsg::LowSlope(q) => {
-                    self.q = q;
-                    UpstreamOutcome::default().dirty(Dirty::LINE2)
-                }
-                EqMsg::LowBandMode(band_mode) => {
-                    self.band_mode = band_mode;
-                    UpstreamOutcome::default().dirty(Dirty::LINE2)
-                }
-                _ => UpstreamOutcome::default(),
-            },
-            ChannelStripMsg::EqFormatted(msg) => match msg {
-                EqMsgFormatted::LowFreq(formatted /*String*/) => UpstreamOutcome::default()
-                    .dirty(Dirty::LINE1)
-                    .schedule_msgs(self.set_line1_ephemeral(
-                        Disp::Normal,
-                        &formatted,
-                        EPHEMERAL_DURATION,
-                    )),
-                _ => UpstreamOutcome::default(),
-            },
-            _ => UpstreamOutcome::default(),
-        }
-        // TODO
-    }
-
-    fn line2_text(&self) -> String {
-        match self.mode() {
-            WidgetMode::Disabled => String::new(),
-            _ => match self.band_mode {
-                BandMode::Shelf => format!("{} Q", self.q),
-                BandMode::Bell => "".to_string(),
-            },
-        }
-    }
-}
-
 pub struct LowGainWidget {
     hw_idx: usize,
     view: WidgetView,
 
-    gain: f32,
+    freq: f32,
+    low_shape: Slick::LOWShape,
+    eq_type: Slick::EQModel,
+    low_bypass: Slick::LOWBypass,
 }
 
 impl Widget for LowGainWidget {
@@ -457,17 +309,22 @@ impl Widget for LowGainWidget {
         &mut self.view
     }
     fn new(hw_idx: usize) -> Self {
+        const DEFAULT_LOW_SHAPE: Slick::LOWShape = Slick::LOWShape::Shelf;
+        const DEFAULT_EQ_TYPE: Slick::EQModel = Slick::EQModel::American;
         Self {
             hw_idx,
             view: WidgetViewBuilder::new()
                 .line1_normal("LowGain")
-                .line2_normal("zero")
-                .line1_shift("LowGain")
-                .line2_shift("zero")
+                .line2_normal(DEFAULT_LOW_SHAPE.as_str())
+                .line1_shift(DEFAULT_EQ_TYPE.as_str())
+                .line2_shift(Slick::LOWBypass::On.as_str())
                 .color_normal(color::BROWN)
                 .color_shift(color::BROWN)
                 .build(),
-            gain: 0.0,
+            freq: 0.2,
+            low_shape: DEFAULT_LOW_SHAPE,
+            eq_type: DEFAULT_EQ_TYPE,
+            low_bypass: Slick::LOWBypass::On,
         }
     }
     fn handle_snapshot(&mut self, snapshot: &ChannelStripSnapshot) -> Option<DownstreamOutcome> {
@@ -480,29 +337,41 @@ impl Widget for LowGainWidget {
     }
 
     fn on_click(&mut self) -> Option<DownstreamOutcome> {
-        self.gain = 0.5;
+        self.low_shape = self.low_shape.next();
         Some(
             DownstreamOutcome::default()
-                .upstream(EqMsg::LowGain(self.gain).into())
-                .downstream(encoder_ring_msg(self.hw_idx, self.gain, FromCenter))
-                .dirty(Dirty::LINE1),
+                .upstream(Slick::Param::LOWShape(self.low_shape).into())
+                .dirty(Dirty::LINE2),
         )
     }
 
     fn on_shift_click(&mut self) -> Option<DownstreamOutcome> {
-        self.on_click()
+        self.low_bypass = self.low_bypass.next();
+        Some(
+            DownstreamOutcome::default()
+                .upstream(Slick::Param::LOWBypass(self.low_bypass).into())
+                .dirty(Dirty::LINE2),
+        )
     }
 
     fn handle_encoder_turn(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
         match self.mode() {
             WidgetMode::Disabled => None,
-            WidgetMode::Normal | WidgetMode::Shift => {
-                self.gain = apply_accel_center(self.gain, turn);
+            WidgetMode::Normal => {
+                self.freq = apply_accel(self.freq, turn);
                 Some(
                     DownstreamOutcome::default()
-                        .upstream(EqMsg::LowGain(self.gain).into())
-                        .downstream(encoder_ring_msg(self.hw_idx, self.gain, FromCenter))
+                        .upstream(Slick::Param::LOWFreq(self.freq).into())
+                        .downstream(encoder_ring_msg(self.hw_idx, self.freq, FromLeft))
                         .dirty(Dirty::LINE1),
+                )
+            }
+            WidgetMode::Shift => {
+                self.eq_type = self.eq_type.step(turn);
+                Some(
+                    DownstreamOutcome::default()
+                        .upstream(Slick::Param::EQModel(self.eq_type).into())
+                        .dirty(Dirty::LINE2),
                 )
             }
             _ => None,
@@ -511,7 +380,7 @@ impl Widget for LowGainWidget {
 
     fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) -> UpstreamOutcome {
         match msg {
-            ChannelStripMsg::EnableEq(_) => {
+            ChannelStripMsg::EnableEq => {
                 self.set_mode(WidgetMode::Normal);
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
@@ -519,41 +388,67 @@ impl Widget for LowGainWidget {
                 self.set_mode(WidgetMode::Disabled);
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
-            ChannelStripMsg::Eq(msg) => match msg {
-                EqMsg::LowGain(gain) => {
-                    self.gain = gain;
+            ChannelStripMsg::SlickEq(msg) => match msg {
+                Slick::Param::LOWFreq(freq) => {
+                    self.freq = freq;
                     UpstreamOutcome::default().downstream(encoder_ring_msg(
                         self.hw_idx,
-                        self.gain,
-                        FromCenter,
+                        self.freq,
+                        FromLeft,
                     ))
+                }
+                Slick::Param::LOWShape(shape) => {
+                    self.low_shape = shape;
+                    UpstreamOutcome::default().dirty(Dirty::LINE2)
+                }
+                Slick::Param::EQModel(eq_type) => {
+                    self.eq_type = eq_type;
+                    UpstreamOutcome::default().dirty(Dirty::LINE2)
+                }
+                Slick::Param::LOWBypass(bypass) => {
+                    self.low_bypass = bypass;
+                    UpstreamOutcome::default().dirty(Dirty::LINE2)
                 }
                 _ => UpstreamOutcome::default(),
             },
-            ChannelStripMsg::EqFormatted(msg) => match msg {
-                EqMsgFormatted::LowGain(formatted /*String*/) => UpstreamOutcome::default()
+            ChannelStripMsg::SlickEqFormatted(msg) => match msg {
+                Slick::ParamFormatted::LOWFreq(formatted /*String*/) => UpstreamOutcome::default()
                     .dirty(Dirty::LINE1)
                     .schedule_msgs(self.set_line1_ephemeral(
                         Disp::Normal,
                         &formatted,
                         EPHEMERAL_DURATION,
                     )),
+                Slick::ParamFormatted::LOWShape(formatted) => {
+                    self.set_line2(Disp::Normal, &formatted);
+                    UpstreamOutcome::default().dirty(Dirty::LINE2)
+                }
+                Slick::ParamFormatted::EQModel(formatted) => {
+                    self.set_line1(Disp::Shift, &formatted);
+                    UpstreamOutcome::default().dirty(Dirty::LINE1)
+                }
+                Slick::ParamFormatted::LOWBypass(formatted) => {
+                    self.set_line2(Disp::Shift, &formatted);
+                    UpstreamOutcome::default().dirty(Dirty::LINE2)
+                }
                 _ => UpstreamOutcome::default(),
             },
             _ => UpstreamOutcome::default(),
         }
+        // TODO
     }
 }
 
-pub struct LMFreqWidget {
+pub struct MidFreqWidget {
     hw_idx: usize,
     view: WidgetView,
 
     freq: f32,
-    q: f32,
+    shape: Slick::MIDShape,
+    out_stage_drive: f32,
 }
 
-impl Widget for LMFreqWidget {
+impl Widget for MidFreqWidget {
     type UpstreamMsg = ChannelStripMsg;
     type Snapshot = ChannelStripSnapshot;
 
@@ -564,17 +459,143 @@ impl Widget for LMFreqWidget {
         &mut self.view
     }
     fn new(hw_idx: usize) -> Self {
+        const DEFAULT_MID_SHAPE: Slick::MIDShape = Slick::MIDShape::Bell;
         Self {
             hw_idx,
             view: WidgetViewBuilder::new()
-                .line1_normal("LMFreq")
+                .line1_normal("MidFreq")
+                .line2_normal(DEFAULT_MID_SHAPE.as_str())
+                .line1_shift("OutDrv")
+                .color_normal(color::BROWN)
+                .color_shift(color::BROWN)
+                .build(),
+            freq: 0.5,
+            shape: DEFAULT_MID_SHAPE,
+            out_stage_drive: 0.0,
+        }
+    }
+    fn handle_snapshot(&mut self, snapshot: &ChannelStripSnapshot) -> Option<DownstreamOutcome> {
+        if snapshot.eq_enabled == Some(true) {
+            self.set_mode(WidgetMode::Normal);
+        } else {
+            self.set_mode(WidgetMode::Disabled);
+        }
+        None
+    }
+
+    fn on_click(&mut self) -> Option<DownstreamOutcome> {
+        self.shape = self.shape.next();
+        Some(
+            DownstreamOutcome::default()
+                .upstream(Slick::Param::MIDShape(self.shape).into())
+                .dirty(Dirty::LINE2),
+        )
+    }
+
+    fn handle_encoder_turn(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
+        match self.mode() {
+            WidgetMode::Disabled => None,
+            WidgetMode::Normal => {
+                self.freq = apply_accel_center(self.freq, turn);
+                Some(
+                    DownstreamOutcome::default()
+                        .upstream(Slick::Param::MIDFreq(self.freq).into())
+                        .downstream(encoder_ring_msg(self.hw_idx, self.freq, FromLeft)),
+                )
+            }
+            _ => None,
+        }
+    }
+
+    fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) -> UpstreamOutcome {
+        match msg {
+            ChannelStripMsg::EnableEq => {
+                self.set_mode(WidgetMode::Normal);
+                UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
+            }
+            ChannelStripMsg::DisableEq => {
+                self.set_mode(WidgetMode::Disabled);
+                UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
+            }
+            ChannelStripMsg::SlickEq(msg) => match msg {
+                Slick::Param::MIDFreq(freq) => {
+                    self.freq = freq;
+                    // FIXME: we need these downstream messages to only fire in the appropriate scope!
+                    UpstreamOutcome::default().downstream(encoder_ring_msg(
+                        self.hw_idx,
+                        self.freq,
+                        FromLeft,
+                    ))
+                }
+                Slick::Param::MIDShape(shape) => {
+                    self.shape = shape;
+                    UpstreamOutcome::default().dirty(Dirty::LINE2)
+                }
+                Slick::Param::OUTDrive(drive) => {
+                    self.out_stage_drive = drive;
+                    UpstreamOutcome::default().dirty(Dirty::LINE1)
+                }
+                _ => UpstreamOutcome::default(),
+            },
+            ChannelStripMsg::SlickEqFormatted(msg) => match msg {
+                Slick::ParamFormatted::MIDFreq(formatted /*String*/) => UpstreamOutcome::default()
+                    .dirty(Dirty::LINE1)
+                    .schedule_msgs(self.set_line1_ephemeral(
+                        Disp::Normal,
+                        &formatted,
+                        EPHEMERAL_DURATION,
+                    )),
+                Slick::ParamFormatted::MIDShape(formatted) => {
+                    self.set_line2(Disp::Normal, &formatted);
+                    UpstreamOutcome::default().dirty(Dirty::LINE2)
+                }
+                Slick::ParamFormatted::OUTDrive(formatted /*String*/) => UpstreamOutcome::default()
+                    .dirty(Dirty::LINE1)
+                    .schedule_msgs(self.set_line1_ephemeral(
+                        Disp::Shift,
+                        &formatted,
+                        EPHEMERAL_DURATION,
+                    )),
+                _ => UpstreamOutcome::default(),
+            },
+            _ => UpstreamOutcome::default(),
+        }
+    }
+}
+
+pub struct MidGainWidget {
+    hw_idx: usize,
+    view: WidgetView,
+
+    gain: f32,
+    out_stage_type: Slick::OUTStage,
+    mid_bypass: Slick::MIDBypass,
+}
+
+impl Widget for MidGainWidget {
+    type UpstreamMsg = ChannelStripMsg;
+    type Snapshot = ChannelStripSnapshot;
+
+    fn view(&self) -> &WidgetView {
+        &self.view
+    }
+    fn view_mut(&mut self) -> &mut WidgetView {
+        &mut self.view
+    }
+    fn new(hw_idx: usize) -> Self {
+        const DEFAULT_OUT_STAGE_TYPE: Slick::OUTStage = Slick::OUTStage::Clean;
+        const DEFAULT_MID_BYPASS: Slick::MIDBypass = Slick::MIDBypass::On;
+        Self {
+            hw_idx,
+            view: WidgetViewBuilder::new()
+                .line1_normal("MidGain")
                 .line2_normal("Q")
                 .line1_shift("LMFreq")
                 .line2_shift("Q")
                 .color_normal(color::DARK_BLUE)
                 .color_shift(color::DARK_BLUE)
                 .build(),
-            freq: 0.5,
+            gain: 0.5,
             q: 0.5,
         }
     }
@@ -591,11 +612,11 @@ impl Widget for LMFreqWidget {
         match self.mode() {
             WidgetMode::Disabled => None,
             WidgetMode::Normal | WidgetMode::Shift => {
-                self.freq = apply_accel(self.freq, turn);
+                self.gain = apply_accel(self.gain, turn);
                 Some(
                     DownstreamOutcome::default()
-                        .upstream(EqMsg::LmFreq(self.freq).into())
-                        .downstream(encoder_ring_msg(self.hw_idx, self.freq, FromLeft))
+                        .upstream(EqMsg::LmFreq(self.gain).into())
+                        .downstream(encoder_ring_msg(self.hw_idx, self.gain, FromLeft))
                         .dirty(Dirty::LINE1),
                 )
             }
@@ -622,10 +643,10 @@ impl Widget for LMFreqWidget {
             }
             ChannelStripMsg::Eq(msg) => match msg {
                 EqMsg::LmFreq(freq) => {
-                    self.freq = freq;
+                    self.gain = freq;
                     UpstreamOutcome::default().downstream(encoder_ring_msg(
                         self.hw_idx,
-                        self.freq,
+                        self.gain,
                         FromLeft,
                     ))
                 }

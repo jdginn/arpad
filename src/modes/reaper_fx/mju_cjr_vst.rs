@@ -1,9 +1,12 @@
-use crate::track;
 use uuid::Uuid;
+
+use crate::modes::widget::EncoderTurn;
+use crate::track;
+use rotary_enum_derive::RotaryEnum;
 
 pub const FX_NAME: &str = "VST3: MJUCjr (Klanghelm)";
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum Timing {
     Fast,
     Slow,
@@ -28,7 +31,7 @@ impl Timing {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum VuMode {
     VU,
     GR,
@@ -49,7 +52,7 @@ impl VuMode {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum Bypass {
     On,
     Off,
@@ -70,7 +73,7 @@ impl Bypass {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum Bypass2 {
     On,
     Off,

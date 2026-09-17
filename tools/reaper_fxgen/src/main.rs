@@ -447,7 +447,7 @@ fn write_param_enums_for_presumed_enums(code: &mut String, yaml_fx: &Fx) {
             variants,
         } = &param.kind
         {
-            writeln!(code, "#[derive(Debug, Clone, Copy, PartialEq)]").unwrap();
+            writeln!(code, "#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]").unwrap();
             writeln!(code, "pub enum {} {{", enum_name).unwrap();
             for v in variants {
                 writeln!(code, "    {},", v.repr).unwrap();
@@ -490,7 +490,7 @@ fn write_param_enums_for_toggle(code: &mut String, yaml_fx: &Fx) {
             false_repr,
         } = &param.kind
         {
-            writeln!(code, "#[derive(Debug, Clone, Copy, PartialEq)]").unwrap();
+            writeln!(code, "#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]").unwrap();
             writeln!(code, "pub enum {} {{", enum_name).unwrap();
             writeln!(code, "    {},", true_repr).unwrap();
             writeln!(code, "    {},", false_repr).unwrap();
@@ -670,6 +670,9 @@ fn write_decode_formatted_trackmsg(code: &mut String, yaml_fx: &Fx) {
 
 fn write_imports(code: &mut String) {
     writeln!(code, "use uuid::Uuid;").unwrap();
+    writeln!(code, "").unwrap();
+    writeln!(code, "use rotary_enum_derive::RotaryEnum;").unwrap();
+    writeln!(code, "use crate::modes::widget::EncoderTurn;").unwrap();
     writeln!(code, "use crate::track;").unwrap();
 }
 

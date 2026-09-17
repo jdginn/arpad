@@ -1,9 +1,12 @@
-use crate::track;
 use uuid::Uuid;
+
+use crate::modes::widget::EncoderTurn;
+use crate::track;
+use rotary_enum_derive::RotaryEnum;
 
 pub const FX_NAME: &str = "VST3: TDR Nova (Tokyo Dawn Labs)";
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum Band1Type {
     LowS,
     Bell,
@@ -28,7 +31,7 @@ impl Band1Type {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum Band1Dyn {
     Off,
     On,
@@ -53,7 +56,7 @@ impl Band1Dyn {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum Band2Type {
     LowS,
     Bell,
@@ -78,7 +81,7 @@ impl Band2Type {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum Band2Dyn {
     Off,
     On,
@@ -103,7 +106,7 @@ impl Band2Dyn {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum Band3Type {
     LowS,
     Bell,
@@ -128,7 +131,7 @@ impl Band3Type {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum Band3Dyn {
     Off,
     On,
@@ -153,7 +156,7 @@ impl Band3Dyn {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum Band4Type {
     LowS,
     Bell,
@@ -178,7 +181,7 @@ impl Band4Type {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum Band4Dyn {
     Off,
     On,
@@ -203,7 +206,7 @@ impl Band4Dyn {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum HPType {
     _6dBOct,
     _12dBOct,
@@ -231,7 +234,7 @@ impl HPType {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum LPType {
     _6dBOct,
     _12dBOct,
@@ -259,7 +262,7 @@ impl LPType {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum Quality {
     Eco,
     Precise,
@@ -284,7 +287,7 @@ impl Quality {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum Channels {
     Mono,
     Stereo,
@@ -321,7 +324,7 @@ impl Channels {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum AnalyzerMode {
     AnalyzerIn,
     AnalyzerOut,
@@ -352,7 +355,7 @@ impl AnalyzerMode {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum SidechainMode {
     IntSC,
     ExtSC,
@@ -377,7 +380,7 @@ impl SidechainMode {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum AnalyzerSpeed {
     Fast,
     Normal,
@@ -402,7 +405,7 @@ impl AnalyzerSpeed {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum Program {
     Default,
     Minimum,
@@ -637,7 +640,7 @@ impl Program {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum Band1Selected {
     On,
     Off,
@@ -658,7 +661,7 @@ impl Band1Selected {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum Band1Active {
     On,
     Off,
@@ -679,7 +682,7 @@ impl Band1Active {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum Band1Split {
     On,
     Off,
@@ -700,7 +703,7 @@ impl Band1Split {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum Band2Selected {
     On,
     Off,
@@ -721,7 +724,7 @@ impl Band2Selected {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum Band2Active {
     On,
     Off,
@@ -742,7 +745,7 @@ impl Band2Active {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum Band2Split {
     On,
     Off,
@@ -763,7 +766,7 @@ impl Band2Split {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum Band3Selected {
     On,
     Off,
@@ -784,7 +787,7 @@ impl Band3Selected {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum Band3Active {
     On,
     Off,
@@ -805,7 +808,7 @@ impl Band3Active {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum Band3Split {
     On,
     Off,
@@ -826,7 +829,7 @@ impl Band3Split {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum Band4Selected {
     On,
     Off,
@@ -847,7 +850,7 @@ impl Band4Selected {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum Band4Active {
     On,
     Off,
@@ -868,7 +871,7 @@ impl Band4Active {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum Band4Split {
     On,
     Off,
@@ -889,7 +892,7 @@ impl Band4Split {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum HPSelected {
     On,
     Off,
@@ -910,7 +913,7 @@ impl HPSelected {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum HPActive {
     On,
     Off,
@@ -931,7 +934,7 @@ impl HPActive {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum LPSelected {
     On,
     Off,
@@ -952,7 +955,7 @@ impl LPSelected {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum LPActive {
     On,
     Off,
@@ -973,7 +976,7 @@ impl LPActive {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum WideBandDyn {
     On,
     Off,
@@ -994,7 +997,7 @@ impl WideBandDyn {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum MasterBypass {
     On,
     Off,
@@ -1015,7 +1018,7 @@ impl MasterBypass {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum DynamicDelta {
     On,
     Off,
@@ -1036,7 +1039,7 @@ impl DynamicDelta {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum EQAutoGain {
     On,
     Off,
@@ -1057,7 +1060,7 @@ impl EQAutoGain {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum DisplayEQRange {
     _24DB,
     _12DB,
@@ -1078,7 +1081,7 @@ impl DisplayEQRange {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum DisplayFFTFloor {
     _96DB,
     _48DB,
@@ -1099,7 +1102,7 @@ impl DisplayFFTFloor {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum Solo {
     On,
     Off,

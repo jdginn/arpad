@@ -92,9 +92,9 @@ Proposed SlickEQ-only
 
 | #   | Normal      | Pressed                        | Shift           | Shift+Pressed | Click       | Shift+Click     |
 | --- | ----------- | ------------------------------ | --------------- | ------------- | ----------- | --------------- |
-| 1   | Low freq    |                                | HP filter       |               | bypass EQ   | Low band/shelf  |
-| 2   | Low gain    |                                | EQ type         |               | bypass Low  |                 |
-| 3   | Mid freq    |                                | Out Stage gain  |               | wide/narrow |                 |
+| 1   | Low freq    |                                | HP filter       |               | bypass EQ   | HF mode         |
+| 2   | Low gain    |                                | EQ type         |               | Low mode    | bypass Low      |
+| 3   | Mid freq    |                                | Out Stage gain  |               | mid shape   |                 |
 | 4   | Mid gain    |                                | Out Stage type  |               | bypass Mid  |                 |
 | 5   | Tilt freq   |                                | EQ Sat          |               | Tilt shape  |                 |
 | 6   | Tilt gain   |                                |                 |               | bypass Tilt |                 |

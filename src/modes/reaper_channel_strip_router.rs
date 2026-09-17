@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use uuid::Uuid;
 
-use crate::modes::reaper_fx::{FxId, tdrvos_slick_eqge_au};
+use crate::modes::reaper_fx::{FxId, tdrvos_slick_eqge_vst};
 use crate::modes::reaper_fx_adapters::{
     FxAdapterDyn, rea_eq::ReaEqAdapter, tdr_molotok::TdrMolotokAdapter,
     tdrvos_slick_eq::TdrvosSlickEqAdapter,
@@ -187,9 +187,9 @@ pub enum ChannelStripMsg {
     Trim(TrimMsg),
 
     #[enum_from]
-    SlickEq(tdrvos_slick_eqge_au::Param),
+    SlickEq(tdrvos_slick_eqge_vst::Param),
     #[enum_from]
-    SlickEqFormatted(tdrvos_slick_eqge_au::ParamFormatted),
+    SlickEqFormatted(tdrvos_slick_eqge_vst::ParamFormatted),
 
     #[enum_from]
     CompFormatted(CompMsgFormatted),
@@ -236,7 +236,7 @@ pub enum ChannelStripMsg {
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum RoutableMsg {
-    SlickEq(tdrvos_slick_eqge_au::Param),
+    SlickEq(tdrvos_slick_eqge_vst::Param),
     Comp(CompMsg),
     Saturation(SaturationMsg),
     Gain(GainMsg),
@@ -276,7 +276,7 @@ impl From<RoutableMsg> for ChannelStripMsg {
 
 #[derive(Debug, Clone)]
 pub enum FormattedMsg {
-    Eq(tdrvos_slick_eqge_au::ParamFormatted),
+    Eq(tdrvos_slick_eqge_vst::ParamFormatted),
     Comp(CompMsgFormatted),
 }
 
@@ -286,7 +286,7 @@ impl TryFrom<ChannelStripMsg> for FormattedMsg {
     fn try_from(msg: ChannelStripMsg) -> Result<Self, Self::Error> {
         match msg {
             ChannelStripMsg::SlickEqFormatted(v) => Ok(FormattedMsg::Eq(
-                tdrvos_slick_eqge_au::ParamFormatted::from(v),
+                tdrvos_slick_eqge_vst::ParamFormatted::from(v),
             )),
             ChannelStripMsg::CompFormatted(v) => Ok(FormattedMsg::Comp(CompMsgFormatted::from(v))),
             other => Err(RouteConvertError::NotRoutable(other)),
@@ -1035,7 +1035,7 @@ impl ChannelStripRouter {
         let mut msgs = Vec::new();
         match msg {
             ChannelStripMsg::EnableEq => {
-                let fx_id = FxId::TDRVOSSlickEQGE_AU;
+                let fx_id = FxId::TDRVOSSlickEQGE_VST;
                 // If we already have an owned instance of the requested eq_type, switch to that.
                 let old_fx_guid = self.slots.eq.active_instance.map(|inst| inst.guid);
                 match self.slots.toggle_fx_id(SlotRole::Eq, fx_id) {

@@ -1,9 +1,12 @@
-use crate::track;
 use uuid::Uuid;
+
+use crate::modes::widget::EncoderTurn;
+use crate::track;
+use rotary_enum_derive::RotaryEnum;
 
 pub const FX_NAME: &str = "VST3: TDR Molotok (Tokyo Dawn Labs)";
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum Mode {
     _00,
     _01,
@@ -52,7 +55,7 @@ impl Mode {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum Quality {
     Live,
     Eco,
@@ -77,7 +80,7 @@ impl Quality {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum MeterRange {
     _2DB,
     _3DB,
@@ -120,7 +123,7 @@ impl MeterRange {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum Program {
     Default,
     PRST001,
@@ -250,7 +253,7 @@ impl Program {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum SCFilterOn {
     On,
     Off,
@@ -271,7 +274,7 @@ impl SCFilterOn {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum StereoMode {
     Stereo,
     Mono,
@@ -292,7 +295,7 @@ impl StereoMode {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum Bypass {
     On,
     Off,
@@ -313,7 +316,7 @@ impl Bypass {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum SidechainMode {
     ExtSC,
     IntSC,
@@ -334,7 +337,7 @@ impl SidechainMode {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum Delta {
     On,
     Off,
@@ -355,7 +358,7 @@ impl Delta {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum MeterMode {
     Absolute,
     Relative,
@@ -376,7 +379,7 @@ impl MeterMode {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum MeterSource {
     Effective,
     Internal,
@@ -397,7 +400,7 @@ impl MeterSource {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum MeterSpeed {
     Fast,
     Slow,
