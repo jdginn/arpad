@@ -1,5 +1,6 @@
 use uuid::Uuid;
 
+use crate::modes::bound_param::BoundParam;
 use crate::modes::widget::EncoderTurn;
 use crate::track;
 use rotary_enum_derive::RotaryEnum;
@@ -421,59 +422,32 @@ impl MeterSpeed {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Param {
-    SCFilterFreq(f32),
-    SCFilterOn(SCFilterOn),
-    Attack(f32),
-    Mode(Mode),
-    Release(f32),
-    Ratio(f32),
-    Thresh(f32),
-    Knee(f32),
-    Makeup(f32),
-    DryMix(f32),
-    Output(f32),
-    StereoMode(StereoMode),
-    Quality(Quality),
-    Bypass(Bypass),
-    SidechainMode(SidechainMode),
-    Delta(Delta),
-    MeterRange(MeterRange),
-    MeterMode(MeterMode),
-    MeterSource(MeterSource),
-    MeterSpeed(MeterSpeed),
-    Program(Program),
-    Bypass2(f32),
-    Wet(f32),
-    Delta2(f32),
-}
 #[derive(Debug, Clone, PartialEq)]
-pub enum ParamFormatted {
-    SCFilterFreq(String),
-    SCFilterOn(String),
-    Attack(String),
-    Mode(String),
-    Release(String),
-    Ratio(String),
-    Thresh(String),
-    Knee(String),
-    Makeup(String),
-    DryMix(String),
-    Output(String),
-    StereoMode(String),
-    Quality(String),
-    Bypass(String),
-    SidechainMode(String),
-    Delta(String),
-    MeterRange(String),
-    MeterMode(String),
-    MeterSource(String),
-    MeterSpeed(String),
-    Program(String),
-    Bypass2(String),
-    Wet(String),
-    Delta2(String),
+pub enum Param {
+    SCFilterFreq(BoundParam<f32>),
+    SCFilterOn(BoundParam<SCFilterOn>),
+    Attack(BoundParam<f32>),
+    Mode(BoundParam<Mode>),
+    Release(BoundParam<f32>),
+    Ratio(BoundParam<f32>),
+    Thresh(BoundParam<f32>),
+    Knee(BoundParam<f32>),
+    Makeup(BoundParam<f32>),
+    DryMix(BoundParam<f32>),
+    Output(BoundParam<f32>),
+    StereoMode(BoundParam<StereoMode>),
+    Quality(BoundParam<Quality>),
+    Bypass(BoundParam<Bypass>),
+    SidechainMode(BoundParam<SidechainMode>),
+    Delta(BoundParam<Delta>),
+    MeterRange(BoundParam<MeterRange>),
+    MeterMode(BoundParam<MeterMode>),
+    MeterSource(BoundParam<MeterSource>),
+    MeterSpeed(BoundParam<MeterSpeed>),
+    Program(BoundParam<Program>),
+    Bypass2(BoundParam<f32>),
+    Wet(BoundParam<f32>),
+    Delta2(BoundParam<f32>),
 }
 pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::TrackMsg {
     match param {
@@ -481,227 +455,318 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 0,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::SCFilterOn(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 1,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::Attack(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 2,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::Mode(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 3,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::Release(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 4,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::Ratio(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 5,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::Thresh(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 6,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::Knee(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 7,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::Makeup(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 8,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::DryMix(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 9,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::Output(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 10,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::StereoMode(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 11,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::Quality(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 12,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::Bypass(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 13,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::SidechainMode(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 14,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::Delta(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 15,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::MeterRange(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 16,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::MeterMode(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 17,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::MeterSource(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 18,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::MeterSpeed(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 19,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::Program(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 20,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::Bypass2(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 21,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::Wet(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 22,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::Delta2(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 23,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
     }
 }
 pub fn decode_trackmsg(msg: track::FXParamValue) -> Option<Param> {
     match msg.param_index {
-        0 => Some(Param::SCFilterFreq(msg.value)),
-        1 => Some(Param::SCFilterOn(SCFilterOn::from_raw(msg.value))),
-        2 => Some(Param::Attack(msg.value)),
-        3 => Mode::from_raw(msg.value).map(Param::Mode),
-        4 => Some(Param::Release(msg.value)),
-        5 => Some(Param::Ratio(msg.value)),
-        6 => Some(Param::Thresh(msg.value)),
-        7 => Some(Param::Knee(msg.value)),
-        8 => Some(Param::Makeup(msg.value)),
-        9 => Some(Param::DryMix(msg.value)),
-        10 => Some(Param::Output(msg.value)),
-        11 => Some(Param::StereoMode(StereoMode::from_raw(msg.value))),
-        12 => Quality::from_raw(msg.value).map(Param::Quality),
-        13 => Some(Param::Bypass(Bypass::from_raw(msg.value))),
-        14 => Some(Param::SidechainMode(SidechainMode::from_raw(msg.value))),
-        15 => Some(Param::Delta(Delta::from_raw(msg.value))),
-        16 => MeterRange::from_raw(msg.value).map(Param::MeterRange),
-        17 => Some(Param::MeterMode(MeterMode::from_raw(msg.value))),
-        18 => Some(Param::MeterSource(MeterSource::from_raw(msg.value))),
-        19 => Some(Param::MeterSpeed(MeterSpeed::from_raw(msg.value))),
-        20 => Program::from_raw(msg.value).map(Param::Program),
-        21 => Some(Param::Bypass2(msg.value)),
-        22 => Some(Param::Wet(msg.value)),
-        23 => Some(Param::Delta2(msg.value)),
-        _ => None,
-    }
-}
-pub fn decode_formatted_trackmsg(msg: track::FXParamValueFormatted) -> Option<ParamFormatted> {
-    match msg.param_index {
-        0 => Some(ParamFormatted::SCFilterFreq(msg.formatted_value)),
-        1 => Some(ParamFormatted::SCFilterOn(msg.formatted_value)),
-        2 => Some(ParamFormatted::Attack(msg.formatted_value)),
-        3 => Some(ParamFormatted::Mode(msg.formatted_value)),
-        4 => Some(ParamFormatted::Release(msg.formatted_value)),
-        5 => Some(ParamFormatted::Ratio(msg.formatted_value)),
-        6 => Some(ParamFormatted::Thresh(msg.formatted_value)),
-        7 => Some(ParamFormatted::Knee(msg.formatted_value)),
-        8 => Some(ParamFormatted::Makeup(msg.formatted_value)),
-        9 => Some(ParamFormatted::DryMix(msg.formatted_value)),
-        10 => Some(ParamFormatted::Output(msg.formatted_value)),
-        11 => Some(ParamFormatted::StereoMode(msg.formatted_value)),
-        12 => Some(ParamFormatted::Quality(msg.formatted_value)),
-        13 => Some(ParamFormatted::Bypass(msg.formatted_value)),
-        14 => Some(ParamFormatted::SidechainMode(msg.formatted_value)),
-        15 => Some(ParamFormatted::Delta(msg.formatted_value)),
-        16 => Some(ParamFormatted::MeterRange(msg.formatted_value)),
-        17 => Some(ParamFormatted::MeterMode(msg.formatted_value)),
-        18 => Some(ParamFormatted::MeterSource(msg.formatted_value)),
-        19 => Some(ParamFormatted::MeterSpeed(msg.formatted_value)),
-        20 => Some(ParamFormatted::Program(msg.formatted_value)),
-        21 => Some(ParamFormatted::Bypass2(msg.formatted_value)),
-        22 => Some(ParamFormatted::Wet(msg.formatted_value)),
-        23 => Some(ParamFormatted::Delta2(msg.formatted_value)),
+        0 => Some(Param::SCFilterFreq(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        1 => Some(Param::SCFilterOn(BoundParam::<SCFilterOn> {
+            raw: SCFilterOn::from_raw(msg.value),
+            formatted: msg.formatted_value,
+        })),
+        2 => Some(Param::Attack(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        3 => {
+            if let Some(value) = Mode::from_raw(msg.value) {
+                Some(Param::Mode(BoundParam::<Mode> {
+                    raw: value,
+                    formatted: msg.formatted_value,
+                }))
+            } else {
+                None
+            }
+        }
+        4 => Some(Param::Release(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        5 => Some(Param::Ratio(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        6 => Some(Param::Thresh(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        7 => Some(Param::Knee(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        8 => Some(Param::Makeup(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        9 => Some(Param::DryMix(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        10 => Some(Param::Output(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        11 => Some(Param::StereoMode(BoundParam::<StereoMode> {
+            raw: StereoMode::from_raw(msg.value),
+            formatted: msg.formatted_value,
+        })),
+        12 => {
+            if let Some(value) = Quality::from_raw(msg.value) {
+                Some(Param::Quality(BoundParam::<Quality> {
+                    raw: value,
+                    formatted: msg.formatted_value,
+                }))
+            } else {
+                None
+            }
+        }
+        13 => Some(Param::Bypass(BoundParam::<Bypass> {
+            raw: Bypass::from_raw(msg.value),
+            formatted: msg.formatted_value,
+        })),
+        14 => Some(Param::SidechainMode(BoundParam::<SidechainMode> {
+            raw: SidechainMode::from_raw(msg.value),
+            formatted: msg.formatted_value,
+        })),
+        15 => Some(Param::Delta(BoundParam::<Delta> {
+            raw: Delta::from_raw(msg.value),
+            formatted: msg.formatted_value,
+        })),
+        16 => {
+            if let Some(value) = MeterRange::from_raw(msg.value) {
+                Some(Param::MeterRange(BoundParam::<MeterRange> {
+                    raw: value,
+                    formatted: msg.formatted_value,
+                }))
+            } else {
+                None
+            }
+        }
+        17 => Some(Param::MeterMode(BoundParam::<MeterMode> {
+            raw: MeterMode::from_raw(msg.value),
+            formatted: msg.formatted_value,
+        })),
+        18 => Some(Param::MeterSource(BoundParam::<MeterSource> {
+            raw: MeterSource::from_raw(msg.value),
+            formatted: msg.formatted_value,
+        })),
+        19 => Some(Param::MeterSpeed(BoundParam::<MeterSpeed> {
+            raw: MeterSpeed::from_raw(msg.value),
+            formatted: msg.formatted_value,
+        })),
+        20 => {
+            if let Some(value) = Program::from_raw(msg.value) {
+                Some(Param::Program(BoundParam::<Program> {
+                    raw: value,
+                    formatted: msg.formatted_value,
+                }))
+            } else {
+                None
+            }
+        }
+        21 => Some(Param::Bypass2(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        22 => Some(Param::Wet(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        23 => Some(Param::Delta2(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
         _ => None,
     }
 }

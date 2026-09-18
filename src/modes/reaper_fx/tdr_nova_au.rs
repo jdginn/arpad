@@ -1,5 +1,6 @@
 use uuid::Uuid;
 
+use crate::modes::bound_param::BoundParam;
 use crate::modes::widget::EncoderTurn;
 use crate::track;
 use rotary_enum_derive::RotaryEnum;
@@ -888,167 +889,86 @@ impl Solo {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Param {
-    Band1Selected(Band1Selected),
-    Band1Active(Band1Active),
-    Band1Gain(f32),
-    Band1Q(f32),
-    Band1Frequency(f32),
-    Band1Type(Band1Type),
-    Band1Dyn(Band1Dyn),
-    Band1Threshold(f32),
-    Band1Ratio(f32),
-    Band1Split(Band1Split),
-    Band1Attack(f32),
-    Band1Release(f32),
-    Band2Selected(Band2Selected),
-    Band2Active(Band2Active),
-    Band2Gain(f32),
-    Band2Q(f32),
-    Band2Frequency(f32),
-    Band2Type(Band2Type),
-    Band2Dyn(Band2Dyn),
-    Band2Threshold(f32),
-    Band2Ratio(f32),
-    Band2Split(Band2Split),
-    Band2Attack(f32),
-    Band2Release(f32),
-    Band3Selected(Band3Selected),
-    Band3Active(Band3Active),
-    Band3Gain(f32),
-    Band3Q(f32),
-    Band3Frequency(f32),
-    Band3Type(Band3Type),
-    Band3Dyn(Band3Dyn),
-    Band3Threshold(f32),
-    Band3Ratio(f32),
-    Band3Split(Band3Split),
-    Band3Attack(f32),
-    Band3Release(f32),
-    Band4Selected(Band4Selected),
-    Band4Active(Band4Active),
-    Band4Gain(f32),
-    Band4Q(f32),
-    Band4Frequency(f32),
-    Band4Type(Band4Type),
-    Band4Dyn(Band4Dyn),
-    Band4Threshold(f32),
-    Band4Ratio(f32),
-    Band4Split(Band4Split),
-    Band4Attack(f32),
-    Band4Release(f32),
-    HPSelected(HPSelected),
-    HPActive(HPActive),
-    HPFrequency(f32),
-    HPType(HPType),
-    LPSelected(LPSelected),
-    LPActive(LPActive),
-    LPFrequency(f32),
-    LPType(LPType),
-    WideBandGain(f32),
-    WideBandDyn(WideBandDyn),
-    WideBandThreshold(f32),
-    WideBandRatio(f32),
-    WideBandAttack(f32),
-    WideBandRelease(f32),
-    MasterBypass(MasterBypass),
-    DynamicDelta(DynamicDelta),
-    DryMix(f32),
-    OutputGain(f32),
-    EQAutoGain(EQAutoGain),
-    Quality(Quality),
-    Channels(Channels),
-    AnalyzerMode(AnalyzerMode),
-    DisplayEQRange(DisplayEQRange),
-    DisplayFFTFloor(DisplayFFTFloor),
-    SidechainMode(SidechainMode),
-    AnalyzerSpeed(AnalyzerSpeed),
-    Solo(Solo),
-    Bypass(f32),
-    Wet(f32),
-    Delta(f32),
-}
 #[derive(Debug, Clone, PartialEq)]
-pub enum ParamFormatted {
-    Band1Selected(String),
-    Band1Active(String),
-    Band1Gain(String),
-    Band1Q(String),
-    Band1Frequency(String),
-    Band1Type(String),
-    Band1Dyn(String),
-    Band1Threshold(String),
-    Band1Ratio(String),
-    Band1Split(String),
-    Band1Attack(String),
-    Band1Release(String),
-    Band2Selected(String),
-    Band2Active(String),
-    Band2Gain(String),
-    Band2Q(String),
-    Band2Frequency(String),
-    Band2Type(String),
-    Band2Dyn(String),
-    Band2Threshold(String),
-    Band2Ratio(String),
-    Band2Split(String),
-    Band2Attack(String),
-    Band2Release(String),
-    Band3Selected(String),
-    Band3Active(String),
-    Band3Gain(String),
-    Band3Q(String),
-    Band3Frequency(String),
-    Band3Type(String),
-    Band3Dyn(String),
-    Band3Threshold(String),
-    Band3Ratio(String),
-    Band3Split(String),
-    Band3Attack(String),
-    Band3Release(String),
-    Band4Selected(String),
-    Band4Active(String),
-    Band4Gain(String),
-    Band4Q(String),
-    Band4Frequency(String),
-    Band4Type(String),
-    Band4Dyn(String),
-    Band4Threshold(String),
-    Band4Ratio(String),
-    Band4Split(String),
-    Band4Attack(String),
-    Band4Release(String),
-    HPSelected(String),
-    HPActive(String),
-    HPFrequency(String),
-    HPType(String),
-    LPSelected(String),
-    LPActive(String),
-    LPFrequency(String),
-    LPType(String),
-    WideBandGain(String),
-    WideBandDyn(String),
-    WideBandThreshold(String),
-    WideBandRatio(String),
-    WideBandAttack(String),
-    WideBandRelease(String),
-    MasterBypass(String),
-    DynamicDelta(String),
-    DryMix(String),
-    OutputGain(String),
-    EQAutoGain(String),
-    Quality(String),
-    Channels(String),
-    AnalyzerMode(String),
-    DisplayEQRange(String),
-    DisplayFFTFloor(String),
-    SidechainMode(String),
-    AnalyzerSpeed(String),
-    Solo(String),
-    Bypass(String),
-    Wet(String),
-    Delta(String),
+pub enum Param {
+    Band1Selected(BoundParam<Band1Selected>),
+    Band1Active(BoundParam<Band1Active>),
+    Band1Gain(BoundParam<f32>),
+    Band1Q(BoundParam<f32>),
+    Band1Frequency(BoundParam<f32>),
+    Band1Type(BoundParam<Band1Type>),
+    Band1Dyn(BoundParam<Band1Dyn>),
+    Band1Threshold(BoundParam<f32>),
+    Band1Ratio(BoundParam<f32>),
+    Band1Split(BoundParam<Band1Split>),
+    Band1Attack(BoundParam<f32>),
+    Band1Release(BoundParam<f32>),
+    Band2Selected(BoundParam<Band2Selected>),
+    Band2Active(BoundParam<Band2Active>),
+    Band2Gain(BoundParam<f32>),
+    Band2Q(BoundParam<f32>),
+    Band2Frequency(BoundParam<f32>),
+    Band2Type(BoundParam<Band2Type>),
+    Band2Dyn(BoundParam<Band2Dyn>),
+    Band2Threshold(BoundParam<f32>),
+    Band2Ratio(BoundParam<f32>),
+    Band2Split(BoundParam<Band2Split>),
+    Band2Attack(BoundParam<f32>),
+    Band2Release(BoundParam<f32>),
+    Band3Selected(BoundParam<Band3Selected>),
+    Band3Active(BoundParam<Band3Active>),
+    Band3Gain(BoundParam<f32>),
+    Band3Q(BoundParam<f32>),
+    Band3Frequency(BoundParam<f32>),
+    Band3Type(BoundParam<Band3Type>),
+    Band3Dyn(BoundParam<Band3Dyn>),
+    Band3Threshold(BoundParam<f32>),
+    Band3Ratio(BoundParam<f32>),
+    Band3Split(BoundParam<Band3Split>),
+    Band3Attack(BoundParam<f32>),
+    Band3Release(BoundParam<f32>),
+    Band4Selected(BoundParam<Band4Selected>),
+    Band4Active(BoundParam<Band4Active>),
+    Band4Gain(BoundParam<f32>),
+    Band4Q(BoundParam<f32>),
+    Band4Frequency(BoundParam<f32>),
+    Band4Type(BoundParam<Band4Type>),
+    Band4Dyn(BoundParam<Band4Dyn>),
+    Band4Threshold(BoundParam<f32>),
+    Band4Ratio(BoundParam<f32>),
+    Band4Split(BoundParam<Band4Split>),
+    Band4Attack(BoundParam<f32>),
+    Band4Release(BoundParam<f32>),
+    HPSelected(BoundParam<HPSelected>),
+    HPActive(BoundParam<HPActive>),
+    HPFrequency(BoundParam<f32>),
+    HPType(BoundParam<HPType>),
+    LPSelected(BoundParam<LPSelected>),
+    LPActive(BoundParam<LPActive>),
+    LPFrequency(BoundParam<f32>),
+    LPType(BoundParam<LPType>),
+    WideBandGain(BoundParam<f32>),
+    WideBandDyn(BoundParam<WideBandDyn>),
+    WideBandThreshold(BoundParam<f32>),
+    WideBandRatio(BoundParam<f32>),
+    WideBandAttack(BoundParam<f32>),
+    WideBandRelease(BoundParam<f32>),
+    MasterBypass(BoundParam<MasterBypass>),
+    DynamicDelta(BoundParam<DynamicDelta>),
+    DryMix(BoundParam<f32>),
+    OutputGain(BoundParam<f32>),
+    EQAutoGain(BoundParam<EQAutoGain>),
+    Quality(BoundParam<Quality>),
+    Channels(BoundParam<Channels>),
+    AnalyzerMode(BoundParam<AnalyzerMode>),
+    DisplayEQRange(BoundParam<DisplayEQRange>),
+    DisplayFFTFloor(BoundParam<DisplayFFTFloor>),
+    SidechainMode(BoundParam<SidechainMode>),
+    AnalyzerSpeed(BoundParam<AnalyzerSpeed>),
+    Solo(BoundParam<Solo>),
+    Bypass(BoundParam<f32>),
+    Wet(BoundParam<f32>),
+    Delta(BoundParam<f32>),
 }
 pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::TrackMsg {
     match param {
@@ -1056,713 +976,1032 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 0,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::Band1Active(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 1,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::Band1Gain(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 2,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::Band1Q(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 3,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::Band1Frequency(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 4,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::Band1Type(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 5,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::Band1Dyn(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 6,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::Band1Threshold(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 7,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::Band1Ratio(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 8,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::Band1Split(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 9,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::Band1Attack(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 10,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::Band1Release(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 11,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::Band2Selected(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 12,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::Band2Active(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 13,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::Band2Gain(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 14,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::Band2Q(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 15,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::Band2Frequency(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 16,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::Band2Type(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 17,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::Band2Dyn(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 18,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::Band2Threshold(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 19,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::Band2Ratio(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 20,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::Band2Split(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 21,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::Band2Attack(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 22,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::Band2Release(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 23,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::Band3Selected(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 24,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::Band3Active(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 25,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::Band3Gain(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 26,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::Band3Q(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 27,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::Band3Frequency(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 28,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::Band3Type(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 29,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::Band3Dyn(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 30,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::Band3Threshold(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 31,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::Band3Ratio(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 32,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::Band3Split(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 33,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::Band3Attack(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 34,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::Band3Release(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 35,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::Band4Selected(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 36,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::Band4Active(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 37,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::Band4Gain(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 38,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::Band4Q(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 39,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::Band4Frequency(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 40,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::Band4Type(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 41,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::Band4Dyn(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 42,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::Band4Threshold(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 43,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::Band4Ratio(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 44,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::Band4Split(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 45,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::Band4Attack(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 46,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::Band4Release(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 47,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::HPSelected(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 48,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::HPActive(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 49,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::HPFrequency(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 50,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::HPType(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 51,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::LPSelected(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 52,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::LPActive(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 53,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::LPFrequency(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 54,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::LPType(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 55,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::WideBandGain(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 56,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::WideBandDyn(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 57,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::WideBandThreshold(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 58,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::WideBandRatio(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 59,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::WideBandAttack(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 60,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::WideBandRelease(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 61,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::MasterBypass(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 62,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::DynamicDelta(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 63,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::DryMix(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 64,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::OutputGain(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 65,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::EQAutoGain(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 66,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::Quality(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 67,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::Channels(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 68,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::AnalyzerMode(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 69,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::DisplayEQRange(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 70,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::DisplayFFTFloor(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 71,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::SidechainMode(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 72,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::AnalyzerSpeed(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 73,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::Solo(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 74,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::Bypass(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 75,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::Wet(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 76,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::Delta(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 77,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
     }
 }
 pub fn decode_trackmsg(msg: track::FXParamValue) -> Option<Param> {
     match msg.param_index {
-        0 => Some(Param::Band1Selected(Band1Selected::from_raw(msg.value))),
-        1 => Some(Param::Band1Active(Band1Active::from_raw(msg.value))),
-        2 => Some(Param::Band1Gain(msg.value)),
-        3 => Some(Param::Band1Q(msg.value)),
-        4 => Some(Param::Band1Frequency(msg.value)),
-        5 => Band1Type::from_raw(msg.value).map(Param::Band1Type),
-        6 => Band1Dyn::from_raw(msg.value).map(Param::Band1Dyn),
-        7 => Some(Param::Band1Threshold(msg.value)),
-        8 => Some(Param::Band1Ratio(msg.value)),
-        9 => Some(Param::Band1Split(Band1Split::from_raw(msg.value))),
-        10 => Some(Param::Band1Attack(msg.value)),
-        11 => Some(Param::Band1Release(msg.value)),
-        12 => Some(Param::Band2Selected(Band2Selected::from_raw(msg.value))),
-        13 => Some(Param::Band2Active(Band2Active::from_raw(msg.value))),
-        14 => Some(Param::Band2Gain(msg.value)),
-        15 => Some(Param::Band2Q(msg.value)),
-        16 => Some(Param::Band2Frequency(msg.value)),
-        17 => Band2Type::from_raw(msg.value).map(Param::Band2Type),
-        18 => Band2Dyn::from_raw(msg.value).map(Param::Band2Dyn),
-        19 => Some(Param::Band2Threshold(msg.value)),
-        20 => Some(Param::Band2Ratio(msg.value)),
-        21 => Some(Param::Band2Split(Band2Split::from_raw(msg.value))),
-        22 => Some(Param::Band2Attack(msg.value)),
-        23 => Some(Param::Band2Release(msg.value)),
-        24 => Some(Param::Band3Selected(Band3Selected::from_raw(msg.value))),
-        25 => Some(Param::Band3Active(Band3Active::from_raw(msg.value))),
-        26 => Some(Param::Band3Gain(msg.value)),
-        27 => Some(Param::Band3Q(msg.value)),
-        28 => Some(Param::Band3Frequency(msg.value)),
-        29 => Band3Type::from_raw(msg.value).map(Param::Band3Type),
-        30 => Band3Dyn::from_raw(msg.value).map(Param::Band3Dyn),
-        31 => Some(Param::Band3Threshold(msg.value)),
-        32 => Some(Param::Band3Ratio(msg.value)),
-        33 => Some(Param::Band3Split(Band3Split::from_raw(msg.value))),
-        34 => Some(Param::Band3Attack(msg.value)),
-        35 => Some(Param::Band3Release(msg.value)),
-        36 => Some(Param::Band4Selected(Band4Selected::from_raw(msg.value))),
-        37 => Some(Param::Band4Active(Band4Active::from_raw(msg.value))),
-        38 => Some(Param::Band4Gain(msg.value)),
-        39 => Some(Param::Band4Q(msg.value)),
-        40 => Some(Param::Band4Frequency(msg.value)),
-        41 => Band4Type::from_raw(msg.value).map(Param::Band4Type),
-        42 => Band4Dyn::from_raw(msg.value).map(Param::Band4Dyn),
-        43 => Some(Param::Band4Threshold(msg.value)),
-        44 => Some(Param::Band4Ratio(msg.value)),
-        45 => Some(Param::Band4Split(Band4Split::from_raw(msg.value))),
-        46 => Some(Param::Band4Attack(msg.value)),
-        47 => Some(Param::Band4Release(msg.value)),
-        48 => Some(Param::HPSelected(HPSelected::from_raw(msg.value))),
-        49 => Some(Param::HPActive(HPActive::from_raw(msg.value))),
-        50 => Some(Param::HPFrequency(msg.value)),
-        51 => HPType::from_raw(msg.value).map(Param::HPType),
-        52 => Some(Param::LPSelected(LPSelected::from_raw(msg.value))),
-        53 => Some(Param::LPActive(LPActive::from_raw(msg.value))),
-        54 => Some(Param::LPFrequency(msg.value)),
-        55 => LPType::from_raw(msg.value).map(Param::LPType),
-        56 => Some(Param::WideBandGain(msg.value)),
-        57 => Some(Param::WideBandDyn(WideBandDyn::from_raw(msg.value))),
-        58 => Some(Param::WideBandThreshold(msg.value)),
-        59 => Some(Param::WideBandRatio(msg.value)),
-        60 => Some(Param::WideBandAttack(msg.value)),
-        61 => Some(Param::WideBandRelease(msg.value)),
-        62 => Some(Param::MasterBypass(MasterBypass::from_raw(msg.value))),
-        63 => Some(Param::DynamicDelta(DynamicDelta::from_raw(msg.value))),
-        64 => Some(Param::DryMix(msg.value)),
-        65 => Some(Param::OutputGain(msg.value)),
-        66 => Some(Param::EQAutoGain(EQAutoGain::from_raw(msg.value))),
-        67 => Quality::from_raw(msg.value).map(Param::Quality),
-        68 => Channels::from_raw(msg.value).map(Param::Channels),
-        69 => AnalyzerMode::from_raw(msg.value).map(Param::AnalyzerMode),
-        70 => Some(Param::DisplayEQRange(DisplayEQRange::from_raw(msg.value))),
-        71 => Some(Param::DisplayFFTFloor(DisplayFFTFloor::from_raw(msg.value))),
-        72 => SidechainMode::from_raw(msg.value).map(Param::SidechainMode),
-        73 => AnalyzerSpeed::from_raw(msg.value).map(Param::AnalyzerSpeed),
-        74 => Some(Param::Solo(Solo::from_raw(msg.value))),
-        75 => Some(Param::Bypass(msg.value)),
-        76 => Some(Param::Wet(msg.value)),
-        77 => Some(Param::Delta(msg.value)),
-        _ => None,
-    }
-}
-pub fn decode_formatted_trackmsg(msg: track::FXParamValueFormatted) -> Option<ParamFormatted> {
-    match msg.param_index {
-        0 => Some(ParamFormatted::Band1Selected(msg.formatted_value)),
-        1 => Some(ParamFormatted::Band1Active(msg.formatted_value)),
-        2 => Some(ParamFormatted::Band1Gain(msg.formatted_value)),
-        3 => Some(ParamFormatted::Band1Q(msg.formatted_value)),
-        4 => Some(ParamFormatted::Band1Frequency(msg.formatted_value)),
-        5 => Some(ParamFormatted::Band1Type(msg.formatted_value)),
-        6 => Some(ParamFormatted::Band1Dyn(msg.formatted_value)),
-        7 => Some(ParamFormatted::Band1Threshold(msg.formatted_value)),
-        8 => Some(ParamFormatted::Band1Ratio(msg.formatted_value)),
-        9 => Some(ParamFormatted::Band1Split(msg.formatted_value)),
-        10 => Some(ParamFormatted::Band1Attack(msg.formatted_value)),
-        11 => Some(ParamFormatted::Band1Release(msg.formatted_value)),
-        12 => Some(ParamFormatted::Band2Selected(msg.formatted_value)),
-        13 => Some(ParamFormatted::Band2Active(msg.formatted_value)),
-        14 => Some(ParamFormatted::Band2Gain(msg.formatted_value)),
-        15 => Some(ParamFormatted::Band2Q(msg.formatted_value)),
-        16 => Some(ParamFormatted::Band2Frequency(msg.formatted_value)),
-        17 => Some(ParamFormatted::Band2Type(msg.formatted_value)),
-        18 => Some(ParamFormatted::Band2Dyn(msg.formatted_value)),
-        19 => Some(ParamFormatted::Band2Threshold(msg.formatted_value)),
-        20 => Some(ParamFormatted::Band2Ratio(msg.formatted_value)),
-        21 => Some(ParamFormatted::Band2Split(msg.formatted_value)),
-        22 => Some(ParamFormatted::Band2Attack(msg.formatted_value)),
-        23 => Some(ParamFormatted::Band2Release(msg.formatted_value)),
-        24 => Some(ParamFormatted::Band3Selected(msg.formatted_value)),
-        25 => Some(ParamFormatted::Band3Active(msg.formatted_value)),
-        26 => Some(ParamFormatted::Band3Gain(msg.formatted_value)),
-        27 => Some(ParamFormatted::Band3Q(msg.formatted_value)),
-        28 => Some(ParamFormatted::Band3Frequency(msg.formatted_value)),
-        29 => Some(ParamFormatted::Band3Type(msg.formatted_value)),
-        30 => Some(ParamFormatted::Band3Dyn(msg.formatted_value)),
-        31 => Some(ParamFormatted::Band3Threshold(msg.formatted_value)),
-        32 => Some(ParamFormatted::Band3Ratio(msg.formatted_value)),
-        33 => Some(ParamFormatted::Band3Split(msg.formatted_value)),
-        34 => Some(ParamFormatted::Band3Attack(msg.formatted_value)),
-        35 => Some(ParamFormatted::Band3Release(msg.formatted_value)),
-        36 => Some(ParamFormatted::Band4Selected(msg.formatted_value)),
-        37 => Some(ParamFormatted::Band4Active(msg.formatted_value)),
-        38 => Some(ParamFormatted::Band4Gain(msg.formatted_value)),
-        39 => Some(ParamFormatted::Band4Q(msg.formatted_value)),
-        40 => Some(ParamFormatted::Band4Frequency(msg.formatted_value)),
-        41 => Some(ParamFormatted::Band4Type(msg.formatted_value)),
-        42 => Some(ParamFormatted::Band4Dyn(msg.formatted_value)),
-        43 => Some(ParamFormatted::Band4Threshold(msg.formatted_value)),
-        44 => Some(ParamFormatted::Band4Ratio(msg.formatted_value)),
-        45 => Some(ParamFormatted::Band4Split(msg.formatted_value)),
-        46 => Some(ParamFormatted::Band4Attack(msg.formatted_value)),
-        47 => Some(ParamFormatted::Band4Release(msg.formatted_value)),
-        48 => Some(ParamFormatted::HPSelected(msg.formatted_value)),
-        49 => Some(ParamFormatted::HPActive(msg.formatted_value)),
-        50 => Some(ParamFormatted::HPFrequency(msg.formatted_value)),
-        51 => Some(ParamFormatted::HPType(msg.formatted_value)),
-        52 => Some(ParamFormatted::LPSelected(msg.formatted_value)),
-        53 => Some(ParamFormatted::LPActive(msg.formatted_value)),
-        54 => Some(ParamFormatted::LPFrequency(msg.formatted_value)),
-        55 => Some(ParamFormatted::LPType(msg.formatted_value)),
-        56 => Some(ParamFormatted::WideBandGain(msg.formatted_value)),
-        57 => Some(ParamFormatted::WideBandDyn(msg.formatted_value)),
-        58 => Some(ParamFormatted::WideBandThreshold(msg.formatted_value)),
-        59 => Some(ParamFormatted::WideBandRatio(msg.formatted_value)),
-        60 => Some(ParamFormatted::WideBandAttack(msg.formatted_value)),
-        61 => Some(ParamFormatted::WideBandRelease(msg.formatted_value)),
-        62 => Some(ParamFormatted::MasterBypass(msg.formatted_value)),
-        63 => Some(ParamFormatted::DynamicDelta(msg.formatted_value)),
-        64 => Some(ParamFormatted::DryMix(msg.formatted_value)),
-        65 => Some(ParamFormatted::OutputGain(msg.formatted_value)),
-        66 => Some(ParamFormatted::EQAutoGain(msg.formatted_value)),
-        67 => Some(ParamFormatted::Quality(msg.formatted_value)),
-        68 => Some(ParamFormatted::Channels(msg.formatted_value)),
-        69 => Some(ParamFormatted::AnalyzerMode(msg.formatted_value)),
-        70 => Some(ParamFormatted::DisplayEQRange(msg.formatted_value)),
-        71 => Some(ParamFormatted::DisplayFFTFloor(msg.formatted_value)),
-        72 => Some(ParamFormatted::SidechainMode(msg.formatted_value)),
-        73 => Some(ParamFormatted::AnalyzerSpeed(msg.formatted_value)),
-        74 => Some(ParamFormatted::Solo(msg.formatted_value)),
-        75 => Some(ParamFormatted::Bypass(msg.formatted_value)),
-        76 => Some(ParamFormatted::Wet(msg.formatted_value)),
-        77 => Some(ParamFormatted::Delta(msg.formatted_value)),
+        0 => Some(Param::Band1Selected(BoundParam::<Band1Selected> {
+            raw: Band1Selected::from_raw(msg.value),
+            formatted: msg.formatted_value,
+        })),
+        1 => Some(Param::Band1Active(BoundParam::<Band1Active> {
+            raw: Band1Active::from_raw(msg.value),
+            formatted: msg.formatted_value,
+        })),
+        2 => Some(Param::Band1Gain(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        3 => Some(Param::Band1Q(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        4 => Some(Param::Band1Frequency(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        5 => {
+            if let Some(value) = Band1Type::from_raw(msg.value) {
+                Some(Param::Band1Type(BoundParam::<Band1Type> {
+                    raw: value,
+                    formatted: msg.formatted_value,
+                }))
+            } else {
+                None
+            }
+        }
+        6 => {
+            if let Some(value) = Band1Dyn::from_raw(msg.value) {
+                Some(Param::Band1Dyn(BoundParam::<Band1Dyn> {
+                    raw: value,
+                    formatted: msg.formatted_value,
+                }))
+            } else {
+                None
+            }
+        }
+        7 => Some(Param::Band1Threshold(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        8 => Some(Param::Band1Ratio(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        9 => Some(Param::Band1Split(BoundParam::<Band1Split> {
+            raw: Band1Split::from_raw(msg.value),
+            formatted: msg.formatted_value,
+        })),
+        10 => Some(Param::Band1Attack(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        11 => Some(Param::Band1Release(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        12 => Some(Param::Band2Selected(BoundParam::<Band2Selected> {
+            raw: Band2Selected::from_raw(msg.value),
+            formatted: msg.formatted_value,
+        })),
+        13 => Some(Param::Band2Active(BoundParam::<Band2Active> {
+            raw: Band2Active::from_raw(msg.value),
+            formatted: msg.formatted_value,
+        })),
+        14 => Some(Param::Band2Gain(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        15 => Some(Param::Band2Q(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        16 => Some(Param::Band2Frequency(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        17 => {
+            if let Some(value) = Band2Type::from_raw(msg.value) {
+                Some(Param::Band2Type(BoundParam::<Band2Type> {
+                    raw: value,
+                    formatted: msg.formatted_value,
+                }))
+            } else {
+                None
+            }
+        }
+        18 => {
+            if let Some(value) = Band2Dyn::from_raw(msg.value) {
+                Some(Param::Band2Dyn(BoundParam::<Band2Dyn> {
+                    raw: value,
+                    formatted: msg.formatted_value,
+                }))
+            } else {
+                None
+            }
+        }
+        19 => Some(Param::Band2Threshold(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        20 => Some(Param::Band2Ratio(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        21 => Some(Param::Band2Split(BoundParam::<Band2Split> {
+            raw: Band2Split::from_raw(msg.value),
+            formatted: msg.formatted_value,
+        })),
+        22 => Some(Param::Band2Attack(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        23 => Some(Param::Band2Release(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        24 => Some(Param::Band3Selected(BoundParam::<Band3Selected> {
+            raw: Band3Selected::from_raw(msg.value),
+            formatted: msg.formatted_value,
+        })),
+        25 => Some(Param::Band3Active(BoundParam::<Band3Active> {
+            raw: Band3Active::from_raw(msg.value),
+            formatted: msg.formatted_value,
+        })),
+        26 => Some(Param::Band3Gain(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        27 => Some(Param::Band3Q(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        28 => Some(Param::Band3Frequency(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        29 => {
+            if let Some(value) = Band3Type::from_raw(msg.value) {
+                Some(Param::Band3Type(BoundParam::<Band3Type> {
+                    raw: value,
+                    formatted: msg.formatted_value,
+                }))
+            } else {
+                None
+            }
+        }
+        30 => {
+            if let Some(value) = Band3Dyn::from_raw(msg.value) {
+                Some(Param::Band3Dyn(BoundParam::<Band3Dyn> {
+                    raw: value,
+                    formatted: msg.formatted_value,
+                }))
+            } else {
+                None
+            }
+        }
+        31 => Some(Param::Band3Threshold(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        32 => Some(Param::Band3Ratio(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        33 => Some(Param::Band3Split(BoundParam::<Band3Split> {
+            raw: Band3Split::from_raw(msg.value),
+            formatted: msg.formatted_value,
+        })),
+        34 => Some(Param::Band3Attack(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        35 => Some(Param::Band3Release(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        36 => Some(Param::Band4Selected(BoundParam::<Band4Selected> {
+            raw: Band4Selected::from_raw(msg.value),
+            formatted: msg.formatted_value,
+        })),
+        37 => Some(Param::Band4Active(BoundParam::<Band4Active> {
+            raw: Band4Active::from_raw(msg.value),
+            formatted: msg.formatted_value,
+        })),
+        38 => Some(Param::Band4Gain(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        39 => Some(Param::Band4Q(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        40 => Some(Param::Band4Frequency(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        41 => {
+            if let Some(value) = Band4Type::from_raw(msg.value) {
+                Some(Param::Band4Type(BoundParam::<Band4Type> {
+                    raw: value,
+                    formatted: msg.formatted_value,
+                }))
+            } else {
+                None
+            }
+        }
+        42 => {
+            if let Some(value) = Band4Dyn::from_raw(msg.value) {
+                Some(Param::Band4Dyn(BoundParam::<Band4Dyn> {
+                    raw: value,
+                    formatted: msg.formatted_value,
+                }))
+            } else {
+                None
+            }
+        }
+        43 => Some(Param::Band4Threshold(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        44 => Some(Param::Band4Ratio(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        45 => Some(Param::Band4Split(BoundParam::<Band4Split> {
+            raw: Band4Split::from_raw(msg.value),
+            formatted: msg.formatted_value,
+        })),
+        46 => Some(Param::Band4Attack(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        47 => Some(Param::Band4Release(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        48 => Some(Param::HPSelected(BoundParam::<HPSelected> {
+            raw: HPSelected::from_raw(msg.value),
+            formatted: msg.formatted_value,
+        })),
+        49 => Some(Param::HPActive(BoundParam::<HPActive> {
+            raw: HPActive::from_raw(msg.value),
+            formatted: msg.formatted_value,
+        })),
+        50 => Some(Param::HPFrequency(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        51 => {
+            if let Some(value) = HPType::from_raw(msg.value) {
+                Some(Param::HPType(BoundParam::<HPType> {
+                    raw: value,
+                    formatted: msg.formatted_value,
+                }))
+            } else {
+                None
+            }
+        }
+        52 => Some(Param::LPSelected(BoundParam::<LPSelected> {
+            raw: LPSelected::from_raw(msg.value),
+            formatted: msg.formatted_value,
+        })),
+        53 => Some(Param::LPActive(BoundParam::<LPActive> {
+            raw: LPActive::from_raw(msg.value),
+            formatted: msg.formatted_value,
+        })),
+        54 => Some(Param::LPFrequency(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        55 => {
+            if let Some(value) = LPType::from_raw(msg.value) {
+                Some(Param::LPType(BoundParam::<LPType> {
+                    raw: value,
+                    formatted: msg.formatted_value,
+                }))
+            } else {
+                None
+            }
+        }
+        56 => Some(Param::WideBandGain(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        57 => Some(Param::WideBandDyn(BoundParam::<WideBandDyn> {
+            raw: WideBandDyn::from_raw(msg.value),
+            formatted: msg.formatted_value,
+        })),
+        58 => Some(Param::WideBandThreshold(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        59 => Some(Param::WideBandRatio(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        60 => Some(Param::WideBandAttack(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        61 => Some(Param::WideBandRelease(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        62 => Some(Param::MasterBypass(BoundParam::<MasterBypass> {
+            raw: MasterBypass::from_raw(msg.value),
+            formatted: msg.formatted_value,
+        })),
+        63 => Some(Param::DynamicDelta(BoundParam::<DynamicDelta> {
+            raw: DynamicDelta::from_raw(msg.value),
+            formatted: msg.formatted_value,
+        })),
+        64 => Some(Param::DryMix(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        65 => Some(Param::OutputGain(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        66 => Some(Param::EQAutoGain(BoundParam::<EQAutoGain> {
+            raw: EQAutoGain::from_raw(msg.value),
+            formatted: msg.formatted_value,
+        })),
+        67 => {
+            if let Some(value) = Quality::from_raw(msg.value) {
+                Some(Param::Quality(BoundParam::<Quality> {
+                    raw: value,
+                    formatted: msg.formatted_value,
+                }))
+            } else {
+                None
+            }
+        }
+        68 => {
+            if let Some(value) = Channels::from_raw(msg.value) {
+                Some(Param::Channels(BoundParam::<Channels> {
+                    raw: value,
+                    formatted: msg.formatted_value,
+                }))
+            } else {
+                None
+            }
+        }
+        69 => {
+            if let Some(value) = AnalyzerMode::from_raw(msg.value) {
+                Some(Param::AnalyzerMode(BoundParam::<AnalyzerMode> {
+                    raw: value,
+                    formatted: msg.formatted_value,
+                }))
+            } else {
+                None
+            }
+        }
+        70 => Some(Param::DisplayEQRange(BoundParam::<DisplayEQRange> {
+            raw: DisplayEQRange::from_raw(msg.value),
+            formatted: msg.formatted_value,
+        })),
+        71 => Some(Param::DisplayFFTFloor(BoundParam::<DisplayFFTFloor> {
+            raw: DisplayFFTFloor::from_raw(msg.value),
+            formatted: msg.formatted_value,
+        })),
+        72 => {
+            if let Some(value) = SidechainMode::from_raw(msg.value) {
+                Some(Param::SidechainMode(BoundParam::<SidechainMode> {
+                    raw: value,
+                    formatted: msg.formatted_value,
+                }))
+            } else {
+                None
+            }
+        }
+        73 => {
+            if let Some(value) = AnalyzerSpeed::from_raw(msg.value) {
+                Some(Param::AnalyzerSpeed(BoundParam::<AnalyzerSpeed> {
+                    raw: value,
+                    formatted: msg.formatted_value,
+                }))
+            } else {
+                None
+            }
+        }
+        74 => Some(Param::Solo(BoundParam::<Solo> {
+            raw: Solo::from_raw(msg.value),
+            formatted: msg.formatted_value,
+        })),
+        75 => Some(Param::Bypass(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        76 => Some(Param::Wet(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        77 => Some(Param::Delta(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
         _ => None,
     }
 }

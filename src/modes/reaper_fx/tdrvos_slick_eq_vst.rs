@@ -1,5 +1,6 @@
 use uuid::Uuid;
 
+use crate::modes::bound_param::BoundParam;
 use crate::modes::widget::EncoderTurn;
 use crate::track;
 use rotary_enum_derive::RotaryEnum;
@@ -398,61 +399,33 @@ impl AutoGain {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Param {
-    LOWGain(f32),
-    LOWFreq(f32),
-    LOWShape(LOWShape),
-    MIDGain(f32),
-    MIDFreq(f32),
-    HIGHGain(f32),
-    HIGHFreq(f32),
-    HIGHShape(HIGHShape),
-    EQModel(EQModel),
-    EQSat(EQSat),
-    HPFreq(f32),
-    OUTStage(OUTStage),
-    OUTDrive(f32),
-    OUTGain(f32),
-    Bypass(Bypass),
-    Mode(Mode),
-    LOWBypass(LOWBypass),
-    MIDBypass(MIDBypass),
-    HIGHBypass(HIGHBypass),
-    AutoGain(AutoGain),
-    Quality(Quality),
-    Program(Program),
-    Bypass2(f32),
-    Wet(f32),
-    Delta(f32),
-}
 #[derive(Debug, Clone, PartialEq)]
-pub enum ParamFormatted {
-    LOWGain(String),
-    LOWFreq(String),
-    LOWShape(String),
-    MIDGain(String),
-    MIDFreq(String),
-    HIGHGain(String),
-    HIGHFreq(String),
-    HIGHShape(String),
-    EQModel(String),
-    EQSat(String),
-    HPFreq(String),
-    OUTStage(String),
-    OUTDrive(String),
-    OUTGain(String),
-    Bypass(String),
-    Mode(String),
-    LOWBypass(String),
-    MIDBypass(String),
-    HIGHBypass(String),
-    AutoGain(String),
-    Quality(String),
-    Program(String),
-    Bypass2(String),
-    Wet(String),
-    Delta(String),
+pub enum Param {
+    LOWGain(BoundParam<f32>),
+    LOWFreq(BoundParam<f32>),
+    LOWShape(BoundParam<LOWShape>),
+    MIDGain(BoundParam<f32>),
+    MIDFreq(BoundParam<f32>),
+    HIGHGain(BoundParam<f32>),
+    HIGHFreq(BoundParam<f32>),
+    HIGHShape(BoundParam<HIGHShape>),
+    EQModel(BoundParam<EQModel>),
+    EQSat(BoundParam<EQSat>),
+    HPFreq(BoundParam<f32>),
+    OUTStage(BoundParam<OUTStage>),
+    OUTDrive(BoundParam<f32>),
+    OUTGain(BoundParam<f32>),
+    Bypass(BoundParam<Bypass>),
+    Mode(BoundParam<Mode>),
+    LOWBypass(BoundParam<LOWBypass>),
+    MIDBypass(BoundParam<MIDBypass>),
+    HIGHBypass(BoundParam<HIGHBypass>),
+    AutoGain(BoundParam<AutoGain>),
+    Quality(BoundParam<Quality>),
+    Program(BoundParam<Program>),
+    Bypass2(BoundParam<f32>),
+    Wet(BoundParam<f32>),
+    Delta(BoundParam<f32>),
 }
 pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::TrackMsg {
     match param {
@@ -460,236 +433,336 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 0,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::LOWFreq(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 1,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::LOWShape(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 2,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::MIDGain(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 3,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::MIDFreq(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 4,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::HIGHGain(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 5,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::HIGHFreq(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 6,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::HIGHShape(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 7,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::EQModel(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 8,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::EQSat(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 9,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::HPFreq(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 10,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::OUTStage(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 11,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::OUTDrive(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 12,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::OUTGain(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 13,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::Bypass(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 14,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::Mode(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 15,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::LOWBypass(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 16,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::MIDBypass(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 17,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::HIGHBypass(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 18,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::AutoGain(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 19,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::Quality(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 20,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::Program(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 21,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::Bypass2(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 22,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::Wet(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 23,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::Delta(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 24,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
     }
 }
 pub fn decode_trackmsg(msg: track::FXParamValue) -> Option<Param> {
     match msg.param_index {
-        0 => Some(Param::LOWGain(msg.value)),
-        1 => Some(Param::LOWFreq(msg.value)),
-        2 => Some(Param::LOWShape(LOWShape::from_raw(msg.value))),
-        3 => Some(Param::MIDGain(msg.value)),
-        4 => Some(Param::MIDFreq(msg.value)),
-        5 => Some(Param::HIGHGain(msg.value)),
-        6 => Some(Param::HIGHFreq(msg.value)),
-        7 => Some(Param::HIGHShape(HIGHShape::from_raw(msg.value))),
-        8 => EQModel::from_raw(msg.value).map(Param::EQModel),
-        9 => Some(Param::EQSat(EQSat::from_raw(msg.value))),
-        10 => Some(Param::HPFreq(msg.value)),
-        11 => OUTStage::from_raw(msg.value).map(Param::OUTStage),
-        12 => Some(Param::OUTDrive(msg.value)),
-        13 => Some(Param::OUTGain(msg.value)),
-        14 => Some(Param::Bypass(Bypass::from_raw(msg.value))),
-        15 => Mode::from_raw(msg.value).map(Param::Mode),
-        16 => Some(Param::LOWBypass(LOWBypass::from_raw(msg.value))),
-        17 => Some(Param::MIDBypass(MIDBypass::from_raw(msg.value))),
-        18 => Some(Param::HIGHBypass(HIGHBypass::from_raw(msg.value))),
-        19 => Some(Param::AutoGain(AutoGain::from_raw(msg.value))),
-        20 => Quality::from_raw(msg.value).map(Param::Quality),
-        21 => Program::from_raw(msg.value).map(Param::Program),
-        22 => Some(Param::Bypass2(msg.value)),
-        23 => Some(Param::Wet(msg.value)),
-        24 => Some(Param::Delta(msg.value)),
-        _ => None,
-    }
-}
-pub fn decode_formatted_trackmsg(msg: track::FXParamValueFormatted) -> Option<ParamFormatted> {
-    match msg.param_index {
-        0 => Some(ParamFormatted::LOWGain(msg.formatted_value)),
-        1 => Some(ParamFormatted::LOWFreq(msg.formatted_value)),
-        2 => Some(ParamFormatted::LOWShape(msg.formatted_value)),
-        3 => Some(ParamFormatted::MIDGain(msg.formatted_value)),
-        4 => Some(ParamFormatted::MIDFreq(msg.formatted_value)),
-        5 => Some(ParamFormatted::HIGHGain(msg.formatted_value)),
-        6 => Some(ParamFormatted::HIGHFreq(msg.formatted_value)),
-        7 => Some(ParamFormatted::HIGHShape(msg.formatted_value)),
-        8 => Some(ParamFormatted::EQModel(msg.formatted_value)),
-        9 => Some(ParamFormatted::EQSat(msg.formatted_value)),
-        10 => Some(ParamFormatted::HPFreq(msg.formatted_value)),
-        11 => Some(ParamFormatted::OUTStage(msg.formatted_value)),
-        12 => Some(ParamFormatted::OUTDrive(msg.formatted_value)),
-        13 => Some(ParamFormatted::OUTGain(msg.formatted_value)),
-        14 => Some(ParamFormatted::Bypass(msg.formatted_value)),
-        15 => Some(ParamFormatted::Mode(msg.formatted_value)),
-        16 => Some(ParamFormatted::LOWBypass(msg.formatted_value)),
-        17 => Some(ParamFormatted::MIDBypass(msg.formatted_value)),
-        18 => Some(ParamFormatted::HIGHBypass(msg.formatted_value)),
-        19 => Some(ParamFormatted::AutoGain(msg.formatted_value)),
-        20 => Some(ParamFormatted::Quality(msg.formatted_value)),
-        21 => Some(ParamFormatted::Program(msg.formatted_value)),
-        22 => Some(ParamFormatted::Bypass2(msg.formatted_value)),
-        23 => Some(ParamFormatted::Wet(msg.formatted_value)),
-        24 => Some(ParamFormatted::Delta(msg.formatted_value)),
+        0 => Some(Param::LOWGain(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        1 => Some(Param::LOWFreq(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        2 => Some(Param::LOWShape(BoundParam::<LOWShape> {
+            raw: LOWShape::from_raw(msg.value),
+            formatted: msg.formatted_value,
+        })),
+        3 => Some(Param::MIDGain(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        4 => Some(Param::MIDFreq(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        5 => Some(Param::HIGHGain(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        6 => Some(Param::HIGHFreq(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        7 => Some(Param::HIGHShape(BoundParam::<HIGHShape> {
+            raw: HIGHShape::from_raw(msg.value),
+            formatted: msg.formatted_value,
+        })),
+        8 => {
+            if let Some(value) = EQModel::from_raw(msg.value) {
+                Some(Param::EQModel(BoundParam::<EQModel> {
+                    raw: value,
+                    formatted: msg.formatted_value,
+                }))
+            } else {
+                None
+            }
+        }
+        9 => Some(Param::EQSat(BoundParam::<EQSat> {
+            raw: EQSat::from_raw(msg.value),
+            formatted: msg.formatted_value,
+        })),
+        10 => Some(Param::HPFreq(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        11 => {
+            if let Some(value) = OUTStage::from_raw(msg.value) {
+                Some(Param::OUTStage(BoundParam::<OUTStage> {
+                    raw: value,
+                    formatted: msg.formatted_value,
+                }))
+            } else {
+                None
+            }
+        }
+        12 => Some(Param::OUTDrive(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        13 => Some(Param::OUTGain(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        14 => Some(Param::Bypass(BoundParam::<Bypass> {
+            raw: Bypass::from_raw(msg.value),
+            formatted: msg.formatted_value,
+        })),
+        15 => {
+            if let Some(value) = Mode::from_raw(msg.value) {
+                Some(Param::Mode(BoundParam::<Mode> {
+                    raw: value,
+                    formatted: msg.formatted_value,
+                }))
+            } else {
+                None
+            }
+        }
+        16 => Some(Param::LOWBypass(BoundParam::<LOWBypass> {
+            raw: LOWBypass::from_raw(msg.value),
+            formatted: msg.formatted_value,
+        })),
+        17 => Some(Param::MIDBypass(BoundParam::<MIDBypass> {
+            raw: MIDBypass::from_raw(msg.value),
+            formatted: msg.formatted_value,
+        })),
+        18 => Some(Param::HIGHBypass(BoundParam::<HIGHBypass> {
+            raw: HIGHBypass::from_raw(msg.value),
+            formatted: msg.formatted_value,
+        })),
+        19 => Some(Param::AutoGain(BoundParam::<AutoGain> {
+            raw: AutoGain::from_raw(msg.value),
+            formatted: msg.formatted_value,
+        })),
+        20 => {
+            if let Some(value) = Quality::from_raw(msg.value) {
+                Some(Param::Quality(BoundParam::<Quality> {
+                    raw: value,
+                    formatted: msg.formatted_value,
+                }))
+            } else {
+                None
+            }
+        }
+        21 => {
+            if let Some(value) = Program::from_raw(msg.value) {
+                Some(Param::Program(BoundParam::<Program> {
+                    raw: value,
+                    formatted: msg.formatted_value,
+                }))
+            } else {
+                None
+            }
+        }
+        22 => Some(Param::Bypass2(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        23 => Some(Param::Wet(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        24 => Some(Param::Delta(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
         _ => None,
     }
 }

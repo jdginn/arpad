@@ -1,5 +1,6 @@
 use uuid::Uuid;
 
+use crate::modes::bound_param::BoundParam;
 use crate::modes::widget::EncoderTurn;
 use crate::track;
 use rotary_enum_derive::RotaryEnum;
@@ -52,29 +53,17 @@ impl Ratio {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Param {
-    Threshold(f32),
-    Ratio(Ratio),
-    Gain(f32),
-    Attack(f32),
-    Release(f32),
-    Mix(f32),
-    Bypass(f32),
-    Wet(f32),
-    Delta(f32),
-}
 #[derive(Debug, Clone, PartialEq)]
-pub enum ParamFormatted {
-    Threshold(String),
-    Ratio(String),
-    Gain(String),
-    Attack(String),
-    Release(String),
-    Mix(String),
-    Bypass(String),
-    Wet(String),
-    Delta(String),
+pub enum Param {
+    Threshold(BoundParam<f32>),
+    Ratio(BoundParam<Ratio>),
+    Gain(BoundParam<f32>),
+    Attack(BoundParam<f32>),
+    Release(BoundParam<f32>),
+    Mix(BoundParam<f32>),
+    Bypass(BoundParam<f32>),
+    Wet(BoundParam<f32>),
+    Delta(BoundParam<f32>),
 }
 pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::TrackMsg {
     match param {
@@ -82,92 +71,120 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 0,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::Ratio(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 1,
-            value: value.to_raw(),
+            value: value.raw.to_raw(),
+            formatted_value: None,
         }
         .into(),
         Param::Gain(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 2,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::Attack(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 3,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::Release(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 4,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::Mix(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 5,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::Bypass(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 6,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::Wet(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 7,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
         Param::Delta(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 8,
-            value,
+            value: value.raw,
+            formatted_value: None,
         }
         .into(),
     }
 }
 pub fn decode_trackmsg(msg: track::FXParamValue) -> Option<Param> {
     match msg.param_index {
-        0 => Some(Param::Threshold(msg.value)),
-        1 => Ratio::from_raw(msg.value).map(Param::Ratio),
-        2 => Some(Param::Gain(msg.value)),
-        3 => Some(Param::Attack(msg.value)),
-        4 => Some(Param::Release(msg.value)),
-        5 => Some(Param::Mix(msg.value)),
-        6 => Some(Param::Bypass(msg.value)),
-        7 => Some(Param::Wet(msg.value)),
-        8 => Some(Param::Delta(msg.value)),
-        _ => None,
-    }
-}
-pub fn decode_formatted_trackmsg(msg: track::FXParamValueFormatted) -> Option<ParamFormatted> {
-    match msg.param_index {
-        0 => Some(ParamFormatted::Threshold(msg.formatted_value)),
-        1 => Some(ParamFormatted::Ratio(msg.formatted_value)),
-        2 => Some(ParamFormatted::Gain(msg.formatted_value)),
-        3 => Some(ParamFormatted::Attack(msg.formatted_value)),
-        4 => Some(ParamFormatted::Release(msg.formatted_value)),
-        5 => Some(ParamFormatted::Mix(msg.formatted_value)),
-        6 => Some(ParamFormatted::Bypass(msg.formatted_value)),
-        7 => Some(ParamFormatted::Wet(msg.formatted_value)),
-        8 => Some(ParamFormatted::Delta(msg.formatted_value)),
+        0 => Some(Param::Threshold(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        1 => {
+            if let Some(value) = Ratio::from_raw(msg.value) {
+                Some(Param::Ratio(BoundParam::<Ratio> {
+                    raw: value,
+                    formatted: msg.formatted_value,
+                }))
+            } else {
+                None
+            }
+        }
+        2 => Some(Param::Gain(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        3 => Some(Param::Attack(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        4 => Some(Param::Release(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        5 => Some(Param::Mix(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        6 => Some(Param::Bypass(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        7 => Some(Param::Wet(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
+        8 => Some(Param::Delta(BoundParam::<f32> {
+            raw: msg.value,
+            formatted: msg.formatted_value,
+        })),
         _ => None,
     }
 }

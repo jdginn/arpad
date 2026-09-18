@@ -1,3 +1,4 @@
+pub mod bound_param;
 pub mod button;
 pub mod coalesce;
 pub mod color;
