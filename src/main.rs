@@ -555,11 +555,7 @@ fn main() {
                                 });
                             // Track FX Param Value
                             reaper
-                                .track_fx_param_value_normalized(
-                                    track_guid,
-                                    ctx.fx_idx,
-                                    ctx.param_idx,
-                                )
+                                .track_fx_param_value(track_guid, ctx.fx_idx, ctx.param_idx)
                                 .bind({
                                     let a_send = a_send.clone();
                                     move |fx_param_value| {
@@ -570,29 +566,7 @@ fn main() {
                                                     fx_index: ctx.fx_idx,
                                                     param_index: ctx.param_idx,
                                                     value: fx_param_value.value_normalized,
-                                                }
-                                                .into(),
-                                            )
-                                            .unwrap();
-                                    }
-                                });
-                            // Track FX Param Formatted Value
-                            reaper
-                                .track_fx_param_formatted_value(
-                                    track_guid,
-                                    ctx.fx_idx,
-                                    ctx.param_idx,
-                                )
-                                .bind({
-                                    let a_send = a_send.clone();
-                                    move |fx_param_formatted_value| {
-                                        a_send
-                                            .try_send(
-                                                track::FXParamValueFormatted {
-                                                    track_guid,
-                                                    fx_index: ctx.fx_idx,
-                                                    param_index: ctx.param_idx,
-                                                    formatted_value: fx_param_formatted_value
+                                                    formatted_value: fx_param_value
                                                         .formatted_value
                                                         .clone(),
                                                 }
@@ -812,7 +786,8 @@ fn main() {
                     }
                     Ok(track::TrackMsg::FXParamValue(msg)) => {
                         reaper.with_mut(|reaper|{
-                            match reaper.track_fx_param_value_normalized(msg.track_guid, msg.fx_index, msg.param_index).set(generated_osc::TrackFxParamValueNormalizedArgs{value_normalized: msg.value}) {
+                            // formatted is read-only
+                            match reaper.track_fx_param_value(msg.track_guid, msg.fx_index, msg.param_index).set(generated_osc::TrackFxParamValueArgs{value: msg.value, formatted: "".to_string()}) {
                                 Ok(_) => {},
                                 Err(e) => println!("Error setting fx param value for track {} fx {} param {}", msg.track_guid, msg.fx_index, msg.param_index),
                             };

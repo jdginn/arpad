@@ -4,6 +4,8 @@ use crate::modes::widget::EncoderTurn;
 use crate::track;
 use rotary_enum_derive::RotaryEnum;
 
+pub mod bound_param;
+
 pub mod _1175compressor;
 pub mod mju_cjr_au;
 pub mod mju_cjr_vst;
