@@ -274,6 +274,60 @@ impl Query for TrackSelected {
 }
 
 #[derive(Debug)]
+pub struct MasterVolumeArgs {
+    pub volume: f32, // volume of the master track, normalized to 0 to 1.0
+}
+
+pub type MasterVolumeHandler = Box<dyn FnMut(MasterVolumeArgs) + 'static>;
+
+pub struct MasterVolume {
+    socket: Arc<UdpSocket>,
+    handler: Option<MasterVolumeHandler>,
+}
+
+/// /master/volume
+impl Set<MasterVolumeArgs> for MasterVolume {
+    type Error = OscError;
+    fn set(&mut self, args: MasterVolumeArgs) -> Result<(), Self::Error> {
+        let osc_address = format!("/master/volume");
+        let osc_msg = rosc::OscMessage {
+            addr: osc_address,
+            args: vec![rosc::OscType::Float(args.volume)],
+        };
+        let packet = rosc::OscPacket::Message(osc_msg);
+        let buf = rosc::encoder::encode(&packet).map_err(|_| OscError)?;
+        self.socket.send(&buf).map_err(|_| OscError)?;
+        Ok(())
+    }
+}
+
+/// /master/volume
+impl Bind<MasterVolumeArgs> for MasterVolume {
+    fn bind<F>(&mut self, callback: F)
+    where
+        F: FnMut(MasterVolumeArgs) + 'static,
+    {
+        self.handler = Some(Box::new(callback));
+    }
+}
+
+/// /master/volume
+impl Query for MasterVolume {
+    type Error = OscError;
+    fn query(&self) -> Result<(), Self::Error> {
+        let osc_address = format!("/master/volume/?");
+        let osc_msg = rosc::OscMessage {
+            addr: osc_address,
+            args: vec![],
+        };
+        let packet = rosc::OscPacket::Message(osc_msg);
+        let buf = rosc::encoder::encode(&packet).map_err(|_| OscError)?;
+        self.socket.send(&buf).map_err(|_| OscError)?;
+        Ok(())
+    }
+}
+
+#[derive(Debug)]
 pub struct TrackVolumeArgs {
     pub volume: f32, // volume of the track, normalized to 0 to 1.0
 }
@@ -1154,32 +1208,35 @@ impl Query for TrackFxParamName {
 }
 
 #[derive(Debug)]
-pub struct TrackFxParamValueNormalizedArgs {
-    pub value_normalized: f32, // normalized value of the parameter
+pub struct TrackFxParamValueArgs {
+    pub value: f32,        // NORMALIZED value of the parameter
+    pub formatted: String, // formatted value of the parameter. No-op on write.
 }
 
-pub type TrackFxParamValueNormalizedHandler =
-    Box<dyn FnMut(TrackFxParamValueNormalizedArgs) + 'static>;
+pub type TrackFxParamValueHandler = Box<dyn FnMut(TrackFxParamValueArgs) + 'static>;
 
-pub struct TrackFxParamValueNormalized {
+pub struct TrackFxParamValue {
     socket: Arc<UdpSocket>,
-    handler: Option<TrackFxParamValueNormalizedHandler>,
+    handler: Option<TrackFxParamValueHandler>,
     pub track_guid: Uuid,
     pub fx_idx: i32,
     pub param_idx: i32,
 }
 
-/// /track/{track_guid}/fx/{fx_idx}/param/{param_idx}/value_normalized
-impl Set<TrackFxParamValueNormalizedArgs> for TrackFxParamValueNormalized {
+/// /track/{track_guid}/fx/{fx_idx}/param/{param_idx}/value
+impl Set<TrackFxParamValueArgs> for TrackFxParamValue {
     type Error = OscError;
-    fn set(&mut self, args: TrackFxParamValueNormalizedArgs) -> Result<(), Self::Error> {
+    fn set(&mut self, args: TrackFxParamValueArgs) -> Result<(), Self::Error> {
         let osc_address = format!(
-            "/track/{}/fx/{}/param/{}/value_normalized",
+            "/track/{}/fx/{}/param/{}/value",
             self.track_guid, self.fx_idx, self.param_idx
         );
         let osc_msg = rosc::OscMessage {
             addr: osc_address,
-            args: vec![rosc::OscType::Float(args.value_normalized)],
+            args: vec![
+                rosc::OscType::Float(args.value),
+                rosc::OscType::String(args.formatted.clone()),
+            ],
         };
         let packet = rosc::OscPacket::Message(osc_msg);
         let buf = rosc::encoder::encode(&packet).map_err(|_| OscError)?;
@@ -1188,22 +1245,22 @@ impl Set<TrackFxParamValueNormalizedArgs> for TrackFxParamValueNormalized {
     }
 }
 
-/// /track/{track_guid}/fx/{fx_idx}/param/{param_idx}/value_normalized
-impl Bind<TrackFxParamValueNormalizedArgs> for TrackFxParamValueNormalized {
+/// /track/{track_guid}/fx/{fx_idx}/param/{param_idx}/value
+impl Bind<TrackFxParamValueArgs> for TrackFxParamValue {
     fn bind<F>(&mut self, callback: F)
     where
-        F: FnMut(TrackFxParamValueNormalizedArgs) + 'static,
+        F: FnMut(TrackFxParamValueArgs) + 'static,
     {
         self.handler = Some(Box::new(callback));
     }
 }
 
-/// /track/{track_guid}/fx/{fx_idx}/param/{param_idx}/value_normalized
-impl Query for TrackFxParamValueNormalized {
+/// /track/{track_guid}/fx/{fx_idx}/param/{param_idx}/value
+impl Query for TrackFxParamValue {
     type Error = OscError;
     fn query(&self) -> Result<(), Self::Error> {
         let osc_address = format!(
-            "/track/{}/fx/{}/param/{}/value_normalized/?",
+            "/track/{}/fx/{}/param/{}/value/?",
             self.track_guid, self.fx_idx, self.param_idx
         );
         let osc_msg = rosc::OscMessage {
@@ -1294,95 +1351,6 @@ impl Query for TrackFxParamStepSizes {
     fn query(&self) -> Result<(), Self::Error> {
         let osc_address = format!(
             "/track/{}/fx/{}/param/{}/step_sizes/?",
-            self.track_guid, self.fx_idx, self.param_idx
-        );
-        let osc_msg = rosc::OscMessage {
-            addr: osc_address,
-            args: vec![],
-        };
-        let packet = rosc::OscPacket::Message(osc_msg);
-        let buf = rosc::encoder::encode(&packet).map_err(|_| OscError)?;
-        self.socket.send(&buf).map_err(|_| OscError)?;
-        Ok(())
-    }
-}
-
-#[derive(Debug)]
-pub struct TrackFxParamValueArgs {
-    pub value: f32, // value of the parameter
-}
-
-pub type TrackFxParamValueHandler = Box<dyn FnMut(TrackFxParamValueArgs) + 'static>;
-
-pub struct TrackFxParamValue {
-    socket: Arc<UdpSocket>,
-    handler: Option<TrackFxParamValueHandler>,
-    pub track_guid: Uuid,
-    pub fx_idx: i32,
-    pub param_idx: i32,
-}
-
-/// /track/{track_guid}/fx/{fx_idx}/param/{param_idx}/value
-impl Bind<TrackFxParamValueArgs> for TrackFxParamValue {
-    fn bind<F>(&mut self, callback: F)
-    where
-        F: FnMut(TrackFxParamValueArgs) + 'static,
-    {
-        self.handler = Some(Box::new(callback));
-    }
-}
-
-/// /track/{track_guid}/fx/{fx_idx}/param/{param_idx}/value
-impl Query for TrackFxParamValue {
-    type Error = OscError;
-    fn query(&self) -> Result<(), Self::Error> {
-        let osc_address = format!(
-            "/track/{}/fx/{}/param/{}/value/?",
-            self.track_guid, self.fx_idx, self.param_idx
-        );
-        let osc_msg = rosc::OscMessage {
-            addr: osc_address,
-            args: vec![],
-        };
-        let packet = rosc::OscPacket::Message(osc_msg);
-        let buf = rosc::encoder::encode(&packet).map_err(|_| OscError)?;
-        self.socket.send(&buf).map_err(|_| OscError)?;
-        Ok(())
-    }
-}
-
-#[derive(Debug)]
-pub struct TrackFxParamFormattedValueArgs {
-    pub formatted_value: String, // formatted value of the parameter
-}
-
-pub type TrackFxParamFormattedValueHandler =
-    Box<dyn FnMut(TrackFxParamFormattedValueArgs) + 'static>;
-
-pub struct TrackFxParamFormattedValue {
-    socket: Arc<UdpSocket>,
-    handler: Option<TrackFxParamFormattedValueHandler>,
-    pub track_guid: Uuid,
-    pub fx_idx: i32,
-    pub param_idx: i32,
-}
-
-/// /track/{track_guid}/fx/{fx_idx}/param/{param_idx}/formatted_value
-impl Bind<TrackFxParamFormattedValueArgs> for TrackFxParamFormattedValue {
-    fn bind<F>(&mut self, callback: F)
-    where
-        F: FnMut(TrackFxParamFormattedValueArgs) + 'static,
-    {
-        self.handler = Some(Box::new(callback));
-    }
-}
-
-/// /track/{track_guid}/fx/{fx_idx}/param/{param_idx}/formatted_value
-impl Query for TrackFxParamFormattedValue {
-    type Error = OscError;
-    fn query(&self) -> Result<(), Self::Error> {
-        let osc_address = format!(
-            "/track/{}/fx/{}/param/{}/formatted_value/?",
             self.track_guid, self.fx_idx, self.param_idx
         );
         let osc_msg = rosc::OscMessage {
@@ -1723,6 +1691,50 @@ impl Query for FxinfoParamToggle {
     type Error = OscError;
     fn query(&self) -> Result<(), Self::Error> {
         let osc_address = format!("/fxinfo/{}/param/{}/toggle/?", self.ident, self.param_idx);
+        let osc_msg = rosc::OscMessage {
+            addr: osc_address,
+            args: vec![],
+        };
+        let packet = rosc::OscPacket::Message(osc_msg);
+        let buf = rosc::encoder::encode(&packet).map_err(|_| OscError)?;
+        self.socket.send(&buf).map_err(|_| OscError)?;
+        Ok(())
+    }
+}
+
+#[derive(Debug)]
+pub struct FxinfoParamToggleVariantsArgs {
+    pub true_name: String,  // name of the true variant
+    pub false_name: String, // name of the false variant
+}
+
+pub type FxinfoParamToggleVariantsHandler = Box<dyn FnMut(FxinfoParamToggleVariantsArgs) + 'static>;
+
+pub struct FxinfoParamToggleVariants {
+    socket: Arc<UdpSocket>,
+    handler: Option<FxinfoParamToggleVariantsHandler>,
+    pub ident: String,
+    pub param_idx: i32,
+}
+
+/// /fxinfo/{ident}/param/{param_idx}/toggle_variants
+impl Bind<FxinfoParamToggleVariantsArgs> for FxinfoParamToggleVariants {
+    fn bind<F>(&mut self, callback: F)
+    where
+        F: FnMut(FxinfoParamToggleVariantsArgs) + 'static,
+    {
+        self.handler = Some(Box::new(callback));
+    }
+}
+
+/// /fxinfo/{ident}/param/{param_idx}/toggle_variants
+impl Query for FxinfoParamToggleVariants {
+    type Error = OscError;
+    fn query(&self) -> Result<(), Self::Error> {
+        let osc_address = format!(
+            "/fxinfo/{}/param/{}/toggle_variants/?",
+            self.ident, self.param_idx
+        );
         let osc_msg = rosc::OscMessage {
             addr: osc_address,
             args: vec![],
@@ -2108,6 +2120,7 @@ pub struct Reaper {
     track_delete_endpoints: HashMap<Uuid, /*track_guid*/ TrackDelete>,
     track_name_endpoints: HashMap<Uuid, /*track_guid*/ TrackName>,
     track_selected_endpoints: HashMap<Uuid, /*track_guid*/ TrackSelected>,
+    master_volume_endpoint: MasterVolume,
     track_volume_endpoints: HashMap<Uuid, /*track_guid*/ TrackVolume>,
     track_pan_endpoints: HashMap<Uuid, /*track_guid*/ TrackPan>,
     track_mute_endpoints: HashMap<Uuid, /*track_guid*/ TrackMute>,
@@ -2139,10 +2152,10 @@ pub struct Reaper {
         Uuid,
         /*track_guid*/ HashMap<i32, /*fx_idx*/ HashMap<i32, /*param_idx*/ TrackFxParamName>>,
     >,
-    track_fx_param_value_normalized_endpoints: HashMap<
+    track_fx_param_value_endpoints: HashMap<
         Uuid,
         /*track_guid*/
-        HashMap<i32, /*fx_idx*/ HashMap<i32, /*param_idx*/ TrackFxParamValueNormalized>>,
+        HashMap<i32, /*fx_idx*/ HashMap<i32, /*param_idx*/ TrackFxParamValue>>,
     >,
     track_fx_param_toggle_endpoints: HashMap<
         Uuid,
@@ -2153,16 +2166,6 @@ pub struct Reaper {
         Uuid,
         /*track_guid*/
         HashMap<i32, /*fx_idx*/ HashMap<i32, /*param_idx*/ TrackFxParamStepSizes>>,
-    >,
-    track_fx_param_value_endpoints: HashMap<
-        Uuid,
-        /*track_guid*/
-        HashMap<i32, /*fx_idx*/ HashMap<i32, /*param_idx*/ TrackFxParamValue>>,
-    >,
-    track_fx_param_formatted_value_endpoints: HashMap<
-        Uuid,
-        /*track_guid*/
-        HashMap<i32, /*fx_idx*/ HashMap<i32, /*param_idx*/ TrackFxParamFormattedValue>>,
     >,
     track_fx_param_min_endpoints: HashMap<
         Uuid,
@@ -2184,6 +2187,8 @@ pub struct Reaper {
         HashMap<String, /*ident*/ HashMap<i32, /*param_idx*/ FxinfoParamMax>>,
     fxinfo_param_toggle_endpoints:
         HashMap<String, /*ident*/ HashMap<i32, /*param_idx*/ FxinfoParamToggle>>,
+    fxinfo_param_toggle_variants_endpoints:
+        HashMap<String, /*ident*/ HashMap<i32, /*param_idx*/ FxinfoParamToggleVariants>>,
     fxinfo_param_normal_step_endpoints:
         HashMap<String, /*ident*/ HashMap<i32, /*param_idx*/ FxinfoParamNormalStep>>,
     fxinfo_param_presumed_enum_variant_endpoints:
@@ -2209,6 +2214,10 @@ impl Reaper {
             track_delete_endpoints: HashMap::new(),
             track_name_endpoints: HashMap::new(),
             track_selected_endpoints: HashMap::new(),
+            master_volume_endpoint: MasterVolume {
+                socket: socket.clone(),
+                handler: None,
+            },
             track_volume_endpoints: HashMap::new(),
             track_pan_endpoints: HashMap::new(),
             track_mute_endpoints: HashMap::new(),
@@ -2241,11 +2250,9 @@ impl Reaper {
             track_fx_param_count_endpoints: HashMap::new(),
             track_fx_instantiate_endpoints: HashMap::new(),
             track_fx_param_name_endpoints: HashMap::new(),
-            track_fx_param_value_normalized_endpoints: HashMap::new(),
+            track_fx_param_value_endpoints: HashMap::new(),
             track_fx_param_toggle_endpoints: HashMap::new(),
             track_fx_param_step_sizes_endpoints: HashMap::new(),
-            track_fx_param_value_endpoints: HashMap::new(),
-            track_fx_param_formatted_value_endpoints: HashMap::new(),
             track_fx_param_min_endpoints: HashMap::new(),
             track_fx_param_max_endpoints: HashMap::new(),
             track_fx_info_endpoints: HashMap::new(),
@@ -2255,6 +2262,7 @@ impl Reaper {
             fxinfo_param_min_endpoints: HashMap::new(),
             fxinfo_param_max_endpoints: HashMap::new(),
             fxinfo_param_toggle_endpoints: HashMap::new(),
+            fxinfo_param_toggle_variants_endpoints: HashMap::new(),
             fxinfo_param_normal_step_endpoints: HashMap::new(),
             fxinfo_param_presumed_enum_variant_endpoints: HashMap::new(),
             fxinfo_param_formatted_value_endpoints: HashMap::new(),
@@ -2308,6 +2316,9 @@ impl Reaper {
                 track_guid: track_guid,
                 handler: None,
             })
+    }
+    pub fn master_volume(&mut self) -> &mut MasterVolume {
+        &mut self.master_volume_endpoint
     }
     pub fn track_volume(&mut self, track_guid: Uuid) -> &mut TrackVolume {
         self.track_volume_endpoints
@@ -2508,19 +2519,19 @@ impl Reaper {
                 handler: None,
             })
     }
-    pub fn track_fx_param_value_normalized(
+    pub fn track_fx_param_value(
         &mut self,
         track_guid: Uuid,
         fx_idx: i32,
         param_idx: i32,
-    ) -> &mut TrackFxParamValueNormalized {
-        self.track_fx_param_value_normalized_endpoints
+    ) -> &mut TrackFxParamValue {
+        self.track_fx_param_value_endpoints
             .entry(track_guid.clone())
             .or_insert_with(|| HashMap::new())
             .entry(fx_idx.clone())
             .or_insert_with(|| HashMap::new())
             .entry(param_idx.clone())
-            .or_insert_with(|| TrackFxParamValueNormalized {
+            .or_insert_with(|| TrackFxParamValue {
                 socket: self.socket.clone(),
                 track_guid: track_guid,
                 fx_idx: fx_idx,
@@ -2561,46 +2572,6 @@ impl Reaper {
             .or_insert_with(|| HashMap::new())
             .entry(param_idx.clone())
             .or_insert_with(|| TrackFxParamStepSizes {
-                socket: self.socket.clone(),
-                track_guid: track_guid,
-                fx_idx: fx_idx,
-                param_idx: param_idx,
-                handler: None,
-            })
-    }
-    pub fn track_fx_param_value(
-        &mut self,
-        track_guid: Uuid,
-        fx_idx: i32,
-        param_idx: i32,
-    ) -> &mut TrackFxParamValue {
-        self.track_fx_param_value_endpoints
-            .entry(track_guid.clone())
-            .or_insert_with(|| HashMap::new())
-            .entry(fx_idx.clone())
-            .or_insert_with(|| HashMap::new())
-            .entry(param_idx.clone())
-            .or_insert_with(|| TrackFxParamValue {
-                socket: self.socket.clone(),
-                track_guid: track_guid,
-                fx_idx: fx_idx,
-                param_idx: param_idx,
-                handler: None,
-            })
-    }
-    pub fn track_fx_param_formatted_value(
-        &mut self,
-        track_guid: Uuid,
-        fx_idx: i32,
-        param_idx: i32,
-    ) -> &mut TrackFxParamFormattedValue {
-        self.track_fx_param_formatted_value_endpoints
-            .entry(track_guid.clone())
-            .or_insert_with(|| HashMap::new())
-            .entry(fx_idx.clone())
-            .or_insert_with(|| HashMap::new())
-            .entry(param_idx.clone())
-            .or_insert_with(|| TrackFxParamFormattedValue {
                 socket: self.socket.clone(),
                 track_guid: track_guid,
                 fx_idx: fx_idx,
@@ -2720,6 +2691,22 @@ impl Reaper {
             .or_insert_with(|| HashMap::new())
             .entry(param_idx.clone())
             .or_insert_with(|| FxinfoParamToggle {
+                socket: self.socket.clone(),
+                ident: ident,
+                param_idx: param_idx,
+                handler: None,
+            })
+    }
+    pub fn fxinfo_param_toggle_variants(
+        &mut self,
+        ident: String,
+        param_idx: i32,
+    ) -> &mut FxinfoParamToggleVariants {
+        self.fxinfo_param_toggle_variants_endpoints
+            .entry(ident.clone())
+            .or_insert_with(|| HashMap::new())
+            .entry(param_idx.clone())
+            .or_insert_with(|| FxinfoParamToggleVariants {
                 socket: self.socket.clone(),
                 ident: ident,
                 param_idx: param_idx,
@@ -3009,6 +2996,34 @@ pub fn dispatch_osc<F, G>(
             };
             handler(TrackSelectedArgs {
                 selected: _decoded_selected,
+            });
+        }
+        return;
+    }
+    if let Some(_args) = match_addr(addr, "/master/volume") {
+        let endpoint = reaper.master_volume();
+        if let Some(handler) = &mut endpoint.handler {
+            let _decoded_volume = match msg.args.get(0) {
+                Some(_raw_arg_0) => match _raw_arg_0.clone().float() {
+                    Some(v) => v,
+                    None => {
+                        log_decode_error(
+                            addr,
+                            DispatchError::WrongArgumentType {
+                                expected: "float",
+                                got: osc_type_name(_raw_arg_0),
+                            },
+                        );
+                        return;
+                    }
+                },
+                None => {
+                    log_decode_error(addr, DispatchError::MissingArgument { arg_index: 0 });
+                    return;
+                }
+            };
+            handler(MasterVolumeArgs {
+                volume: _decoded_volume,
             });
         }
         return;
@@ -3907,7 +3922,7 @@ pub fn dispatch_osc<F, G>(
     }
     if let Some(args) = match_addr(
         addr,
-        "/track/{track_guid}/fx/{fx_idx}/param/{param_idx}/value_normalized",
+        "/track/{track_guid}/fx/{fx_idx}/param/{param_idx}/value",
     ) {
         let track_guid: Uuid = match Uuid::parse_str(&args[0]) {
             Ok(v) => v,
@@ -3948,9 +3963,9 @@ pub fn dispatch_osc<F, G>(
                 return;
             }
         };
-        let endpoint = reaper.track_fx_param_value_normalized(track_guid, fx_idx, param_idx);
+        let endpoint = reaper.track_fx_param_value(track_guid, fx_idx, param_idx);
         if let Some(handler) = &mut endpoint.handler {
-            let _decoded_value_normalized = match msg.args.get(0) {
+            let _decoded_value = match msg.args.get(0) {
                 Some(_raw_arg_0) => match _raw_arg_0.clone().float() {
                     Some(v) => v,
                     None => {
@@ -3969,8 +3984,28 @@ pub fn dispatch_osc<F, G>(
                     return;
                 }
             };
-            handler(TrackFxParamValueNormalizedArgs {
-                value_normalized: _decoded_value_normalized,
+            let _decoded_formatted = match msg.args.get(1) {
+                Some(_raw_arg_1) => match _raw_arg_1.clone().string() {
+                    Some(v) => v,
+                    None => {
+                        log_decode_error(
+                            addr,
+                            DispatchError::WrongArgumentType {
+                                expected: "string",
+                                got: osc_type_name(_raw_arg_1),
+                            },
+                        );
+                        return;
+                    }
+                },
+                None => {
+                    log_decode_error(addr, DispatchError::MissingArgument { arg_index: 1 });
+                    return;
+                }
+            };
+            handler(TrackFxParamValueArgs {
+                value: _decoded_value,
+                formatted: _decoded_formatted,
             });
         }
         return;
@@ -4151,146 +4186,6 @@ pub fn dispatch_osc<F, G>(
                 normal_step: _decoded_normal_step,
                 small_step: _decoded_small_step,
                 large_step: _decoded_large_step,
-            });
-        }
-        return;
-    }
-    if let Some(args) = match_addr(
-        addr,
-        "/track/{track_guid}/fx/{fx_idx}/param/{param_idx}/value",
-    ) {
-        let track_guid: Uuid = match Uuid::parse_str(&args[0]) {
-            Ok(v) => v,
-            Err(_) => {
-                log_decode_error(
-                    addr,
-                    DispatchError::ParamParseError {
-                        param: "track_guid",
-                        value: args[0].clone(),
-                    },
-                );
-                return;
-            }
-        };
-        let fx_idx: i32 = match args[1].parse::<i32>() {
-            Ok(v) => v,
-            Err(_) => {
-                log_decode_error(
-                    addr,
-                    DispatchError::ParamParseError {
-                        param: "fx_idx",
-                        value: args[1].clone(),
-                    },
-                );
-                return;
-            }
-        };
-        let param_idx: i32 = match args[2].parse::<i32>() {
-            Ok(v) => v,
-            Err(_) => {
-                log_decode_error(
-                    addr,
-                    DispatchError::ParamParseError {
-                        param: "param_idx",
-                        value: args[2].clone(),
-                    },
-                );
-                return;
-            }
-        };
-        let endpoint = reaper.track_fx_param_value(track_guid, fx_idx, param_idx);
-        if let Some(handler) = &mut endpoint.handler {
-            let _decoded_value = match msg.args.get(0) {
-                Some(_raw_arg_0) => match _raw_arg_0.clone().float() {
-                    Some(v) => v,
-                    None => {
-                        log_decode_error(
-                            addr,
-                            DispatchError::WrongArgumentType {
-                                expected: "float",
-                                got: osc_type_name(_raw_arg_0),
-                            },
-                        );
-                        return;
-                    }
-                },
-                None => {
-                    log_decode_error(addr, DispatchError::MissingArgument { arg_index: 0 });
-                    return;
-                }
-            };
-            handler(TrackFxParamValueArgs {
-                value: _decoded_value,
-            });
-        }
-        return;
-    }
-    if let Some(args) = match_addr(
-        addr,
-        "/track/{track_guid}/fx/{fx_idx}/param/{param_idx}/formatted_value",
-    ) {
-        let track_guid: Uuid = match Uuid::parse_str(&args[0]) {
-            Ok(v) => v,
-            Err(_) => {
-                log_decode_error(
-                    addr,
-                    DispatchError::ParamParseError {
-                        param: "track_guid",
-                        value: args[0].clone(),
-                    },
-                );
-                return;
-            }
-        };
-        let fx_idx: i32 = match args[1].parse::<i32>() {
-            Ok(v) => v,
-            Err(_) => {
-                log_decode_error(
-                    addr,
-                    DispatchError::ParamParseError {
-                        param: "fx_idx",
-                        value: args[1].clone(),
-                    },
-                );
-                return;
-            }
-        };
-        let param_idx: i32 = match args[2].parse::<i32>() {
-            Ok(v) => v,
-            Err(_) => {
-                log_decode_error(
-                    addr,
-                    DispatchError::ParamParseError {
-                        param: "param_idx",
-                        value: args[2].clone(),
-                    },
-                );
-                return;
-            }
-        };
-        let endpoint = reaper.track_fx_param_formatted_value(track_guid, fx_idx, param_idx);
-        if let Some(handler) = &mut endpoint.handler {
-            let _decoded_formatted_value = match msg.args.get(0) {
-                Some(_raw_arg_0) => match _raw_arg_0.clone().string() {
-                    Some(v) => v,
-                    None => {
-                        log_decode_error(
-                            addr,
-                            DispatchError::WrongArgumentType {
-                                expected: "string",
-                                got: osc_type_name(_raw_arg_0),
-                            },
-                        );
-                        return;
-                    }
-                },
-                None => {
-                    log_decode_error(addr, DispatchError::MissingArgument { arg_index: 0 });
-                    return;
-                }
-            };
-            handler(TrackFxParamFormattedValueArgs {
-                formatted_value: _decoded_formatted_value,
             });
         }
         return;
@@ -4686,6 +4581,68 @@ pub fn dispatch_osc<F, G>(
             };
             handler(FxinfoParamToggleArgs {
                 toggle: _decoded_toggle,
+            });
+        }
+        return;
+    }
+    if let Some(args) = match_addr(addr, "/fxinfo/{ident}/param/{param_idx}/toggle_variants") {
+        let ident = args[0].clone();
+        let param_idx: i32 = match args[1].parse::<i32>() {
+            Ok(v) => v,
+            Err(_) => {
+                log_decode_error(
+                    addr,
+                    DispatchError::ParamParseError {
+                        param: "param_idx",
+                        value: args[1].clone(),
+                    },
+                );
+                return;
+            }
+        };
+        let endpoint = reaper.fxinfo_param_toggle_variants(ident, param_idx);
+        if let Some(handler) = &mut endpoint.handler {
+            let _decoded_true_name = match msg.args.get(0) {
+                Some(_raw_arg_0) => match _raw_arg_0.clone().string() {
+                    Some(v) => v,
+                    None => {
+                        log_decode_error(
+                            addr,
+                            DispatchError::WrongArgumentType {
+                                expected: "string",
+                                got: osc_type_name(_raw_arg_0),
+                            },
+                        );
+                        return;
+                    }
+                },
+                None => {
+                    log_decode_error(addr, DispatchError::MissingArgument { arg_index: 0 });
+                    return;
+                }
+            };
+            let _decoded_false_name = match msg.args.get(1) {
+                Some(_raw_arg_1) => match _raw_arg_1.clone().string() {
+                    Some(v) => v,
+                    None => {
+                        log_decode_error(
+                            addr,
+                            DispatchError::WrongArgumentType {
+                                expected: "string",
+                                got: osc_type_name(_raw_arg_1),
+                            },
+                        );
+                        return;
+                    }
+                },
+                None => {
+                    log_decode_error(addr, DispatchError::MissingArgument { arg_index: 1 });
+                    return;
+                }
+            };
+            handler(FxinfoParamToggleVariantsArgs {
+                true_name: _decoded_true_name,
+                false_name: _decoded_false_name,
             });
         }
         return;
