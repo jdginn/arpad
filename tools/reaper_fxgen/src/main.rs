@@ -528,7 +528,7 @@ fn write_param_enum(code: &mut String, yaml_fx: &Fx) {
             ParamKind::Enum { enum_name, .. } => enum_name.clone(),
             ParamKind::Continuous => "f32".to_string(),
         };
-        writeln!(code, "{}(BoundParam<{}>),", param.repr, ty).unwrap();
+        writeln!(code, "{}({}),", param.repr, ty).unwrap();
     }
 
     writeln!(code, "}}").unwrap();
@@ -554,7 +554,7 @@ fn write_encode_trackmsg(code: &mut String, yaml_fx: &Fx) {
                 writeln!(code, "            track_guid,").unwrap();
                 writeln!(code, "            fx_index,").unwrap();
                 writeln!(code, "            param_index: {},", param.index).unwrap();
-                writeln!(code, "            value: value.raw,").unwrap();
+                writeln!(code, "            value: value,").unwrap();
                 writeln!(code, "            formatted_value: None,").unwrap();
                 writeln!(code, "        }}").unwrap();
                 writeln!(code, "        .into(),").unwrap();
@@ -569,7 +569,7 @@ fn write_encode_trackmsg(code: &mut String, yaml_fx: &Fx) {
                 writeln!(code, "            track_guid,").unwrap();
                 writeln!(code, "            fx_index,").unwrap();
                 writeln!(code, "            param_index: {},", param.index).unwrap();
-                writeln!(code, "            value: value.raw.to_raw(),").unwrap();
+                writeln!(code, "            value: value.to_raw(),").unwrap();
                 writeln!(code, "            formatted_value: None,").unwrap();
                 writeln!(code, "        }}").unwrap();
                 writeln!(code, "        .into(),").unwrap();
@@ -584,7 +584,7 @@ fn write_encode_trackmsg(code: &mut String, yaml_fx: &Fx) {
                 writeln!(code, "            track_guid,").unwrap();
                 writeln!(code, "            fx_index,").unwrap();
                 writeln!(code, "            param_index: {},", param.index).unwrap();
-                writeln!(code, "            value: value.raw.to_raw(),").unwrap();
+                writeln!(code, "            value: value.to_raw(),").unwrap();
                 writeln!(code, "            formatted_value: None,").unwrap();
                 writeln!(code, "        }}").unwrap();
                 writeln!(code, "        .into(),").unwrap();
@@ -609,7 +609,7 @@ fn write_decode_trackmsg(code: &mut String, yaml_fx: &Fx) {
             ParamKind::Continuous => {
                 writeln!(
                     code,
-                    "        {} => Some(Param::{}(BoundParam::<f32>{{raw: msg.value, formatted: msg.formatted_value}})),",
+                    "        {} => Some(Param::{}(msg.value)),",
                     param.index, param.repr
                 )
                 .unwrap();
@@ -617,17 +617,17 @@ fn write_decode_trackmsg(code: &mut String, yaml_fx: &Fx) {
             ParamKind::Toggle { enum_name, .. } => {
                 writeln!(
                     code,
-                    "        {} => Some(Param::{}(BoundParam::<{}>{{raw: {}::from_raw(msg.value), formatted: msg.formatted_value}})),",
-                    param.index, param.repr, enum_name, enum_name,
+                    "        {} => Some(Param::{}({}::from_raw(msg.value))),",
+                    param.index, param.repr, enum_name,
                 )
                 .unwrap();
             }
             ParamKind::Enum { enum_name, .. } => {
                 writeln!(
                     code,
-                    "        {} => if let Some(value) = {}::from_raw(msg.value) {{ Some(Param::{}(BoundParam::<{}>{{raw: value, formatted: msg.formatted_value}})) }} else {{ None }},",
+                    "        {} => if let Some(value) = {}::from_raw(msg.value) {{ Some(Param::{}(value)) }} else {{ None }},",
                     // "        {} => Some(Param::{}(BoundParam::<{}>{{raw: {}::from_raw(msg.value), formatted: msg.formatted_value}})),",
-                    param.index, param.repr, enum_name, enum_name,
+                    param.index, param.repr, enum_name
                 )
                 .unwrap();
             }
@@ -639,10 +639,42 @@ fn write_decode_trackmsg(code: &mut String, yaml_fx: &Fx) {
     writeln!(code, "}}").unwrap();
 }
 
+fn write_adapter(code: &mut String, yaml_fx: &Fx) {
+    writeln!(code, "pub struct Adapter {{}}").unwrap();
+    writeln!(code, "").unwrap();
+    writeln!(code, "impl FxAdapterTyped for Adapter {{").unwrap();
+    writeln!(code, "    type Msg = Param;").unwrap();
+    writeln!(code, "    fn id(&self) -> &'static str {{").unwrap();
+    writeln!(code, "        FX_NAME").unwrap();
+    writeln!(code, "    }}").unwrap();
+    writeln!(code, "    fn fx_names(&self) -> &'static [&'static str] {{").unwrap();
+    writeln!(code, "        &[FX_NAME]").unwrap();
+    writeln!(code, "    }}").unwrap();
+    writeln!(code, "    fn to_track_typed(&self, track: Uuid, fx_index: i32, msg: Self::Msg) -> Vec<track::TrackMsg> {{").unwrap();
+    writeln!(code, "        vec![encode_trackmsg(track, fx_index, msg)]").unwrap();
+    writeln!(code, "    }}").unwrap();
+    writeln!(
+        code,
+        "    fn from_track_typed(&self, msg: track::FXParamValue) -> Vec<Self::Msg> {{"
+    )
+    .unwrap();
+    writeln!(code, "        if let Some(param) = decode_trackmsg(msg) {{").unwrap();
+    writeln!(code, "            vec![param]").unwrap();
+    writeln!(code, "        }} else {{").unwrap();
+    writeln!(code, "            vec![]").unwrap();
+    writeln!(code, "        }}").unwrap();
+    writeln!(code, "    }}").unwrap();
+    writeln!(code, "}}").unwrap();
+}
+
 fn write_imports(code: &mut String) {
     writeln!(code, "use uuid::Uuid;").unwrap();
     writeln!(code, "").unwrap();
-    writeln!(code, "use crate::modes::bound_param::BoundParam;").unwrap();
+    writeln!(
+        code,
+        "use crate::modes::reaper_fx_adapters::FxAdapterTyped;"
+    )
+    .unwrap();
     writeln!(code, "use rotary_enum_derive::RotaryEnum;").unwrap();
     writeln!(code, "use crate::modes::widget::EncoderTurn;").unwrap();
     writeln!(code, "use crate::track;").unwrap();
@@ -661,6 +693,7 @@ fn write_fx_file_content(yaml_fx: &Fx) -> String {
     write_param_enum(&mut code, yaml_fx);
     write_encode_trackmsg(&mut code, yaml_fx);
     write_decode_trackmsg(&mut code, yaml_fx);
+    write_adapter(&mut code, yaml_fx);
 
     format_code(&code)
 }

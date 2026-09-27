@@ -565,10 +565,8 @@ fn main() {
                                                     track_guid,
                                                     fx_index: ctx.fx_idx,
                                                     param_index: ctx.param_idx,
-                                                    value: fx_param_value.value_normalized,
-                                                    formatted_value: fx_param_value
-                                                        .formatted_value
-                                                        .clone(),
+                                                    value: fx_param_value.value,
+                                                    formatted_value: Some(fx_param_value.formatted),
                                                 }
                                                 .into(),
                                             )

@@ -1,4 +1,4 @@
-use crate::modes::reaper_channel_strip_router::{CompMsg, CompMsgFormatted};
+use crate::modes::reaper_channel_strip_router::CompMsg;
 use crate::modes::reaper_fx::tdr_molotok_au;
 use crate::modes::reaper_fx_adapters::FxAdapterTyped;
 
@@ -6,7 +6,6 @@ pub struct TdrMolotokAdapter;
 
 impl FxAdapterTyped for TdrMolotokAdapter {
     type Msg = CompMsg;
-    type FormattedMsg = CompMsgFormatted;
 
     fn id(&self) -> &'static str {
         tdr_molotok_au::FX_NAME
@@ -78,33 +77,6 @@ impl FxAdapterTyped for TdrMolotokAdapter {
             Some(tdr_molotok_au::Param::Makeup(val)) => vec![CompMsg::CompMakeup(val)],
             Some(tdr_molotok_au::Param::SCFilterFreq(val)) => {
                 vec![CompMsg::CompScFilter(val)]
-            }
-            _ => vec![],
-        }
-    }
-
-    fn from_track_formatted_typed(
-        &self,
-        msg: crate::track::FXParamValueFormatted,
-    ) -> Vec<CompMsgFormatted> {
-        match tdr_molotok_au::decode_formatted_trackmsg(msg) {
-            Some(tdr_molotok_au::ParamFormatted::Thresh(val)) => {
-                vec![CompMsgFormatted::CompThresh(val)]
-            }
-            Some(tdr_molotok_au::ParamFormatted::Ratio(val)) => {
-                vec![CompMsgFormatted::CompRatio(val)]
-            }
-            Some(tdr_molotok_au::ParamFormatted::Attack(val)) => {
-                vec![CompMsgFormatted::CompAttack(val)]
-            }
-            Some(tdr_molotok_au::ParamFormatted::Release(val)) => {
-                vec![CompMsgFormatted::CompRelease(val)]
-            }
-            Some(tdr_molotok_au::ParamFormatted::Makeup(val)) => {
-                vec![CompMsgFormatted::CompMakeup(val)]
-            }
-            Some(tdr_molotok_au::ParamFormatted::SCFilterFreq(val)) => {
-                vec![CompMsgFormatted::CompScFilter(val)]
             }
             _ => vec![],
         }

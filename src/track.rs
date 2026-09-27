@@ -643,7 +643,7 @@ impl TrackManager {
                                 fx_index: fx_index as i32,
                                 param_index: param_index as i32,
                                 value: param.value,
-                                formatted_value: param.formatted_value,
+                                formatted_value: param.formatted_value.clone(),
                             }
                             .into(),
                         )

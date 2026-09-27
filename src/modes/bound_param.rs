@@ -14,10 +14,10 @@ impl<P> BoundParam<P> {
         }
     }
 
-    pub fn with_formatted(raw: P, formatted: String) -> Self {
+    pub fn with_formatted(raw: P, formatted: Option<String>) -> Self {
         BoundParam {
             raw,
-            formatted: Some(formatted),
+            formatted: formatted,
         }
     }
 }

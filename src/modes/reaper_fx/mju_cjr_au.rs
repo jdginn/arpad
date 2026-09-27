@@ -1,6 +1,6 @@
 use uuid::Uuid;
 
-use crate::modes::bound_param::BoundParam;
+use crate::modes::reaper_fx_adapters::FxAdapterTyped;
 use crate::modes::widget::EncoderTurn;
 use crate::track;
 use rotary_enum_derive::RotaryEnum;
@@ -77,14 +77,14 @@ impl Bypass {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Param {
-    Makeup(BoundParam<f32>),
-    Timing(BoundParam<Timing>),
-    VuMode(BoundParam<VuMode>),
-    Compress(BoundParam<f32>),
-    Bypass(BoundParam<Bypass>),
-    Bypass2(BoundParam<f32>),
-    Wet(BoundParam<f32>),
-    Delta(BoundParam<f32>),
+    Makeup(f32),
+    Timing(Timing),
+    VuMode(VuMode),
+    Compress(f32),
+    Bypass(Bypass),
+    Bypass2(f32),
+    Wet(f32),
+    Delta(f32),
 }
 pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::TrackMsg {
     match param {
@@ -92,7 +92,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 0,
-            value: value.raw,
+            value: value,
             formatted_value: None,
         }
         .into(),
@@ -100,7 +100,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 1,
-            value: value.raw.to_raw(),
+            value: value.to_raw(),
             formatted_value: None,
         }
         .into(),
@@ -108,7 +108,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 2,
-            value: value.raw.to_raw(),
+            value: value.to_raw(),
             formatted_value: None,
         }
         .into(),
@@ -116,7 +116,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 3,
-            value: value.raw,
+            value: value,
             formatted_value: None,
         }
         .into(),
@@ -124,7 +124,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 4,
-            value: value.raw.to_raw(),
+            value: value.to_raw(),
             formatted_value: None,
         }
         .into(),
@@ -132,7 +132,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 5,
-            value: value.raw,
+            value: value,
             formatted_value: None,
         }
         .into(),
@@ -140,7 +140,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 6,
-            value: value.raw,
+            value: value,
             formatted_value: None,
         }
         .into(),
@@ -148,7 +148,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 7,
-            value: value.raw,
+            value: value,
             formatted_value: None,
         }
         .into(),
@@ -156,50 +156,47 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
 }
 pub fn decode_trackmsg(msg: track::FXParamValue) -> Option<Param> {
     match msg.param_index {
-        0 => Some(Param::Makeup(BoundParam::<f32> {
-            raw: msg.value,
-            formatted: msg.formatted_value,
-        })),
+        0 => Some(Param::Makeup(msg.value)),
         1 => {
             if let Some(value) = Timing::from_raw(msg.value) {
-                Some(Param::Timing(BoundParam::<Timing> {
-                    raw: value,
-                    formatted: msg.formatted_value,
-                }))
+                Some(Param::Timing(value))
             } else {
                 None
             }
         }
         2 => {
             if let Some(value) = VuMode::from_raw(msg.value) {
-                Some(Param::VuMode(BoundParam::<VuMode> {
-                    raw: value,
-                    formatted: msg.formatted_value,
-                }))
+                Some(Param::VuMode(value))
             } else {
                 None
             }
         }
-        3 => Some(Param::Compress(BoundParam::<f32> {
-            raw: msg.value,
-            formatted: msg.formatted_value,
-        })),
-        4 => Some(Param::Bypass(BoundParam::<Bypass> {
-            raw: Bypass::from_raw(msg.value),
-            formatted: msg.formatted_value,
-        })),
-        5 => Some(Param::Bypass2(BoundParam::<f32> {
-            raw: msg.value,
-            formatted: msg.formatted_value,
-        })),
-        6 => Some(Param::Wet(BoundParam::<f32> {
-            raw: msg.value,
-            formatted: msg.formatted_value,
-        })),
-        7 => Some(Param::Delta(BoundParam::<f32> {
-            raw: msg.value,
-            formatted: msg.formatted_value,
-        })),
+        3 => Some(Param::Compress(msg.value)),
+        4 => Some(Param::Bypass(Bypass::from_raw(msg.value))),
+        5 => Some(Param::Bypass2(msg.value)),
+        6 => Some(Param::Wet(msg.value)),
+        7 => Some(Param::Delta(msg.value)),
         _ => None,
+    }
+}
+pub struct Adapter {}
+
+impl FxAdapterTyped for Adapter {
+    type Msg = Param;
+    fn id(&self) -> &'static str {
+        FX_NAME
+    }
+    fn fx_names(&self) -> &'static [&'static str] {
+        &[FX_NAME]
+    }
+    fn to_track_typed(&self, track: Uuid, fx_index: i32, msg: Self::Msg) -> Vec<track::TrackMsg> {
+        vec![encode_trackmsg(track, fx_index, msg)]
+    }
+    fn from_track_typed(&self, msg: track::FXParamValue) -> Vec<Self::Msg> {
+        if let Some(param) = decode_trackmsg(msg) {
+            vec![param]
+        } else {
+            vec![]
+        }
     }
 }

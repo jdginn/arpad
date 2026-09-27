@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use uuid::Uuid;
 
+use crate::modes::bound_param::BoundParam;
 use crate::modes::reaper_fx::{FxId, tdrvos_slick_eqge_vst};
 use crate::modes::reaper_fx_adapters::{FxAdapterDyn, tdr_molotok::TdrMolotokAdapter};
 use crate::modes::widget::EncoderTurn;
@@ -46,6 +47,18 @@ macro_rules! rotary_enum {
             }
         }
     }
+}
+
+macro_rules! impl_from_for_channel_strip_msg {
+    ($($MsgTy:ty => $Variant:ident),+ $(,)?) => {
+        $(
+            impl From<$MsgTy> for ChannelStripMsg {
+                fn from(param: $MsgTy) -> Self {
+                    Self::$Variant(BoundParam::raw_only(param))
+                }
+            }
+        )+
+    };
 }
 
 pub(crate) use rotary_enum;
@@ -175,27 +188,16 @@ rotary_enum! {
 pub enum ChannelStripMsg {
     // Routeable messages
     #[enum_from]
-    Comp(CompMsg),
+    Comp(BoundParam<CompMsg>),
     #[enum_from]
-    Saturation(SaturationMsg),
+    Saturation(BoundParam<SaturationMsg>),
     #[enum_from]
-    Gain(GainMsg),
+    Gain(BoundParam<GainMsg>),
     #[enum_from]
-    Trim(TrimMsg),
+    Trim(BoundParam<TrimMsg>),
 
     #[enum_from]
-    SlickEq(tdrvos_slick_eqge_vst::Param),
-    #[enum_from]
-    SlickEqFormatted(tdrvos_slick_eqge_vst::ParamFormatted),
-
-    #[enum_from]
-    CompFormatted(CompMsgFormatted),
-    #[enum_from]
-    SaturationFormatted(SaturationMsgFormatted),
-    #[enum_from]
-    GainFormatted(GainMsgFormatted),
-    #[enum_from]
-    TrimFormatted(TrimMsgFormatted),
+    SlickEq(BoundParam<tdrvos_slick_eqge_vst::Param>),
 
     // Non-routeable messags
     EnableEq,
@@ -231,13 +233,13 @@ pub enum ChannelStripMsg {
     InterfaceGain(f32),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum RoutableMsg {
-    SlickEq(tdrvos_slick_eqge_vst::Param),
-    Comp(CompMsg),
-    Saturation(SaturationMsg),
-    Gain(GainMsg),
-    Trim(TrimMsg),
+    SlickEq(BoundParam<tdrvos_slick_eqge_vst::Param>),
+    Comp(BoundParam<CompMsg>),
+    Saturation(BoundParam<SaturationMsg>),
+    Gain(BoundParam<GainMsg>),
+    Trim(BoundParam<TrimMsg>),
 }
 
 #[derive(Debug)]
@@ -267,34 +269,6 @@ impl From<RoutableMsg> for ChannelStripMsg {
             RoutableMsg::Saturation(m) => ChannelStripMsg::Saturation(m),
             RoutableMsg::Gain(m) => ChannelStripMsg::Gain(m),
             RoutableMsg::Trim(m) => ChannelStripMsg::Trim(m),
-        }
-    }
-}
-
-#[derive(Debug, Clone)]
-pub enum FormattedMsg {
-    SlickEq(tdrvos_slick_eqge_vst::ParamFormatted),
-    Comp(CompMsgFormatted),
-}
-
-impl TryFrom<ChannelStripMsg> for FormattedMsg {
-    type Error = RouteConvertError;
-
-    fn try_from(msg: ChannelStripMsg) -> Result<Self, Self::Error> {
-        match msg {
-            ChannelStripMsg::SlickEqFormatted(v) => Ok(FormattedMsg::SlickEq(
-                tdrvos_slick_eqge_vst::ParamFormatted::from(v),
-            )),
-            ChannelStripMsg::CompFormatted(v) => Ok(FormattedMsg::Comp(CompMsgFormatted::from(v))),
-            other => Err(RouteConvertError::NotRoutable(other)),
-        }
-    }
-}
-impl From<FormattedMsg> for ChannelStripMsg {
-    fn from(value: FormattedMsg) -> Self {
-        match value {
-            FormattedMsg::SlickEq(m) => ChannelStripMsg::SlickEqFormatted(m),
-            FormattedMsg::Comp(m) => ChannelStripMsg::CompFormatted(m),
         }
     }
 }
@@ -369,6 +343,12 @@ pub enum CompMsg {
     Comp2Type(CompType),
 }
 
+impl From<CompMsg> for ChannelStripMsg {
+    fn from(param: CompMsg) -> Self {
+        Self::Comp(BoundParam::raw_only(param))
+    }
+}
+
 #[derive(Debug, Clone)]
 pub enum CompMsgFormatted {
     CompThresh(String),
@@ -391,6 +371,12 @@ pub enum SaturationMsg {
     Saturation(f32),
 }
 
+impl From<SaturationMsg> for ChannelStripMsg {
+    fn from(param: SaturationMsg) -> Self {
+        Self::Saturation(BoundParam::raw_only(param))
+    }
+}
+
 #[derive(Debug, Clone)]
 pub enum SaturationMsgFormatted {
     Saturation(String),
@@ -401,6 +387,12 @@ pub enum GainMsg {
     Gain(f32),
 }
 
+impl From<GainMsg> for ChannelStripMsg {
+    fn from(param: GainMsg) -> Self {
+        Self::Gain(BoundParam::raw_only(param))
+    }
+}
+
 #[derive(Debug, Clone)]
 pub enum GainMsgFormatted {
     Gain(String),
@@ -409,6 +401,12 @@ pub enum GainMsgFormatted {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum TrimMsg {
     Trim(f32),
+}
+
+impl From<TrimMsg> for ChannelStripMsg {
+    fn from(param: TrimMsg) -> Self {
+        Self::Trim(BoundParam::raw_only(param))
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -902,30 +900,7 @@ impl ChannelStripRouter {
                         {
                             msgs.extend(
                                 spec.adapter
-                                    .from_track_dyn(msg)
-                                    .into_iter()
-                                    .map(ChannelStripMsg::from),
-                            );
-                        }
-                    }
-                }
-                Ok(msgs)
-            }
-            track::DataMsg::FXParamValueFormatted(msg) => {
-                if msg.track_guid != self.track_guid {
-                    return Ok(vec![]); // not for us
-                }
-                let mut msgs: Vec<ChannelStripMsg> = Vec::new();
-                if let Some(fx_guid) = self.plugins.get_fx_guid_from_index(msg.fx_index) {
-                    for slot in self.slots.iter() {
-                        if let Some(active_instance) = &slot.active_instance
-                            && active_instance.guid == fx_guid
-                            && let Some(spec) =
-                                self.routing_registry.by_fx_id.get(&active_instance.fx_id)
-                        {
-                            msgs.extend(
-                                spec.adapter
-                                    .from_track_formatted_dyn(msg.clone())
+                                    .from_track_dyn(&msg)
                                     .into_iter()
                                     .map(ChannelStripMsg::from),
                             );
@@ -1170,7 +1145,7 @@ impl ChannelStripRouter {
                     msgs.extend(self.translate_slot(rmsg, SlotRole::Eq));
                 }
                 RoutableMsg::Comp(_) => {
-                    msgs.extend(self.translate_slot(rmsg, SlotRole::Comp1));
+                    msgs.extend(self.translate_slot(rmsg.clone(), SlotRole::Comp1));
                     msgs.extend(self.translate_slot(rmsg, SlotRole::Comp2));
                 }
                 RoutableMsg::Saturation(_) => {

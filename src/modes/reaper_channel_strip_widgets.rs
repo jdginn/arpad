@@ -186,7 +186,6 @@ impl Widget for LowFreqWidget {
             WidgetMode::Disabled => Some(
                 DownstreamOutcome::default()
                     .upstream(ChannelStripMsg::EnableEq)
-                    .dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
                     .snapshot(ChannelStripSnapshot {
                         eq_enabled: Some(true),
                         ..Default::default()
@@ -195,7 +194,6 @@ impl Widget for LowFreqWidget {
             WidgetMode::Normal => Some(
                 DownstreamOutcome::default()
                     .upstream(ChannelStripMsg::DisableEq)
-                    .dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
                     .snapshot(ChannelStripSnapshot {
                         eq_enabled: Some(false),
                         ..Default::default()
@@ -209,14 +207,7 @@ impl Widget for LowFreqWidget {
         &mut self,
     ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
         self.hpf_mode.next();
-        Some(
-            DownstreamOutcome::default()
-                .upstream(Slick::Param::HPMode(self.hpf_mode).into())
-                .dirty(Dirty::LINE2)
-                .snapshot(ChannelStripSnapshot {
-                    ..Default::default()
-                }),
-        )
+        Some(DownstreamOutcome::default().upstream(Slick::Param::HPMode(self.hpf_mode).into()))
     }
 
     fn handle_encoder_turn(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
@@ -252,34 +243,31 @@ impl Widget for LowFreqWidget {
                 self.set_mode(WidgetMode::Disabled);
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
-            ChannelStripMsg::SlickEq(msg) => match msg {
+            ChannelStripMsg::SlickEq(msg) => match msg.raw {
                 Slick::Param::HPFreq(freq) => {
                     self.freq = freq;
+                    if let Some(formatted) = msg.formatted.clone() {
+                        self.set_line1(Disp::Normal, &formatted);
+                    }
                     UpstreamOutcome::default()
                         .dirty(Dirty::LINE1)
                         .downstream(encoder_ring_msg(self.hw_idx, self.freq, FromLeft))
+                        .schedule_msgs(if let Some(formatted) = msg.formatted {
+                            self.set_line1_ephemeral(Disp::Normal, &formatted, EPHEMERAL_DURATION)
+                        } else {
+                            vec![]
+                        })
                 }
                 Slick::Param::HPMode(hpf_mode) => {
                     self.hpf_mode = hpf_mode;
-                    UpstreamOutcome::default().dirty(Dirty::LINE2)
+                    UpstreamOutcome::default()
+                        .dirty(Dirty::LINE2)
+                        .schedule_msgs(if let Some(formatted) = msg.formatted {
+                            self.set_line2_ephemeral(Disp::Shift, &formatted, EPHEMERAL_DURATION)
+                        } else {
+                            vec![]
+                        })
                 }
-                _ => UpstreamOutcome::default(),
-            },
-            ChannelStripMsg::SlickEqFormatted(msg) => match msg {
-                Slick::ParamFormatted::HPFreq(formatted /*String*/) => UpstreamOutcome::default()
-                    .dirty(Dirty::LINE1)
-                    .schedule_msgs(self.set_line1_ephemeral(
-                        Disp::Normal,
-                        &formatted,
-                        EPHEMERAL_DURATION,
-                    )),
-                Slick::ParamFormatted::HPMode(formatted /*String*/) => UpstreamOutcome::default()
-                    .dirty(Dirty::LINE2)
-                    .schedule_msgs(self.set_line2_ephemeral(
-                        Disp::Normal,
-                        &formatted,
-                        EPHEMERAL_DURATION,
-                    )),
                 _ => UpstreamOutcome::default(),
             },
             _ => UpstreamOutcome::default(),
@@ -387,7 +375,7 @@ impl Widget for LowGainWidget {
                 self.set_mode(WidgetMode::Disabled);
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
-            ChannelStripMsg::SlickEq(msg) => match msg {
+            ChannelStripMsg::SlickEq(msg) => match msg.raw {
                 Slick::Param::LOWFreq(freq) => {
                     self.freq = freq;
                     UpstreamOutcome::default().downstream(encoder_ring_msg(
@@ -410,28 +398,28 @@ impl Widget for LowGainWidget {
                 }
                 _ => UpstreamOutcome::default(),
             },
-            ChannelStripMsg::SlickEqFormatted(msg) => match msg {
-                Slick::ParamFormatted::LOWFreq(formatted /*String*/) => UpstreamOutcome::default()
-                    .dirty(Dirty::LINE1)
-                    .schedule_msgs(self.set_line1_ephemeral(
-                        Disp::Normal,
-                        &formatted,
-                        EPHEMERAL_DURATION,
-                    )),
-                Slick::ParamFormatted::LOWShape(formatted) => {
-                    self.set_line2(Disp::Normal, &formatted);
-                    UpstreamOutcome::default().dirty(Dirty::LINE2)
-                }
-                Slick::ParamFormatted::EQModel(formatted) => {
-                    self.set_line1(Disp::Shift, &formatted);
-                    UpstreamOutcome::default().dirty(Dirty::LINE1)
-                }
-                Slick::ParamFormatted::LOWBypass(formatted) => {
-                    self.set_line2(Disp::Shift, &formatted);
-                    UpstreamOutcome::default().dirty(Dirty::LINE2)
-                }
-                _ => UpstreamOutcome::default(),
-            },
+            // ChannelStripMsg::SlickEqFormatted(msg) => match msg {
+            //     Slick::ParamFormatted::LOWFreq(formatted /*String*/) => UpstreamOutcome::default()
+            //         .dirty(Dirty::LINE1)
+            //         .schedule_msgs(self.set_line1_ephemeral(
+            //             Disp::Normal,
+            //             &formatted,
+            //             EPHEMERAL_DURATION,
+            //         )),
+            //     Slick::ParamFormatted::LOWShape(formatted) => {
+            //         self.set_line2(Disp::Normal, &formatted);
+            //         UpstreamOutcome::default().dirty(Dirty::LINE2)
+            //     }
+            //     Slick::ParamFormatted::EQModel(formatted) => {
+            //         self.set_line1(Disp::Shift, &formatted);
+            //         UpstreamOutcome::default().dirty(Dirty::LINE1)
+            //     }
+            //     Slick::ParamFormatted::LOWBypass(formatted) => {
+            //         self.set_line2(Disp::Shift, &formatted);
+            //         UpstreamOutcome::default().dirty(Dirty::LINE2)
+            //     }
+            //     _ => UpstreamOutcome::default(),
+            // },
             _ => UpstreamOutcome::default(),
         }
         // TODO
@@ -516,7 +504,7 @@ impl Widget for MidFreqWidget {
                 self.set_mode(WidgetMode::Disabled);
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
-            ChannelStripMsg::SlickEq(msg) => match msg {
+            ChannelStripMsg::SlickEq(msg) => match msg.raw {
                 Slick::Param::MIDFreq(freq) => {
                     self.freq = freq;
                     // FIXME: we need these downstream messages to only fire in the appropriate scope!
@@ -536,27 +524,27 @@ impl Widget for MidFreqWidget {
                 }
                 _ => UpstreamOutcome::default(),
             },
-            ChannelStripMsg::SlickEqFormatted(msg) => match msg {
-                Slick::ParamFormatted::MIDFreq(formatted /*String*/) => UpstreamOutcome::default()
-                    .dirty(Dirty::LINE1)
-                    .schedule_msgs(self.set_line1_ephemeral(
-                        Disp::Normal,
-                        &formatted,
-                        EPHEMERAL_DURATION,
-                    )),
-                Slick::ParamFormatted::MIDShape(formatted) => {
-                    self.set_line2(Disp::Normal, &formatted);
-                    UpstreamOutcome::default().dirty(Dirty::LINE2)
-                }
-                Slick::ParamFormatted::OUTDrive(formatted /*String*/) => UpstreamOutcome::default()
-                    .dirty(Dirty::LINE1)
-                    .schedule_msgs(self.set_line1_ephemeral(
-                        Disp::Shift,
-                        &formatted,
-                        EPHEMERAL_DURATION,
-                    )),
-                _ => UpstreamOutcome::default(),
-            },
+            // ChannelStripMsg::SlickEqFormatted(msg) => match msg {
+            //     Slick::ParamFormatted::MIDFreq(formatted /*String*/) => UpstreamOutcome::default()
+            //         .dirty(Dirty::LINE1)
+            //         .schedule_msgs(self.set_line1_ephemeral(
+            //             Disp::Normal,
+            //             &formatted,
+            //             EPHEMERAL_DURATION,
+            //         )),
+            //     Slick::ParamFormatted::MIDShape(formatted) => {
+            //         self.set_line2(Disp::Normal, &formatted);
+            //         UpstreamOutcome::default().dirty(Dirty::LINE2)
+            //     }
+            //     Slick::ParamFormatted::OUTDrive(formatted /*String*/) => UpstreamOutcome::default()
+            //         .dirty(Dirty::LINE1)
+            //         .schedule_msgs(self.set_line1_ephemeral(
+            //             Disp::Shift,
+            //             &formatted,
+            //             EPHEMERAL_DURATION,
+            //         )),
+            //     _ => UpstreamOutcome::default(),
+            // },
             _ => UpstreamOutcome::default(),
         }
     }
@@ -647,7 +635,7 @@ impl Widget for MidGainWidget {
                 self.set_mode(WidgetMode::Disabled);
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
-            ChannelStripMsg::SlickEq(msg) => match msg {
+            ChannelStripMsg::SlickEq(msg) => match msg.raw {
                 Slick::Param::MIDGain(gain) => {
                     self.gain = gain;
                     UpstreamOutcome::default().downstream(encoder_ring_msg(
@@ -662,24 +650,24 @@ impl Widget for MidGainWidget {
                 }
                 _ => UpstreamOutcome::default(),
             },
-            ChannelStripMsg::SlickEqFormatted(msg) => match msg {
-                Slick::ParamFormatted::MIDGain(gain) => UpstreamOutcome::default()
-                    .dirty(Dirty::LINE1)
-                    .schedule_msgs(self.set_line1_ephemeral(
-                        Disp::Normal,
-                        &gain,
-                        EPHEMERAL_DURATION,
-                    )),
-                Slick::ParamFormatted::OUTStage(outstage) => {
-                    self.set_line1(Disp::Shift, &outstage);
-                    UpstreamOutcome::default().dirty(Dirty::LINE1)
-                }
-                Slick::ParamFormatted::MIDBypass(bypass) => {
-                    self.set_line2(Disp::Normal, &bypass);
-                    UpstreamOutcome::default().dirty(Dirty::LINE2)
-                }
-                _ => UpstreamOutcome::default(),
-            },
+            // ChannelStripMsg::SlickEqFormatted(msg) => match msg {
+            //     Slick::ParamFormatted::MIDGain(gain) => UpstreamOutcome::default()
+            //         .dirty(Dirty::LINE1)
+            //         .schedule_msgs(self.set_line1_ephemeral(
+            //             Disp::Normal,
+            //             &gain,
+            //             EPHEMERAL_DURATION,
+            //         )),
+            //     Slick::ParamFormatted::OUTStage(outstage) => {
+            //         self.set_line1(Disp::Shift, &outstage);
+            //         UpstreamOutcome::default().dirty(Dirty::LINE1)
+            //     }
+            //     Slick::ParamFormatted::MIDBypass(bypass) => {
+            //         self.set_line2(Disp::Normal, &bypass);
+            //         UpstreamOutcome::default().dirty(Dirty::LINE2)
+            //     }
+            //     _ => UpstreamOutcome::default(),
+            // },
             _ => UpstreamOutcome::default(),
         }
     }
@@ -766,7 +754,7 @@ impl Widget for TiltFreqWidget {
                 self.set_mode(WidgetMode::Disabled);
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
-            ChannelStripMsg::SlickEq(msg) => match msg {
+            ChannelStripMsg::SlickEq(msg) => match msg.raw {
                 Slick::Param::TiltFreq(freq) => {
                     self.freq = freq;
                     UpstreamOutcome::default().downstream(encoder_ring_msg(
@@ -785,24 +773,24 @@ impl Widget for TiltFreqWidget {
                 }
                 _ => UpstreamOutcome::default(),
             },
-            ChannelStripMsg::SlickEqFormatted(msg) => match msg {
-                Slick::ParamFormatted::TiltFreq(formatted) => UpstreamOutcome::default()
-                    .dirty(Dirty::LINE1)
-                    .schedule_msgs(self.set_line1_ephemeral(
-                        Disp::Normal,
-                        &formatted,
-                        EPHEMERAL_DURATION,
-                    )),
-                Slick::ParamFormatted::TiltType(formatted) => {
-                    self.set_line2(Disp::Normal, &formatted);
-                    UpstreamOutcome::default().dirty(Dirty::LINE2)
-                }
-                Slick::ParamFormatted::EQSat(formatted) => {
-                    self.set_line2(Disp::Shift, &formatted);
-                    UpstreamOutcome::default().dirty(Dirty::LINE2)
-                }
-                _ => UpstreamOutcome::default(),
-            },
+            // ChannelStripMsg::SlickEqFormatted(msg) => match msg {
+            //     Slick::ParamFormatted::TiltFreq(formatted) => UpstreamOutcome::default()
+            //         .dirty(Dirty::LINE1)
+            //         .schedule_msgs(self.set_line1_ephemeral(
+            //             Disp::Normal,
+            //             &formatted,
+            //             EPHEMERAL_DURATION,
+            //         )),
+            //     Slick::ParamFormatted::TiltType(formatted) => {
+            //         self.set_line2(Disp::Normal, &formatted);
+            //         UpstreamOutcome::default().dirty(Dirty::LINE2)
+            //     }
+            //     Slick::ParamFormatted::EQSat(formatted) => {
+            //         self.set_line2(Disp::Shift, &formatted);
+            //         UpstreamOutcome::default().dirty(Dirty::LINE2)
+            //     }
+            //     _ => UpstreamOutcome::default(),
+            // },
             _ => UpstreamOutcome::default(),
         }
     }
@@ -874,7 +862,7 @@ impl Widget for TiltGainWidget {
                 self.set_mode(WidgetMode::Disabled);
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
-            ChannelStripMsg::SlickEq(msg) => match msg {
+            ChannelStripMsg::SlickEq(msg) => match msg.raw {
                 Slick::Param::TiltGain(gain) => {
                     self.gain = gain;
                     UpstreamOutcome::default().downstream(encoder_ring_msg(
@@ -889,20 +877,20 @@ impl Widget for TiltGainWidget {
                 }
                 _ => UpstreamOutcome::default(),
             },
-            ChannelStripMsg::SlickEqFormatted(msg) => match msg {
-                Slick::ParamFormatted::TiltGain(gain) => UpstreamOutcome::default()
-                    .dirty(Dirty::LINE1)
-                    .schedule_msgs(self.set_line1_ephemeral(
-                        Disp::Normal,
-                        &gain,
-                        EPHEMERAL_DURATION,
-                    )),
-                Slick::ParamFormatted::TiltBypass(formatted) => {
-                    self.set_line2(Disp::Normal, &formatted);
-                    UpstreamOutcome::default().dirty(Dirty::LINE2)
-                }
-                _ => UpstreamOutcome::default(),
-            },
+            // ChannelStripMsg::SlickEqFormatted(msg) => match msg {
+            //     Slick::ParamFormatted::TiltGain(gain) => UpstreamOutcome::default()
+            //         .dirty(Dirty::LINE1)
+            //         .schedule_msgs(self.set_line1_ephemeral(
+            //             Disp::Normal,
+            //             &gain,
+            //             EPHEMERAL_DURATION,
+            //         )),
+            //     Slick::ParamFormatted::TiltBypass(formatted) => {
+            //         self.set_line2(Disp::Normal, &formatted);
+            //         UpstreamOutcome::default().dirty(Dirty::LINE2)
+            //     }
+            //     _ => UpstreamOutcome::default(),
+            // },
             _ => UpstreamOutcome::default(),
         }
     }
@@ -986,7 +974,7 @@ impl Widget for HiFreqWidget {
                 self.set_mode(WidgetMode::Disabled);
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
-            ChannelStripMsg::SlickEq(msg) => match msg {
+            ChannelStripMsg::SlickEq(msg) => match msg.raw {
                 Slick::Param::HIGHFreq(freq) => {
                     self.hi_freq = freq;
                     UpstreamOutcome::default().downstream(encoder_ring_msg(
@@ -1005,31 +993,31 @@ impl Widget for HiFreqWidget {
                 }
                 _ => UpstreamOutcome::default(),
             },
-            ChannelStripMsg::SlickEqFormatted(msg) => match msg {
-                Slick::ParamFormatted::HIGHFreq(formatted) => UpstreamOutcome::default()
-                    .dirty(Dirty::LINE1)
-                    .schedule_msgs(self.set_line1_ephemeral(
-                        Disp::Normal,
-                        &formatted,
-                        EPHEMERAL_DURATION,
-                    )),
-                Slick::ParamFormatted::HIGHShape(formatted) => {
-                    self.set_line2(Disp::Normal, &formatted);
-                    UpstreamOutcome::default().dirty(Dirty::LINE2)
-                }
-                Slick::ParamFormatted::LPFreq(formatted) => UpstreamOutcome::default()
-                    .dirty(Dirty::LINE1)
-                    .schedule_msgs(self.set_line1_ephemeral(
-                        Disp::Shift,
-                        &formatted,
-                        EPHEMERAL_DURATION,
-                    )),
-                Slick::ParamFormatted::LPMode(formatted) => {
-                    self.set_line2(Disp::Shift, &formatted);
-                    UpstreamOutcome::default().dirty(Dirty::LINE2)
-                }
-                _ => UpstreamOutcome::default(),
-            },
+            // ChannelStripMsg::SlickEqFormatted(msg) => match msg {
+            //     Slick::ParamFormatted::HIGHFreq(formatted) => UpstreamOutcome::default()
+            //         .dirty(Dirty::LINE1)
+            //         .schedule_msgs(self.set_line1_ephemeral(
+            //             Disp::Normal,
+            //             &formatted,
+            //             EPHEMERAL_DURATION,
+            //         )),
+            //     Slick::ParamFormatted::HIGHShape(formatted) => {
+            //         self.set_line2(Disp::Normal, &formatted);
+            //         UpstreamOutcome::default().dirty(Dirty::LINE2)
+            //     }
+            //     Slick::ParamFormatted::LPFreq(formatted) => UpstreamOutcome::default()
+            //         .dirty(Dirty::LINE1)
+            //         .schedule_msgs(self.set_line1_ephemeral(
+            //             Disp::Shift,
+            //             &formatted,
+            //             EPHEMERAL_DURATION,
+            //         )),
+            //     Slick::ParamFormatted::LPMode(formatted) => {
+            //         self.set_line2(Disp::Shift, &formatted);
+            //         UpstreamOutcome::default().dirty(Dirty::LINE2)
+            //     }
+            //     _ => UpstreamOutcome::default(),
+            // },
             _ => UpstreamOutcome::default(),
         }
     }
@@ -1116,7 +1104,7 @@ impl Widget for HiGainWidget {
                 self.set_mode(WidgetMode::Disabled);
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
-            ChannelStripMsg::SlickEq(msg) => match msg {
+            ChannelStripMsg::SlickEq(msg) => match msg.raw {
                 Slick::Param::HIGHGain(gain) => {
                     self.gain = gain;
                     UpstreamOutcome::default().downstream(encoder_ring_msg(
@@ -1135,23 +1123,23 @@ impl Widget for HiGainWidget {
                 }
                 _ => UpstreamOutcome::default(),
             },
-            ChannelStripMsg::SlickEqFormatted(msg) => match msg {
-                Slick::ParamFormatted::HIGHGain(formatted) => UpstreamOutcome::default()
-                    .dirty(Dirty::LINE1)
-                    .schedule_msgs(self.set_line1_ephemeral(
-                        Disp::Normal,
-                        &formatted,
-                        EPHEMERAL_DURATION,
-                    )),
-                Slick::ParamFormatted::LPFreq(formatted) => UpstreamOutcome::default()
-                    .dirty(Dirty::LINE1)
-                    .schedule_msgs(self.set_line1_ephemeral(
-                        Disp::Shift,
-                        &formatted,
-                        EPHEMERAL_DURATION,
-                    )),
-                _ => UpstreamOutcome::default(),
-            },
+            // ChannelStripMsg::SlickEqFormatted(msg) => match msg {
+            //     Slick::ParamFormatted::HIGHGain(formatted) => UpstreamOutcome::default()
+            //         .dirty(Dirty::LINE1)
+            //         .schedule_msgs(self.set_line1_ephemeral(
+            //             Disp::Normal,
+            //             &formatted,
+            //             EPHEMERAL_DURATION,
+            //         )),
+            //     Slick::ParamFormatted::LPFreq(formatted) => UpstreamOutcome::default()
+            //         .dirty(Dirty::LINE1)
+            //         .schedule_msgs(self.set_line1_ephemeral(
+            //             Disp::Shift,
+            //             &formatted,
+            //             EPHEMERAL_DURATION,
+            //         )),
+            //     _ => UpstreamOutcome::default(),
+            // },
             _ => UpstreamOutcome::default(),
         }
     }
@@ -1391,29 +1379,29 @@ impl Widget for CompThreshWidget {
             ChannelStripMsg::DisableComp2 => {
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
-            ChannelStripMsg::CompFormatted(msg) => match msg {
-                CompMsgFormatted::CompThresh(formatted) => UpstreamOutcome::default()
-                    .dirty(Dirty::LINE1)
-                    .schedule_msgs(self.set_line1_ephemeral(
-                        Disp::Normal,
-                        &formatted,
-                        EPHEMERAL_DURATION,
-                    )),
-                CompMsgFormatted::CompAttack(formatted) => UpstreamOutcome::default()
-                    .dirty(Dirty::LINE2)
-                    .schedule_msgs(self.set_line2_ephemeral(
-                        Disp::Normal,
-                        &formatted,
-                        EPHEMERAL_DURATION,
-                    )),
-                CompMsgFormatted::Comp2Thresh(msg) => UpstreamOutcome::default()
-                    .dirty(Dirty::LINE1)
-                    .schedule_msgs(self.set_line1_ephemeral(Disp::Shift, &msg, EPHEMERAL_DURATION)),
-                CompMsgFormatted::Comp2Attack(msg) => UpstreamOutcome::default()
-                    .dirty(Dirty::LINE2)
-                    .schedule_msgs(self.set_line2_ephemeral(Disp::Shift, &msg, EPHEMERAL_DURATION)),
-                _ => UpstreamOutcome::default(),
-            },
+            // ChannelStripMsg::CompFormatted(msg) => match msg {
+            //     CompMsgFormatted::CompThresh(formatted) => UpstreamOutcome::default()
+            //         .dirty(Dirty::LINE1)
+            //         .schedule_msgs(self.set_line1_ephemeral(
+            //             Disp::Normal,
+            //             &formatted,
+            //             EPHEMERAL_DURATION,
+            //         )),
+            //     CompMsgFormatted::CompAttack(formatted) => UpstreamOutcome::default()
+            //         .dirty(Dirty::LINE2)
+            //         .schedule_msgs(self.set_line2_ephemeral(
+            //             Disp::Normal,
+            //             &formatted,
+            //             EPHEMERAL_DURATION,
+            //         )),
+            //     CompMsgFormatted::Comp2Thresh(msg) => UpstreamOutcome::default()
+            //         .dirty(Dirty::LINE1)
+            //         .schedule_msgs(self.set_line1_ephemeral(Disp::Shift, &msg, EPHEMERAL_DURATION)),
+            //     CompMsgFormatted::Comp2Attack(msg) => UpstreamOutcome::default()
+            //         .dirty(Dirty::LINE2)
+            //         .schedule_msgs(self.set_line2_ephemeral(Disp::Shift, &msg, EPHEMERAL_DURATION)),
+            //     _ => UpstreamOutcome::default(),
+            // },
             _ => UpstreamOutcome::default(),
         }
     }
@@ -1531,37 +1519,37 @@ impl Widget for CompRatWidget {
             ChannelStripMsg::DisableComp2 => {
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
-            ChannelStripMsg::CompFormatted(msg) => match msg {
-                CompMsgFormatted::CompRatio(formatted) => UpstreamOutcome::default()
-                    .dirty(Dirty::LINE1)
-                    .schedule_msgs(self.set_line1_ephemeral(
-                        Disp::Normal,
-                        &formatted,
-                        EPHEMERAL_DURATION,
-                    )),
-                CompMsgFormatted::CompRelease(formatted) => UpstreamOutcome::default()
-                    .dirty(Dirty::LINE2)
-                    .schedule_msgs(self.set_line2_ephemeral(
-                        Disp::Normal,
-                        &formatted,
-                        EPHEMERAL_DURATION,
-                    )),
-                CompMsgFormatted::Comp2Ratio(formatted) => UpstreamOutcome::default()
-                    .dirty(Dirty::LINE1)
-                    .schedule_msgs(self.set_line1_ephemeral(
-                        Disp::Shift,
-                        &formatted,
-                        EPHEMERAL_DURATION,
-                    )),
-                CompMsgFormatted::Comp2Release(formatted) => UpstreamOutcome::default()
-                    .dirty(Dirty::LINE2)
-                    .schedule_msgs(self.set_line2_ephemeral(
-                        Disp::Shift,
-                        &formatted,
-                        EPHEMERAL_DURATION,
-                    )),
-                _ => UpstreamOutcome::default(),
-            },
+            // ChannelStripMsg::CompFormatted(msg) => match msg {
+            //     CompMsgFormatted::CompRatio(formatted) => UpstreamOutcome::default()
+            //         .dirty(Dirty::LINE1)
+            //         .schedule_msgs(self.set_line1_ephemeral(
+            //             Disp::Normal,
+            //             &formatted,
+            //             EPHEMERAL_DURATION,
+            //         )),
+            //     CompMsgFormatted::CompRelease(formatted) => UpstreamOutcome::default()
+            //         .dirty(Dirty::LINE2)
+            //         .schedule_msgs(self.set_line2_ephemeral(
+            //             Disp::Normal,
+            //             &formatted,
+            //             EPHEMERAL_DURATION,
+            //         )),
+            //     CompMsgFormatted::Comp2Ratio(formatted) => UpstreamOutcome::default()
+            //         .dirty(Dirty::LINE1)
+            //         .schedule_msgs(self.set_line1_ephemeral(
+            //             Disp::Shift,
+            //             &formatted,
+            //             EPHEMERAL_DURATION,
+            //         )),
+            //     CompMsgFormatted::Comp2Release(formatted) => UpstreamOutcome::default()
+            //         .dirty(Dirty::LINE2)
+            //         .schedule_msgs(self.set_line2_ephemeral(
+            //             Disp::Shift,
+            //             &formatted,
+            //             EPHEMERAL_DURATION,
+            //         )),
+            //     _ => UpstreamOutcome::default(),
+            // },
             _ => UpstreamOutcome::default(),
         }
     }
@@ -1679,37 +1667,37 @@ impl Widget for CompMkpWidget {
             ChannelStripMsg::DisableComp2 => {
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
-            ChannelStripMsg::CompFormatted(msg) => match msg {
-                CompMsgFormatted::CompMakeup(formatted) => UpstreamOutcome::default()
-                    .dirty(Dirty::LINE1)
-                    .schedule_msgs(self.set_line1_ephemeral(
-                        Disp::Normal,
-                        &formatted,
-                        EPHEMERAL_DURATION,
-                    )),
-                CompMsgFormatted::CompScFilter(formatted) => UpstreamOutcome::default()
-                    .dirty(Dirty::LINE2)
-                    .schedule_msgs(self.set_line2_ephemeral(
-                        Disp::Normal,
-                        &formatted,
-                        EPHEMERAL_DURATION,
-                    )),
-                CompMsgFormatted::Comp2Makeup(formatted) => UpstreamOutcome::default()
-                    .dirty(Dirty::LINE1)
-                    .schedule_msgs(self.set_line1_ephemeral(
-                        Disp::Shift,
-                        &formatted,
-                        EPHEMERAL_DURATION,
-                    )),
-                CompMsgFormatted::Comp2ScFilter(formatted) => UpstreamOutcome::default()
-                    .dirty(Dirty::LINE2)
-                    .schedule_msgs(self.set_line2_ephemeral(
-                        Disp::Shift,
-                        &formatted,
-                        EPHEMERAL_DURATION,
-                    )),
-                _ => UpstreamOutcome::default(),
-            },
+            // ChannelStripMsg::CompFormatted(msg) => match msg {
+            //     CompMsgFormatted::CompMakeup(formatted) => UpstreamOutcome::default()
+            //         .dirty(Dirty::LINE1)
+            //         .schedule_msgs(self.set_line1_ephemeral(
+            //             Disp::Normal,
+            //             &formatted,
+            //             EPHEMERAL_DURATION,
+            //         )),
+            //     CompMsgFormatted::CompScFilter(formatted) => UpstreamOutcome::default()
+            //         .dirty(Dirty::LINE2)
+            //         .schedule_msgs(self.set_line2_ephemeral(
+            //             Disp::Normal,
+            //             &formatted,
+            //             EPHEMERAL_DURATION,
+            //         )),
+            //     CompMsgFormatted::Comp2Makeup(formatted) => UpstreamOutcome::default()
+            //         .dirty(Dirty::LINE1)
+            //         .schedule_msgs(self.set_line1_ephemeral(
+            //             Disp::Shift,
+            //             &formatted,
+            //             EPHEMERAL_DURATION,
+            //         )),
+            //     CompMsgFormatted::Comp2ScFilter(formatted) => UpstreamOutcome::default()
+            //         .dirty(Dirty::LINE2)
+            //         .schedule_msgs(self.set_line2_ephemeral(
+            //             Disp::Shift,
+            //             &formatted,
+            //             EPHEMERAL_DURATION,
+            //         )),
+            //     _ => UpstreamOutcome::default(),
+            // },
             _ => UpstreamOutcome::default(),
         }
     }
@@ -1939,16 +1927,16 @@ impl Widget for SatWidget {
                 self.set_mode(WidgetMode::Disabled);
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
-            ChannelStripMsg::SaturationFormatted(msg) => match msg {
-                SaturationMsgFormatted::Saturation(formatted) => UpstreamOutcome::default()
-                    .dirty(Dirty::LINE1)
-                    .schedule_msgs(self.set_line1_ephemeral(
-                        Disp::Normal,
-                        &formatted,
-                        EPHEMERAL_DURATION,
-                    )),
-                _ => UpstreamOutcome::default(),
-            },
+            // ChannelStripMsg::SaturationFormatted(msg) => match msg {
+            //     SaturationMsgFormatted::Saturation(formatted) => UpstreamOutcome::default()
+            //         .dirty(Dirty::LINE1)
+            //         .schedule_msgs(self.set_line1_ephemeral(
+            //             Disp::Normal,
+            //             &formatted,
+            //             EPHEMERAL_DURATION,
+            //         )),
+            //     _ => UpstreamOutcome::default(),
+            // },
             _ => UpstreamOutcome::default(),
         }
     }
@@ -2017,24 +2005,24 @@ impl Widget for GainWidget {
 
     fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) -> UpstreamOutcome {
         match msg {
-            ChannelStripMsg::GainFormatted(msg) => match msg {
-                GainMsgFormatted::Gain(formatted) => UpstreamOutcome::default()
-                    .dirty(Dirty::LINE1)
-                    .schedule_msgs(self.set_line1_ephemeral(
-                        Disp::Normal,
-                        &formatted,
-                        EPHEMERAL_DURATION,
-                    )),
-            },
-            ChannelStripMsg::TrimFormatted(msg) => match msg {
-                TrimMsgFormatted::Trim(formatted) => UpstreamOutcome::default()
-                    .dirty(Dirty::LINE1)
-                    .schedule_msgs(self.set_line1_ephemeral(
-                        Disp::Shift,
-                        &formatted,
-                        EPHEMERAL_DURATION,
-                    )),
-            },
+            // ChannelStripMsg::GainFormatted(msg) => match msg {
+            //     GainMsgFormatted::Gain(formatted) => UpstreamOutcome::default()
+            //         .dirty(Dirty::LINE1)
+            //         .schedule_msgs(self.set_line1_ephemeral(
+            //             Disp::Normal,
+            //             &formatted,
+            //             EPHEMERAL_DURATION,
+            //         )),
+            // },
+            // ChannelStripMsg::TrimFormatted(msg) => match msg {
+            //     TrimMsgFormatted::Trim(formatted) => UpstreamOutcome::default()
+            //         .dirty(Dirty::LINE1)
+            //         .schedule_msgs(self.set_line1_ephemeral(
+            //             Disp::Shift,
+            //             &formatted,
+            //             EPHEMERAL_DURATION,
+            //         )),
+            // },
             _ => UpstreamOutcome::default(),
         }
     }

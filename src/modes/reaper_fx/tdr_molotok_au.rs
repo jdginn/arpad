@@ -1,6 +1,6 @@
 use uuid::Uuid;
 
-use crate::modes::bound_param::BoundParam;
+use crate::modes::reaper_fx_adapters::FxAdapterTyped;
 use crate::modes::widget::EncoderTurn;
 use crate::track;
 use rotary_enum_derive::RotaryEnum;
@@ -294,29 +294,29 @@ impl MeterSpeed {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Param {
-    SCFilterFreq(BoundParam<f32>),
-    SCFilterOn(BoundParam<SCFilterOn>),
-    Attack(BoundParam<f32>),
-    Mode(BoundParam<Mode>),
-    Release(BoundParam<f32>),
-    Ratio(BoundParam<f32>),
-    Thresh(BoundParam<f32>),
-    Knee(BoundParam<f32>),
-    Makeup(BoundParam<f32>),
-    DryMix(BoundParam<f32>),
-    Output(BoundParam<f32>),
-    StereoMode(BoundParam<StereoMode>),
-    Quality(BoundParam<Quality>),
-    Bypass(BoundParam<Bypass>),
-    SidechainMode(BoundParam<SidechainMode>),
-    Delta(BoundParam<Delta>),
-    MeterRange(BoundParam<MeterRange>),
-    MeterMode(BoundParam<MeterMode>),
-    MeterSource(BoundParam<MeterSource>),
-    MeterSpeed(BoundParam<MeterSpeed>),
-    Bypass2(BoundParam<f32>),
-    Wet(BoundParam<f32>),
-    Delta2(BoundParam<f32>),
+    SCFilterFreq(f32),
+    SCFilterOn(SCFilterOn),
+    Attack(f32),
+    Mode(Mode),
+    Release(f32),
+    Ratio(f32),
+    Thresh(f32),
+    Knee(f32),
+    Makeup(f32),
+    DryMix(f32),
+    Output(f32),
+    StereoMode(StereoMode),
+    Quality(Quality),
+    Bypass(Bypass),
+    SidechainMode(SidechainMode),
+    Delta(Delta),
+    MeterRange(MeterRange),
+    MeterMode(MeterMode),
+    MeterSource(MeterSource),
+    MeterSpeed(MeterSpeed),
+    Bypass2(f32),
+    Wet(f32),
+    Delta2(f32),
 }
 pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::TrackMsg {
     match param {
@@ -324,7 +324,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 0,
-            value: value.raw,
+            value: value,
             formatted_value: None,
         }
         .into(),
@@ -332,7 +332,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 1,
-            value: value.raw.to_raw(),
+            value: value.to_raw(),
             formatted_value: None,
         }
         .into(),
@@ -340,7 +340,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 2,
-            value: value.raw,
+            value: value,
             formatted_value: None,
         }
         .into(),
@@ -348,7 +348,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 3,
-            value: value.raw.to_raw(),
+            value: value.to_raw(),
             formatted_value: None,
         }
         .into(),
@@ -356,7 +356,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 4,
-            value: value.raw,
+            value: value,
             formatted_value: None,
         }
         .into(),
@@ -364,7 +364,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 5,
-            value: value.raw,
+            value: value,
             formatted_value: None,
         }
         .into(),
@@ -372,7 +372,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 6,
-            value: value.raw,
+            value: value,
             formatted_value: None,
         }
         .into(),
@@ -380,7 +380,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 7,
-            value: value.raw,
+            value: value,
             formatted_value: None,
         }
         .into(),
@@ -388,7 +388,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 8,
-            value: value.raw,
+            value: value,
             formatted_value: None,
         }
         .into(),
@@ -396,7 +396,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 9,
-            value: value.raw,
+            value: value,
             formatted_value: None,
         }
         .into(),
@@ -404,7 +404,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 10,
-            value: value.raw,
+            value: value,
             formatted_value: None,
         }
         .into(),
@@ -412,7 +412,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 11,
-            value: value.raw.to_raw(),
+            value: value.to_raw(),
             formatted_value: None,
         }
         .into(),
@@ -420,7 +420,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 12,
-            value: value.raw.to_raw(),
+            value: value.to_raw(),
             formatted_value: None,
         }
         .into(),
@@ -428,7 +428,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 13,
-            value: value.raw.to_raw(),
+            value: value.to_raw(),
             formatted_value: None,
         }
         .into(),
@@ -436,7 +436,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 14,
-            value: value.raw.to_raw(),
+            value: value.to_raw(),
             formatted_value: None,
         }
         .into(),
@@ -444,7 +444,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 15,
-            value: value.raw.to_raw(),
+            value: value.to_raw(),
             formatted_value: None,
         }
         .into(),
@@ -452,7 +452,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 16,
-            value: value.raw.to_raw(),
+            value: value.to_raw(),
             formatted_value: None,
         }
         .into(),
@@ -460,7 +460,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 17,
-            value: value.raw.to_raw(),
+            value: value.to_raw(),
             formatted_value: None,
         }
         .into(),
@@ -468,7 +468,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 18,
-            value: value.raw.to_raw(),
+            value: value.to_raw(),
             formatted_value: None,
         }
         .into(),
@@ -476,7 +476,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 19,
-            value: value.raw.to_raw(),
+            value: value.to_raw(),
             formatted_value: None,
         }
         .into(),
@@ -484,7 +484,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 20,
-            value: value.raw,
+            value: value,
             formatted_value: None,
         }
         .into(),
@@ -492,7 +492,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 21,
-            value: value.raw,
+            value: value,
             formatted_value: None,
         }
         .into(),
@@ -500,7 +500,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             track_guid,
             fx_index,
             param_index: 22,
-            value: value.raw,
+            value: value,
             formatted_value: None,
         }
         .into(),
@@ -508,116 +508,68 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
 }
 pub fn decode_trackmsg(msg: track::FXParamValue) -> Option<Param> {
     match msg.param_index {
-        0 => Some(Param::SCFilterFreq(BoundParam::<f32> {
-            raw: msg.value,
-            formatted: msg.formatted_value,
-        })),
-        1 => Some(Param::SCFilterOn(BoundParam::<SCFilterOn> {
-            raw: SCFilterOn::from_raw(msg.value),
-            formatted: msg.formatted_value,
-        })),
-        2 => Some(Param::Attack(BoundParam::<f32> {
-            raw: msg.value,
-            formatted: msg.formatted_value,
-        })),
+        0 => Some(Param::SCFilterFreq(msg.value)),
+        1 => Some(Param::SCFilterOn(SCFilterOn::from_raw(msg.value))),
+        2 => Some(Param::Attack(msg.value)),
         3 => {
             if let Some(value) = Mode::from_raw(msg.value) {
-                Some(Param::Mode(BoundParam::<Mode> {
-                    raw: value,
-                    formatted: msg.formatted_value,
-                }))
+                Some(Param::Mode(value))
             } else {
                 None
             }
         }
-        4 => Some(Param::Release(BoundParam::<f32> {
-            raw: msg.value,
-            formatted: msg.formatted_value,
-        })),
-        5 => Some(Param::Ratio(BoundParam::<f32> {
-            raw: msg.value,
-            formatted: msg.formatted_value,
-        })),
-        6 => Some(Param::Thresh(BoundParam::<f32> {
-            raw: msg.value,
-            formatted: msg.formatted_value,
-        })),
-        7 => Some(Param::Knee(BoundParam::<f32> {
-            raw: msg.value,
-            formatted: msg.formatted_value,
-        })),
-        8 => Some(Param::Makeup(BoundParam::<f32> {
-            raw: msg.value,
-            formatted: msg.formatted_value,
-        })),
-        9 => Some(Param::DryMix(BoundParam::<f32> {
-            raw: msg.value,
-            formatted: msg.formatted_value,
-        })),
-        10 => Some(Param::Output(BoundParam::<f32> {
-            raw: msg.value,
-            formatted: msg.formatted_value,
-        })),
-        11 => Some(Param::StereoMode(BoundParam::<StereoMode> {
-            raw: StereoMode::from_raw(msg.value),
-            formatted: msg.formatted_value,
-        })),
+        4 => Some(Param::Release(msg.value)),
+        5 => Some(Param::Ratio(msg.value)),
+        6 => Some(Param::Thresh(msg.value)),
+        7 => Some(Param::Knee(msg.value)),
+        8 => Some(Param::Makeup(msg.value)),
+        9 => Some(Param::DryMix(msg.value)),
+        10 => Some(Param::Output(msg.value)),
+        11 => Some(Param::StereoMode(StereoMode::from_raw(msg.value))),
         12 => {
             if let Some(value) = Quality::from_raw(msg.value) {
-                Some(Param::Quality(BoundParam::<Quality> {
-                    raw: value,
-                    formatted: msg.formatted_value,
-                }))
+                Some(Param::Quality(value))
             } else {
                 None
             }
         }
-        13 => Some(Param::Bypass(BoundParam::<Bypass> {
-            raw: Bypass::from_raw(msg.value),
-            formatted: msg.formatted_value,
-        })),
-        14 => Some(Param::SidechainMode(BoundParam::<SidechainMode> {
-            raw: SidechainMode::from_raw(msg.value),
-            formatted: msg.formatted_value,
-        })),
-        15 => Some(Param::Delta(BoundParam::<Delta> {
-            raw: Delta::from_raw(msg.value),
-            formatted: msg.formatted_value,
-        })),
+        13 => Some(Param::Bypass(Bypass::from_raw(msg.value))),
+        14 => Some(Param::SidechainMode(SidechainMode::from_raw(msg.value))),
+        15 => Some(Param::Delta(Delta::from_raw(msg.value))),
         16 => {
             if let Some(value) = MeterRange::from_raw(msg.value) {
-                Some(Param::MeterRange(BoundParam::<MeterRange> {
-                    raw: value,
-                    formatted: msg.formatted_value,
-                }))
+                Some(Param::MeterRange(value))
             } else {
                 None
             }
         }
-        17 => Some(Param::MeterMode(BoundParam::<MeterMode> {
-            raw: MeterMode::from_raw(msg.value),
-            formatted: msg.formatted_value,
-        })),
-        18 => Some(Param::MeterSource(BoundParam::<MeterSource> {
-            raw: MeterSource::from_raw(msg.value),
-            formatted: msg.formatted_value,
-        })),
-        19 => Some(Param::MeterSpeed(BoundParam::<MeterSpeed> {
-            raw: MeterSpeed::from_raw(msg.value),
-            formatted: msg.formatted_value,
-        })),
-        20 => Some(Param::Bypass2(BoundParam::<f32> {
-            raw: msg.value,
-            formatted: msg.formatted_value,
-        })),
-        21 => Some(Param::Wet(BoundParam::<f32> {
-            raw: msg.value,
-            formatted: msg.formatted_value,
-        })),
-        22 => Some(Param::Delta2(BoundParam::<f32> {
-            raw: msg.value,
-            formatted: msg.formatted_value,
-        })),
+        17 => Some(Param::MeterMode(MeterMode::from_raw(msg.value))),
+        18 => Some(Param::MeterSource(MeterSource::from_raw(msg.value))),
+        19 => Some(Param::MeterSpeed(MeterSpeed::from_raw(msg.value))),
+        20 => Some(Param::Bypass2(msg.value)),
+        21 => Some(Param::Wet(msg.value)),
+        22 => Some(Param::Delta2(msg.value)),
         _ => None,
+    }
+}
+pub struct Adapter {}
+
+impl FxAdapterTyped for Adapter {
+    type Msg = Param;
+    fn id(&self) -> &'static str {
+        FX_NAME
+    }
+    fn fx_names(&self) -> &'static [&'static str] {
+        &[FX_NAME]
+    }
+    fn to_track_typed(&self, track: Uuid, fx_index: i32, msg: Self::Msg) -> Vec<track::TrackMsg> {
+        vec![encode_trackmsg(track, fx_index, msg)]
+    }
+    fn from_track_typed(&self, msg: track::FXParamValue) -> Vec<Self::Msg> {
+        if let Some(param) = decode_trackmsg(msg) {
+            vec![param]
+        } else {
+            vec![]
+        }
     }
 }
