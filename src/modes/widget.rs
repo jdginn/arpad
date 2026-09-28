@@ -23,12 +23,22 @@ bitflags::bitflags! {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum WidgetMode {
+pub enum Layer {
     Disabled,
     Normal,
-    Press,
     Shift,
-    ShiftPress,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PressState {
+    NotPressed,
+    Pressed,
+}
+
+pub enum Trigger {
+    Turn,
+    Click,
+    PressTurn,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -182,7 +192,7 @@ pub trait Widget {
         Some(
             DownstreamOutcome::default()
                 .downstream(v1m::DownstreamMsg::EncoderRingLED(v1m::EncoderRingMsg {
-                    idx: self.view().mode as i32,
+                    idx: 0, // FIXME: this needs to come from the impl
                     mode: FromLeft,
                     val: 0,
                 }))
@@ -268,34 +278,24 @@ pub trait Widget {
     fn handle_shift_press(
         &mut self,
     ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
-        match self.view().mode {
-            WidgetMode::Disabled => None,
-            WidgetMode::Normal => {
-                self.view_mut().mode = WidgetMode::Shift;
+        match self.view().active_layer {
+            Layer::Disabled => None,
+            Layer::Normal => {
+                self.view_mut().active_layer = Layer::Shift;
                 Some(DownstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR))
             }
-            WidgetMode::Press => {
-                self.view_mut().mode = WidgetMode::ShiftPress;
-                Some(DownstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR))
-            }
-            WidgetMode::Shift => None,
-            WidgetMode::ShiftPress => None,
+            Layer::Shift => None,
         }
     }
 
     fn handle_shift_release(
         &mut self,
     ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
-        match self.view().mode {
-            WidgetMode::Disabled => None,
-            WidgetMode::Normal => None,
-            WidgetMode::Press => None,
-            WidgetMode::Shift => {
-                self.view_mut().mode = WidgetMode::Normal;
-                Some(DownstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR))
-            }
-            WidgetMode::ShiftPress => {
-                self.view_mut().mode = WidgetMode::Press;
+        match self.view().active_layer {
+            Layer::Disabled => None,
+            Layer::Normal => None,
+            Layer::Shift => {
+                self.view_mut().active_layer = Layer::Normal;
                 Some(DownstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR))
             }
         }
@@ -305,53 +305,34 @@ pub trait Widget {
         &mut self,
     ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
         if !self.view().encoder_pressed {
-            let outcome = match self.view().mode {
-                WidgetMode::Normal | WidgetMode::Disabled => {
+            let outcome = match self.view().active_layer {
+                Layer::Normal | Layer::Disabled => {
                     if let Some(outcome) = self.on_click() {
                         Some(outcome)
                     } else {
-                        self.view_mut().mode = WidgetMode::Press;
-                        self.view_mut().in_hold_mode = true;
-                        // FIXME
+                        self.view_mut().press_state = PressState::Pressed;
+                        //FIXME:
                         Some(DownstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2))
                     }
                 }
-                WidgetMode::Press => None,
-                WidgetMode::Shift => {
+                Layer::Shift => {
                     if let Some(outcome) = self.on_shift_click() {
                         Some(outcome)
                     } else {
-                        self.view_mut().mode = WidgetMode::ShiftPress;
-                        self.view_mut().in_hold_mode = true;
+                        self.view_mut().press_state = PressState::Pressed;
                         Some(DownstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2))
                     }
                 }
-                WidgetMode::ShiftPress => None,
             };
             self.view_mut().encoder_pressed = true;
             outcome
         } else {
-            let outcome = match self.view().mode {
-                WidgetMode::Disabled => None,
-                WidgetMode::Normal => None,
-                WidgetMode::Press => {
-                    if self.view_mut().in_hold_mode {
-                        self.view_mut().in_hold_mode = false;
-                        self.view_mut().mode = WidgetMode::Normal;
-                        Some(DownstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2))
-                    } else {
-                        None
-                    }
-                }
-                WidgetMode::Shift => None,
-                WidgetMode::ShiftPress => {
-                    if self.view_mut().in_hold_mode {
-                        self.view_mut().in_hold_mode = false;
-                        self.view_mut().mode = WidgetMode::Shift;
-                        Some(DownstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2))
-                    } else {
-                        None
-                    }
+            let outcome = {
+                if self.view_mut().press_state == PressState::Pressed {
+                    self.view_mut().press_state = PressState::NotPressed;
+                    Some(DownstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2))
+                } else {
+                    None
                 }
             };
             self.view_mut().encoder_pressed = false;
@@ -363,12 +344,56 @@ pub trait Widget {
         &mut self,
         turn: EncoderTurn,
     ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+        match self.layer() {
+            Layer::Disabled => None,
+            Layer::Normal => match self.press_state() {
+                PressState::NotPressed => self.handle_encoder_turn_normal(turn),
+                PressState::Pressed => self.handle_encoder_turn_pressed(turn),
+            },
+            Layer::Shift => match self.press_state() {
+                PressState::NotPressed => self.handle_encoder_turn_shift(turn),
+                PressState::Pressed => self.handle_encoder_turn_shift_pressed(turn),
+            },
+        }
+    }
+
+    fn handle_encoder_turn_normal(
+        &mut self,
+        turn: EncoderTurn,
+    ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
         let _ = turn;
         None
     }
 
-    fn mode(&self) -> WidgetMode {
-        self.view().mode
+    fn handle_encoder_turn_shift(
+        &mut self,
+        turn: EncoderTurn,
+    ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+        let _ = turn;
+        None
+    }
+
+    fn handle_encoder_turn_pressed(
+        &mut self,
+        turn: EncoderTurn,
+    ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+        let _ = turn;
+        None
+    }
+
+    fn handle_encoder_turn_shift_pressed(
+        &mut self,
+        turn: EncoderTurn,
+    ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+        let _ = turn;
+        None
+    }
+
+    fn layer(&self) -> Layer {
+        self.view().active_layer
+    }
+    fn press_state(&self) -> PressState {
+        self.view().press_state
     }
     fn line1_text(&self) -> String {
         self.view().line1_text()
@@ -380,9 +405,9 @@ pub trait Widget {
         self.view().color()
     }
 
-    fn set_mode(&mut self, mode: WidgetMode) -> Dirty {
-        if self.view().mode != mode {
-            self.view_mut().mode = mode;
+    fn set_active_layer(&mut self, layer: Layer) -> Dirty {
+        if self.view().active_layer != layer {
+            self.view_mut().active_layer = layer;
             Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR
         } else {
             Dirty::NONE
@@ -507,10 +532,10 @@ pub trait Widget {
 pub struct WidgetView {
     widget_id: WidgetId,
 
-    mode: WidgetMode,
+    active_layer: Layer,
+    press_state: PressState,
 
     encoder_pressed: bool,
-    in_hold_mode: bool,
 
     line1_disabled: String,
     line1_normal: String,
@@ -540,9 +565,9 @@ impl WidgetView {
     pub fn new() -> Self {
         Self {
             widget_id: WidgetId(WIDGET_COUNTER.fetch_add(1, Ordering::SeqCst) as usize),
-            mode: WidgetMode::Disabled,
+            active_layer: Layer::Disabled,
+            press_state: PressState::NotPressed,
             encoder_pressed: false,
-            in_hold_mode: false,
             line1_disabled: String::new(),
             line1_normal: String::new(),
             line1_shift: String::new(),
@@ -563,16 +588,16 @@ impl WidgetView {
 
     // TODO: for these, return ephemeral if ephermeral is Some
     fn line1_text(&self) -> String {
-        match self.mode {
-            WidgetMode::Disabled => self.line1_disabled.clone(),
-            WidgetMode::Normal | WidgetMode::Press => {
+        match self.active_layer {
+            Layer::Disabled => self.line1_disabled.clone(),
+            Layer::Normal => {
                 if self.line1_normal_ephemeral.is_some() {
                     self.line1_normal_ephemeral.clone().unwrap()
                 } else {
                     self.line1_normal.clone()
                 }
             }
-            WidgetMode::Shift | WidgetMode::ShiftPress => {
+            Layer::Shift => {
                 if self.line1_shift_ephemeral.is_some() {
                     self.line1_shift_ephemeral.clone().unwrap()
                 } else {
@@ -583,16 +608,16 @@ impl WidgetView {
     }
 
     fn line2_text(&self) -> String {
-        match self.mode {
-            WidgetMode::Disabled => self.line2_disabled.clone(),
-            WidgetMode::Normal | WidgetMode::Press => {
+        match self.active_layer {
+            Layer::Disabled => self.line2_disabled.clone(),
+            Layer::Normal => {
                 if self.line2_normal_ephemeral.is_some() {
                     self.line2_normal_ephemeral.clone().unwrap()
                 } else {
                     self.line2_normal.clone()
                 }
             }
-            WidgetMode::Shift | WidgetMode::ShiftPress => {
+            Layer::Shift => {
                 if self.line2_shift_ephemeral.is_some() {
                     self.line2_shift_ephemeral.clone().unwrap()
                 } else {
@@ -603,16 +628,16 @@ impl WidgetView {
     }
 
     fn color(&self) -> RgbColor {
-        match self.mode {
-            WidgetMode::Disabled => self.color_disabled,
-            WidgetMode::Normal | WidgetMode::Press => {
+        match self.active_layer {
+            Layer::Disabled => self.color_disabled,
+            Layer::Normal => {
                 if let Some(color) = self.color_normal_ephemeral {
                     color
                 } else {
                     self.color_normal
                 }
             }
-            WidgetMode::Shift | WidgetMode::ShiftPress => {
+            Layer::Shift => {
                 if let Some(color) = self.color_shift_ephemeral {
                     color
                 } else {
@@ -679,8 +704,8 @@ impl WidgetViewBuilder {
         self
     }
 
-    pub fn starting_mode(mut self, mode: WidgetMode) -> Self {
-        self.view.mode = mode;
+    pub fn starting_layer(mut self, layer: Layer) -> Self {
+        self.view.active_layer = layer;
         self
     }
 
