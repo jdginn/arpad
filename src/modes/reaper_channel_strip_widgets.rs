@@ -181,26 +181,27 @@ impl Widget for LowFreqWidget {
         }
         None
     }
+    fn on_click_disabled(
+        &mut self,
+    ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+        Some(
+            DownstreamOutcome::default()
+                .upstream(ChannelStripMsg::EnableEq)
+                .snapshot(ChannelStripSnapshot {
+                    eq_enabled: Some(true),
+                    ..Default::default()
+                }),
+        )
+    }
     fn on_click(&mut self) -> Option<DownstreamOutcome> {
-        match self.layer() {
-            Layer::Disabled => Some(
-                DownstreamOutcome::default()
-                    .upstream(ChannelStripMsg::EnableEq)
-                    .snapshot(ChannelStripSnapshot {
-                        eq_enabled: Some(true),
-                        ..Default::default()
-                    }),
-            ),
-            Layer::Normal => Some(
-                DownstreamOutcome::default()
-                    .upstream(ChannelStripMsg::DisableEq)
-                    .snapshot(ChannelStripSnapshot {
-                        eq_enabled: Some(false),
-                        ..Default::default()
-                    }),
-            ),
-            _ => None,
-        }
+        Some(
+            DownstreamOutcome::default()
+                .upstream(ChannelStripMsg::DisableEq)
+                .snapshot(ChannelStripSnapshot {
+                    eq_enabled: Some(false),
+                    ..Default::default()
+                }),
+        )
     }
 
     fn on_shift_click(
@@ -210,7 +211,7 @@ impl Widget for LowFreqWidget {
         Some(DownstreamOutcome::default().upstream(Slick::Param::HPMode(self.hpf_mode).into()))
     }
 
-    fn handle_encoder_turn(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
+    fn handle_encoder_turn_normal(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
         match self.layer() {
             Layer::Normal => {
                 self.freq = apply_accel(self.freq, turn);
@@ -341,27 +342,22 @@ impl Widget for LowGainWidget {
         )
     }
 
-    fn handle_encoder_turn(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
-        match self.layer() {
-            Layer::Disabled => None,
-            Layer::Normal => {
-                self.freq = apply_accel(self.freq, turn);
-                Some(
-                    DownstreamOutcome::default()
-                        .upstream(Slick::Param::LOWFreq(self.freq).into())
-                        .downstream(encoder_ring_msg(self.hw_idx, self.freq, FromLeft))
-                        .dirty(Dirty::LINE1),
-                )
-            }
-            Layer::Shift => {
-                self.eq_type = self.eq_type.step(turn);
-                Some(
-                    DownstreamOutcome::default()
-                        .upstream(Slick::Param::EQModel(self.eq_type).into())
-                        .dirty(Dirty::LINE2),
-                )
-            }
-        }
+    fn handle_encoder_turn_normal(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
+        self.freq = apply_accel(self.freq, turn);
+        Some(
+            DownstreamOutcome::default()
+                .upstream(Slick::Param::LOWFreq(self.freq).into())
+                .downstream(encoder_ring_msg(self.hw_idx, self.freq, FromLeft))
+                .dirty(Dirty::LINE1),
+        )
+    }
+    fn handle_encoder_turn_shift(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
+        self.eq_type = self.eq_type.step(turn);
+        Some(
+            DownstreamOutcome::default()
+                .upstream(Slick::Param::EQModel(self.eq_type).into())
+                .dirty(Dirty::LINE2),
+        )
     }
 
     fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) -> UpstreamOutcome {
@@ -819,7 +815,7 @@ impl Widget for TiltGainWidget {
         None
     }
 
-    fn handle_encoder_turn(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
+    fn handle_encoder_turn_normal(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
         self.gain = apply_accel(self.gain, turn);
         Some(
             DownstreamOutcome::default()
@@ -921,7 +917,7 @@ impl Widget for HiFreqWidget {
         None
     }
 
-    fn handle_encoder_turn(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
+    fn handle_encoder_turn_normal(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
         self.hi_freq = apply_accel(self.hi_freq, turn);
         Some(DownstreamOutcome::default().upstream(Slick::Param::HIGHFreq(self.hi_freq).into()))
     }
@@ -1048,7 +1044,7 @@ impl Widget for HiGainWidget {
         Some(DownstreamOutcome::default().upstream(Slick::Param::LPBypass(self.bypass_lpf).into()))
     }
 
-    fn handle_encoder_turn(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
+    fn handle_encoder_turn_normal(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
         self.gain = apply_accel_center(self.gain, turn);
         Some(DownstreamOutcome::default().upstream(Slick::Param::HIGHGain(self.gain).into()))
     }
@@ -1159,7 +1155,7 @@ impl Widget for EqPosWidget {
         })
     }
 
-    fn handle_encoder_turn(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
+    fn handle_encoder_turn_normal(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
         self.eq_pos = self.eq_pos.step(turn);
         self.set_line1(Disp::Normal, self.eq_pos.as_str());
         Some(
@@ -1242,23 +1238,18 @@ impl Widget for CompThreshWidget {
         }
     }
 
-    fn on_click(&mut self) -> Option<DownstreamOutcome> {
-        match self.layer() {
-            Layer::Disabled => {
-                self.comp1_enabled = true;
-                UpstreamOutcome::default().dirty(self.set_active_layer(Layer::Normal));
-                Some(
-                    DownstreamOutcome::default()
-                        .upstream(ChannelStripMsg::EnableComp1(self.comp1_type))
-                        .snapshot(ChannelStripSnapshot {
-                            comp1_enabled: Some(self.comp1_enabled),
-                            ..Default::default()
-                        })
-                        .dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR),
-                )
-            }
-            _ => None,
-        }
+    fn on_click_disabled(&mut self) -> Option<DownstreamOutcome> {
+        self.comp1_enabled = true;
+        UpstreamOutcome::default().dirty(self.set_active_layer(Layer::Normal));
+        Some(
+            DownstreamOutcome::default()
+                .upstream(ChannelStripMsg::EnableComp1(self.comp1_type))
+                .snapshot(ChannelStripSnapshot {
+                    comp1_enabled: Some(self.comp1_enabled),
+                    ..Default::default()
+                })
+                .dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR),
+        )
     }
 
     fn handle_snapshot(&mut self, snapshot: &ChannelStripSnapshot) -> Option<DownstreamOutcome> {
@@ -1283,7 +1274,7 @@ impl Widget for CompThreshWidget {
         None
     }
 
-    fn handle_encoder_turn(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
+    fn handle_encoder_turn_normal(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
         self.comp1_thresh = apply_accel(self.comp1_thresh, turn);
         Some(DownstreamOutcome::default().upstream(CompMsg::CompThresh(self.comp1_thresh).into()))
     }
@@ -1558,7 +1549,7 @@ impl Widget for CompMkpWidget {
         None
     }
 
-    fn handle_encoder_turn(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
+    fn handle_encoder_turn_normal(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
         self.comp1_makeup = apply_accel_center(self.comp1_makeup, turn);
         Some(DownstreamOutcome::default().upstream(CompMsg::CompMakeup(self.comp1_makeup).into()))
     }
@@ -1733,7 +1724,7 @@ impl Widget for CompTypeWidget {
         })
     }
 
-    fn handle_encoder_turn(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
+    fn handle_encoder_turn_normal(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
         self.comp1_type = self.comp1_type.step(turn);
         self.set_line1(Disp::Normal, self.comp1_type.as_str());
         Some(
@@ -1823,7 +1814,7 @@ impl Widget for SatWidget {
                 .dirty(Dirty::LINE2),
         })
     }
-    fn handle_encoder_turn(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
+    fn handle_encoder_turn_normal(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
         self.sat_drive = apply_accel_center(self.sat_drive, turn);
         Some(
             DownstreamOutcome::default()
@@ -1914,7 +1905,7 @@ impl Widget for GainWidget {
     }
 
     // TODO:
-    fn handle_encoder_turn(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
+    fn handle_encoder_turn_normal(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
         self.gain = apply_accel_center(self.gain, turn);
         Some(
             DownstreamOutcome::default()

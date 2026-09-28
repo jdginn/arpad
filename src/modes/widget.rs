@@ -267,6 +267,12 @@ pub trait Widget {
         UpstreamOutcome::default()
     }
 
+    fn on_click_disabled(
+        &mut self,
+    ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+        None
+    }
+
     fn on_click(&mut self) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
         None
     }
@@ -306,7 +312,8 @@ pub trait Widget {
     ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
         if !self.view().encoder_pressed {
             let outcome = match self.view().active_layer {
-                Layer::Normal | Layer::Disabled => {
+                Layer::Disabled => self.on_click_disabled(),
+                Layer::Normal => {
                     if let Some(outcome) = self.on_click() {
                         Some(outcome)
                     } else {
