@@ -1,13 +1,14 @@
 use std::collections::HashMap;
 use uuid::Uuid;
 
-use crate::modes::bound_param::BoundParam;
+use crate::modes::bound_param::{BoundParam, TryExtract};
 use crate::modes::reaper_fx::{FxId, tdrvos_slick_eqge_vst};
 use crate::modes::reaper_fx_adapters::{FxAdapterDyn, tdr_molotok::TdrMolotokAdapter};
 use crate::modes::widget::EncoderTurn;
 use crate::track;
 
 use derive_enum_from::EnumFrom;
+use widget_macros::TryExtract;
 
 /// Autogenerates stubs for rotating through the enum in a circular fashion appropriate for using an encoder
 macro_rules! rotary_enum {
@@ -184,16 +185,20 @@ rotary_enum! {
 }
 
 /// Represents messages sent between the router and channel strip widgets (which define the UI)
-#[derive(Debug, Clone, EnumFrom)]
+#[derive(Debug, Clone, EnumFrom, TryExtract)]
 pub enum ChannelStripMsg {
     // Routeable messages
     #[enum_from]
+    #[try_extract]
     Comp(BoundParam<CompMsg>),
     #[enum_from]
+    #[try_extract]
     Saturation(BoundParam<SaturationMsg>),
     #[enum_from]
+    #[try_extract]
     Gain(BoundParam<GainMsg>),
     #[enum_from]
+    #[try_extract]
     Trim(BoundParam<TrimMsg>),
 
     #[enum_from]

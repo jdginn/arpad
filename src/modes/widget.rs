@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use crate::midi::v1m;
 use crate::midi::v1m::EncoderRingMode::FromLeft;
+use crate::modes::bound_param::BoundParam;
 use crate::modes::color::{BLACK, RgbColor};
 use crate::modes::timer_scheduler::SchedulerCmd;
 
@@ -175,6 +176,10 @@ impl<U, S> DownstreamOutcome<U, S> {
         self.scheduled_msgs.push(msgs);
         self
     }
+}
+
+pub trait ExtractFrom<M>: Sized {
+    fn extract(msg: &M) -> Option<BoundParam<Self>>;
 }
 
 pub trait Widget {

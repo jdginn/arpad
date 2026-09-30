@@ -21,3 +21,7 @@ impl<P> BoundParam<P> {
         }
     }
 }
+
+pub trait TryExtract<T> {
+    fn try_extract(&self) -> Option<BoundParam<T>>;
+}

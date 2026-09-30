@@ -130,13 +130,8 @@ pub type UpstreamOutcome = widget::UpstreamOutcome;
 // FIXME: it seems like we could ignore most feedback on the handle_click, handle_encoder_turn paths
 // and trust handle_upstream to do all of it. This would simplify things significantly.
 //
-// TODO: we can probably change .dirty() to be aware of scopes, thus only updating if we are in the
-// relevant shift/non-shift scope?
-//
 // TODO: in very many cases, we process Msg and MsgFormatted on the same widget elements. We could
 // probably combine these into a single config directive to majorly reduce boilerplate in the handle_upsream match arms.
-//
-// FIXME: spec for EQ widgets has changed. Update according to channel_strip_design.md
 
 pub struct LowFreqWidget {
     hw_idx: usize,
