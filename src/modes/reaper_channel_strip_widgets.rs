@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use crate::midi::v1m::EncoderRingMode::{FromCenter, FromLeft};
+use crate::modes::bound_param::{BoundParam, TryExtract, TryExtractImpl};
 use crate::modes::color;
 use crate::modes::color::RgbColor;
 use crate::modes::reaper_channel_strip_router::{
@@ -136,7 +137,7 @@ pub type UpstreamOutcome = widget::UpstreamOutcome;
 pub struct LowFreqWidget {
     hw_idx: usize,
     view: WidgetView,
-    freq: f32,
+    freq: Slick::LOWFreq,
     hpf_mode: Slick::HPMode,
 }
 
@@ -230,46 +231,81 @@ impl Widget for LowFreqWidget {
     }
 
     fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) -> UpstreamOutcome {
-        match msg {
-            ChannelStripMsg::EnableEq => {
-                self.set_active_layer(Layer::Normal);
-                UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
-            }
-            ChannelStripMsg::DisableEq => {
-                self.set_active_layer(Layer::Disabled);
-                UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
-            }
-            ChannelStripMsg::SlickEq(msg) => match msg.raw {
-                Slick::Param::HPFreq(freq) => {
-                    self.freq = freq;
-                    if let Some(formatted) = msg.formatted.clone() {
-                        self.set_line1(Disp::Normal, &formatted);
-                    }
-                    UpstreamOutcome::default()
-                        .dirty(Dirty::LINE1)
-                        .downstream(encoder_ring_msg(self.hw_idx, self.freq, FromLeft))
-                        .schedule_msgs(if let Some(formatted) = msg.formatted {
-                            self.set_line1_ephemeral(Disp::Normal, &formatted, EPHEMERAL_DURATION)
-                        } else {
-                            vec![]
-                        })
+        let Some(param) = msg.try_extract::<Slick::Param>() else {
+            return UpstreamOutcome::default();
+        };
+        match param.raw {
+            Slick::Param::HPFreq(freq) => {
+                self.freq = freq;
+                if let Some(formatted) = param.formatted.clone() {
+                    self.set_line1(Disp::Normal, &formatted);
                 }
-                Slick::Param::HPMode(hpf_mode) => {
-                    self.hpf_mode = hpf_mode;
-                    UpstreamOutcome::default()
-                        .dirty(Dirty::LINE2)
-                        .schedule_msgs(if let Some(formatted) = msg.formatted {
-                            self.set_line2_ephemeral(Disp::Shift, &formatted, EPHEMERAL_DURATION)
-                        } else {
-                            vec![]
-                        })
+                UpstreamOutcome::default()
+                    .dirty(Dirty::LINE1)
+                    .downstream(encoder_ring_msg(self.hw_idx, self.freq, FromLeft))
+                    .schedule_msgs(if let Some(formatted) = param.formatted {
+                        self.set_line1_ephemeral(Disp::Normal, &formatted, EPHEMERAL_DURATION)
+                    } else {
+                        vec![]
+                    })
+            }
+            Slick::Param::HPMode(hpf_mode) => {
+                self.hpf_mode = hpf_mode;
+                if let Some(formatted) = param.formatted.clone() {
+                    self.set_line2(Disp::Shift, &formatted);
                 }
-                _ => UpstreamOutcome::default(),
-            },
+                UpstreamOutcome::default()
+                    .dirty(Dirty::LINE1)
+                    .downstream(encoder_ring_msg(self.hw_idx, self.freq, FromLeft))
+                    .schedule_msgs(if let Some(formatted) = param.formatted {
+                        self.set_line1_ephemeral(Disp::Normal, &formatted, EPHEMERAL_DURATION)
+                    } else {
+                        vec![]
+                    })
+            }
             _ => UpstreamOutcome::default(),
         }
     }
 }
+
+// match msg {
+//     ChannelStripMsg::EnableEq => {
+//         self.set_active_layer(Layer::Normal);
+//         UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
+//     }
+//     ChannelStripMsg::DisableEq => {
+//         self.set_active_layer(Layer::Disabled);
+//         UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
+//     }
+//     ChannelStripMsg::SlickEq(msg) => match msg.raw {
+//         Slick::Param::HPFreq(freq) => {
+//             self.freq = freq;
+//             if let Some(formatted) = msg.formatted.clone() {
+//                 self.set_line1(Disp::Normal, &formatted);
+//             }
+//             UpstreamOutcome::default()
+//                 .dirty(Dirty::LINE1)
+//                 .downstream(encoder_ring_msg(self.hw_idx, self.freq, FromLeft))
+//                 .schedule_msgs(if let Some(formatted) = msg.formatted {
+//                     self.set_line1_ephemeral(Disp::Normal, &formatted, EPHEMERAL_DURATION)
+//                 } else {
+//                     vec![]
+//                 })
+//         }
+//         Slick::Param::HPMode(hpf_mode) => {
+//             self.hpf_mode = hpf_mode;
+//             UpstreamOutcome::default()
+//                 .dirty(Dirty::LINE2)
+//                 .schedule_msgs(if let Some(formatted) = msg.formatted {
+//                     self.set_line2_ephemeral(Disp::Shift, &formatted, EPHEMERAL_DURATION)
+//                 } else {
+//                     vec![]
+//                 })
+//         }
+//         _ => UpstreamOutcome::default(),
+//     },
+//     _ => UpstreamOutcome::default(),
+// }
 
 pub struct LowGainWidget {
     hw_idx: usize,

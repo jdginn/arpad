@@ -1,11 +1,121 @@
 use uuid::Uuid;
 
+use crate::modes::bound_param::{Kind, ParamKind};
 use crate::modes::reaper_fx_adapters::FxAdapterTyped;
 use crate::modes::widget::EncoderTurn;
 use crate::track;
 use rotary_enum_derive::RotaryEnum;
 
 pub const FX_NAME: &str = "VST: ReaComp (Cockos)";
+
+pub type Threshold = f32;
+
+pub type Ratio = f32;
+
+pub type Attack = f32;
+
+pub type Release = f32;
+
+pub type PreComp = f32;
+
+pub type Resvd = f32;
+
+pub type Lowpass = f32;
+
+pub type Hipass = f32;
+
+pub type SignIn = f32;
+
+pub type AudIn = f32;
+
+pub type Dry = f32;
+
+pub type Wet = f32;
+
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
+pub enum FilterPreview {
+    _1,
+    _0,
+}
+impl FilterPreview {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::_1 => 0f32,
+            Self::_0 => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::_1
+        } else {
+            Self::_0
+        }
+    }
+}
+
+impl Kind for FilterPreview {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Toggle
+    }
+}
+
+pub type RMSSize = f32;
+
+pub type Knee = f32;
+
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
+pub enum AutoMakeUpGain {
+    _1,
+    _0,
+}
+impl AutoMakeUpGain {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::_1 => 0f32,
+            Self::_0 => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::_1
+        } else {
+            Self::_0
+        }
+    }
+}
+
+impl Kind for AutoMakeUpGain {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Toggle
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
+pub enum AutoRelease {
+    _1,
+    _0,
+}
+impl AutoRelease {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::_1 => 0f32,
+            Self::_0 => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::_1
+        } else {
+            Self::_0
+        }
+    }
+}
+
+impl Kind for AutoRelease {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Toggle
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum LegacyAttackKneeOptions {
@@ -38,95 +148,50 @@ impl LegacyAttackKneeOptions {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
-pub enum FilterPreview {
-    _1,
-    _0,
-}
-impl FilterPreview {
-    pub fn to_raw(self) -> f32 {
-        match self {
-            Self::_1 => 0f32,
-            Self::_0 => 1f32,
-        }
-    }
-    pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
-            Self::_1
-        } else {
-            Self::_0
-        }
+impl Kind for LegacyAttackKneeOptions {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Enum
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
-pub enum AutoMakeUpGain {
-    _1,
-    _0,
-}
-impl AutoMakeUpGain {
-    pub fn to_raw(self) -> f32 {
-        match self {
-            Self::_1 => 0f32,
-            Self::_0 => 1f32,
-        }
-    }
-    pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
-            Self::_1
-        } else {
-            Self::_0
-        }
-    }
-}
+pub type DeprecatedBrokenAntiAlias = f32;
 
-#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
-pub enum AutoRelease {
-    _1,
-    _0,
-}
-impl AutoRelease {
-    pub fn to_raw(self) -> f32 {
-        match self {
-            Self::_1 => 0f32,
-            Self::_0 => 1f32,
-        }
-    }
-    pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
-            Self::_1
-        } else {
-            Self::_0
-        }
-    }
-}
+pub type MultichannelMode = f32;
+
+pub type MeteringIndex = f32;
+
+pub type Bypass = f32;
+
+pub type Wet2 = f32;
+
+pub type Delta = f32;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Param {
-    Threshold(f32),
-    Ratio(f32),
-    Attack(f32),
-    Release(f32),
-    PreComp(f32),
-    Resvd(f32),
-    Lowpass(f32),
-    Hipass(f32),
-    SignIn(f32),
-    AudIn(f32),
-    Dry(f32),
-    Wet(f32),
+    Threshold(Threshold),
+    Ratio(Ratio),
+    Attack(Attack),
+    Release(Release),
+    PreComp(PreComp),
+    Resvd(Resvd),
+    Lowpass(Lowpass),
+    Hipass(Hipass),
+    SignIn(SignIn),
+    AudIn(AudIn),
+    Dry(Dry),
+    Wet(Wet),
     FilterPreview(FilterPreview),
-    RMSSize(f32),
-    Knee(f32),
+    RMSSize(RMSSize),
+    Knee(Knee),
     AutoMakeUpGain(AutoMakeUpGain),
     AutoRelease(AutoRelease),
     LegacyAttackKneeOptions(LegacyAttackKneeOptions),
-    DeprecatedBrokenAntiAlias(f32),
-    MultichannelMode(f32),
-    MeteringIndex(f32),
-    Bypass(f32),
-    Wet2(f32),
-    Delta(f32),
+    DeprecatedBrokenAntiAlias(DeprecatedBrokenAntiAlias),
+    MultichannelMode(MultichannelMode),
+    MeteringIndex(MeteringIndex),
+    Bypass(Bypass),
+    Wet2(Wet2),
+    Delta(Delta),
 }
 pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::TrackMsg {
     match param {

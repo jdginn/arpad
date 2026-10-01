@@ -1,11 +1,14 @@
 use uuid::Uuid;
 
+use crate::modes::bound_param::{Kind, ParamKind};
 use crate::modes::reaper_fx_adapters::FxAdapterTyped;
 use crate::modes::widget::EncoderTurn;
 use crate::track;
 use rotary_enum_derive::RotaryEnum;
 
 pub const FX_NAME: &str = "JS: 1175 Compressor";
+
+pub type Threshold = f32;
 
 #[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum Ratio {
@@ -53,17 +56,37 @@ impl Ratio {
     }
 }
 
+impl Kind for Ratio {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Enum
+    }
+}
+
+pub type Gain = f32;
+
+pub type Attack = f32;
+
+pub type Release = f32;
+
+pub type Mix = f32;
+
+pub type Bypass = f32;
+
+pub type Wet = f32;
+
+pub type Delta = f32;
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Param {
-    Threshold(f32),
+    Threshold(Threshold),
     Ratio(Ratio),
-    Gain(f32),
-    Attack(f32),
-    Release(f32),
-    Mix(f32),
-    Bypass(f32),
-    Wet(f32),
-    Delta(f32),
+    Gain(Gain),
+    Attack(Attack),
+    Release(Release),
+    Mix(Mix),
+    Bypass(Bypass),
+    Wet(Wet),
+    Delta(Delta),
 }
 pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::TrackMsg {
     match param {

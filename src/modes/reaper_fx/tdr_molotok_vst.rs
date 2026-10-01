@@ -1,11 +1,43 @@
 use uuid::Uuid;
 
+use crate::modes::bound_param::{Kind, ParamKind};
 use crate::modes::reaper_fx_adapters::FxAdapterTyped;
 use crate::modes::widget::EncoderTurn;
 use crate::track;
 use rotary_enum_derive::RotaryEnum;
 
 pub const FX_NAME: &str = "VST3: TDR Molotok (Tokyo Dawn Labs)";
+
+pub type SCFilterFreq = f32;
+
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
+pub enum SCFilterOn {
+    On,
+    Off,
+}
+impl SCFilterOn {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+impl Kind for SCFilterOn {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Toggle
+    }
+}
+
+pub type Attack = f32;
 
 #[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum Mode {
@@ -56,6 +88,53 @@ impl Mode {
     }
 }
 
+impl Kind for Mode {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Enum
+    }
+}
+
+pub type Release = f32;
+
+pub type Ratio = f32;
+
+pub type Thresh = f32;
+
+pub type Knee = f32;
+
+pub type Makeup = f32;
+
+pub type DryMix = f32;
+
+pub type Output = f32;
+
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
+pub enum StereoMode {
+    Stereo,
+    Mono,
+}
+impl StereoMode {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::Stereo => 0f32,
+            Self::Mono => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::Stereo
+        } else {
+            Self::Mono
+        }
+    }
+}
+
+impl Kind for StereoMode {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Toggle
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum Quality {
     Live,
@@ -78,6 +157,93 @@ impl Quality {
             2 => Some(Self::Precise),
             _ => None,
         }
+    }
+}
+
+impl Kind for Quality {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Enum
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
+pub enum Bypass {
+    On,
+    Off,
+}
+impl Bypass {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+impl Kind for Bypass {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Toggle
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
+pub enum SidechainMode {
+    ExtSC,
+    IntSC,
+}
+impl SidechainMode {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::ExtSC => 0f32,
+            Self::IntSC => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::ExtSC
+        } else {
+            Self::IntSC
+        }
+    }
+}
+
+impl Kind for SidechainMode {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Toggle
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
+pub enum Delta {
+    On,
+    Off,
+}
+impl Delta {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+impl Kind for Delta {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Toggle
     }
 }
 
@@ -121,6 +287,93 @@ impl MeterRange {
             8 => Some(Self::_32DB),
             _ => None,
         }
+    }
+}
+
+impl Kind for MeterRange {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Enum
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
+pub enum MeterMode {
+    Absolute,
+    Relative,
+}
+impl MeterMode {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::Absolute => 0f32,
+            Self::Relative => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::Absolute
+        } else {
+            Self::Relative
+        }
+    }
+}
+
+impl Kind for MeterMode {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Toggle
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
+pub enum MeterSource {
+    Effective,
+    Internal,
+}
+impl MeterSource {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::Effective => 0f32,
+            Self::Internal => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::Effective
+        } else {
+            Self::Internal
+        }
+    }
+}
+
+impl Kind for MeterSource {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Toggle
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
+pub enum MeterSpeed {
+    Fast,
+    Slow,
+}
+impl MeterSpeed {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::Fast => 0f32,
+            Self::Slow => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::Fast
+        } else {
+            Self::Slow
+        }
+    }
+}
+
+impl Kind for MeterSpeed {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Toggle
     }
 }
 
@@ -254,187 +507,31 @@ impl Program {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
-pub enum SCFilterOn {
-    On,
-    Off,
-}
-impl SCFilterOn {
-    pub fn to_raw(self) -> f32 {
-        match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
-        }
-    }
-    pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
-            Self::On
-        } else {
-            Self::Off
-        }
+impl Kind for Program {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Enum
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
-pub enum StereoMode {
-    Stereo,
-    Mono,
-}
-impl StereoMode {
-    pub fn to_raw(self) -> f32 {
-        match self {
-            Self::Stereo => 0f32,
-            Self::Mono => 1f32,
-        }
-    }
-    pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
-            Self::Stereo
-        } else {
-            Self::Mono
-        }
-    }
-}
+pub type Bypass2 = f32;
 
-#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
-pub enum Bypass {
-    On,
-    Off,
-}
-impl Bypass {
-    pub fn to_raw(self) -> f32 {
-        match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
-        }
-    }
-    pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
-            Self::On
-        } else {
-            Self::Off
-        }
-    }
-}
+pub type Wet = f32;
 
-#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
-pub enum SidechainMode {
-    ExtSC,
-    IntSC,
-}
-impl SidechainMode {
-    pub fn to_raw(self) -> f32 {
-        match self {
-            Self::ExtSC => 0f32,
-            Self::IntSC => 1f32,
-        }
-    }
-    pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
-            Self::ExtSC
-        } else {
-            Self::IntSC
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
-pub enum Delta {
-    On,
-    Off,
-}
-impl Delta {
-    pub fn to_raw(self) -> f32 {
-        match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
-        }
-    }
-    pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
-            Self::On
-        } else {
-            Self::Off
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
-pub enum MeterMode {
-    Absolute,
-    Relative,
-}
-impl MeterMode {
-    pub fn to_raw(self) -> f32 {
-        match self {
-            Self::Absolute => 0f32,
-            Self::Relative => 1f32,
-        }
-    }
-    pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
-            Self::Absolute
-        } else {
-            Self::Relative
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
-pub enum MeterSource {
-    Effective,
-    Internal,
-}
-impl MeterSource {
-    pub fn to_raw(self) -> f32 {
-        match self {
-            Self::Effective => 0f32,
-            Self::Internal => 1f32,
-        }
-    }
-    pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
-            Self::Effective
-        } else {
-            Self::Internal
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
-pub enum MeterSpeed {
-    Fast,
-    Slow,
-}
-impl MeterSpeed {
-    pub fn to_raw(self) -> f32 {
-        match self {
-            Self::Fast => 0f32,
-            Self::Slow => 1f32,
-        }
-    }
-    pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
-            Self::Fast
-        } else {
-            Self::Slow
-        }
-    }
-}
+pub type Delta2 = f32;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Param {
-    SCFilterFreq(f32),
+    SCFilterFreq(SCFilterFreq),
     SCFilterOn(SCFilterOn),
-    Attack(f32),
+    Attack(Attack),
     Mode(Mode),
-    Release(f32),
-    Ratio(f32),
-    Thresh(f32),
-    Knee(f32),
-    Makeup(f32),
-    DryMix(f32),
-    Output(f32),
+    Release(Release),
+    Ratio(Ratio),
+    Thresh(Thresh),
+    Knee(Knee),
+    Makeup(Makeup),
+    DryMix(DryMix),
+    Output(Output),
     StereoMode(StereoMode),
     Quality(Quality),
     Bypass(Bypass),
@@ -445,9 +542,9 @@ pub enum Param {
     MeterSource(MeterSource),
     MeterSpeed(MeterSpeed),
     Program(Program),
-    Bypass2(f32),
-    Wet(f32),
-    Delta2(f32),
+    Bypass2(Bypass2),
+    Wet(Wet),
+    Delta2(Delta2),
 }
 pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::TrackMsg {
     match param {

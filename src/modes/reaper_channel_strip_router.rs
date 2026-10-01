@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use uuid::Uuid;
 
-use crate::modes::bound_param::{BoundParam, TryExtract};
+use crate::modes::bound_param::{BoundParam, TryExtractImpl};
 use crate::modes::reaper_fx::{FxId, tdrvos_slick_eqge_vst};
 use crate::modes::reaper_fx_adapters::{FxAdapterDyn, tdr_molotok::TdrMolotokAdapter};
 use crate::modes::widget::EncoderTurn;
@@ -202,6 +202,7 @@ pub enum ChannelStripMsg {
     Trim(BoundParam<TrimMsg>),
 
     #[enum_from]
+    #[try_extract]
     SlickEq(BoundParam<tdrvos_slick_eqge_vst::Param>),
 
     // Non-routeable messags

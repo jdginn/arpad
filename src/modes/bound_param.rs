@@ -22,6 +22,39 @@ impl<P> BoundParam<P> {
     }
 }
 
-pub trait TryExtract<T> {
-    fn try_extract(&self) -> Option<BoundParam<T>>;
+/// Internal trait implemented once for each extractable target type.
+pub trait TryExtractImpl<T> {
+    fn try_extract_impl(&self) -> Option<BoundParam<T>>;
+}
+
+/// Ergonomic public API.
+pub trait TryExtract {
+    fn try_extract<T>(&self) -> Option<BoundParam<T>>
+    where
+        Self: TryExtractImpl<T>,
+    {
+        <Self as TryExtractImpl<T>>::try_extract_impl(self)
+    }
+}
+
+impl<M> TryExtract for M {}
+
+pub trait TryExtractLeaf<T> {
+    fn try_extract_leaf(&self) -> Option<T>;
+}
+
+pub enum ParamKind {
+    Continuous,
+    Toggle,
+    Enum,
+}
+
+pub trait Kind {
+    fn kind(&self) -> ParamKind;
+}
+
+impl Kind for f32 {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Continuous
+    }
 }

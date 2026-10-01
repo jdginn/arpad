@@ -1,6 +1,5 @@
 use std::collections::HashMap;
 
-use crossbeam_channel::{Receiver, select};
 use uuid::Uuid;
 
 use crate::midi::v1m;

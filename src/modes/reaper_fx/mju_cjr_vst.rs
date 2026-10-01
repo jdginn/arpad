@@ -1,11 +1,16 @@
 use uuid::Uuid;
 
+use crate::modes::bound_param::{Kind, ParamKind};
 use crate::modes::reaper_fx_adapters::FxAdapterTyped;
 use crate::modes::widget::EncoderTurn;
 use crate::track;
 use rotary_enum_derive::RotaryEnum;
 
 pub const FX_NAME: &str = "VST3: MJUCjr (Klanghelm)";
+
+pub type Compress = f32;
+
+pub type Makeup = f32;
 
 #[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum Timing {
@@ -32,6 +37,12 @@ impl Timing {
     }
 }
 
+impl Kind for Timing {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Enum
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum VuMode {
     VU,
@@ -50,6 +61,12 @@ impl VuMode {
         } else {
             Self::GR
         }
+    }
+}
+
+impl Kind for VuMode {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Toggle
     }
 }
 
@@ -74,6 +91,12 @@ impl Bypass {
     }
 }
 
+impl Kind for Bypass {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Toggle
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum Bypass2 {
     On,
@@ -95,17 +118,29 @@ impl Bypass2 {
     }
 }
 
+impl Kind for Bypass2 {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Toggle
+    }
+}
+
+pub type Bypass3 = f32;
+
+pub type Wet = f32;
+
+pub type Delta = f32;
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Param {
-    Compress(f32),
-    Makeup(f32),
+    Compress(Compress),
+    Makeup(Makeup),
     Timing(Timing),
     VuMode(VuMode),
     Bypass(Bypass),
     Bypass2(Bypass2),
-    Bypass3(f32),
-    Wet(f32),
-    Delta(f32),
+    Bypass3(Bypass3),
+    Wet(Wet),
+    Delta(Delta),
 }
 pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::TrackMsg {
     match param {

@@ -1,5 +1,6 @@
 use uuid::Uuid;
 
+use crate::modes::bound_param::{Kind, ParamKind};
 use crate::modes::reaper_fx_adapters::FxAdapterTyped;
 use crate::modes::widget::EncoderTurn;
 use crate::track;
@@ -7,27 +8,65 @@ use rotary_enum_derive::RotaryEnum;
 
 pub const FX_NAME: &str = "VST: ReaEQ (Cockos)";
 
+pub type FreqLowShelf = f32;
+
+pub type GainLowShelf = f32;
+
+pub type BWLowShelf = f32;
+
+pub type FreqBand2 = f32;
+
+pub type GainBand2 = f32;
+
+pub type BWBand2 = f32;
+
+pub type FreqBand3 = f32;
+
+pub type GainBand3 = f32;
+
+pub type BWBand3 = f32;
+
+pub type FreqHighShelf4 = f32;
+
+pub type GainHighShelf4 = f32;
+
+pub type BWHighShelf4 = f32;
+
+pub type FreqHighPass5 = f32;
+
+pub type GainHighPass5 = f32;
+
+pub type BWHighPass5 = f32;
+
+pub type GlobalGain = f32;
+
+pub type Bypass = f32;
+
+pub type Wet = f32;
+
+pub type Delta = f32;
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Param {
-    FreqLowShelf(f32),
-    GainLowShelf(f32),
-    BWLowShelf(f32),
-    FreqBand2(f32),
-    GainBand2(f32),
-    BWBand2(f32),
-    FreqBand3(f32),
-    GainBand3(f32),
-    BWBand3(f32),
-    FreqHighShelf4(f32),
-    GainHighShelf4(f32),
-    BWHighShelf4(f32),
-    FreqHighPass5(f32),
-    GainHighPass5(f32),
-    BWHighPass5(f32),
-    GlobalGain(f32),
-    Bypass(f32),
-    Wet(f32),
-    Delta(f32),
+    FreqLowShelf(FreqLowShelf),
+    GainLowShelf(GainLowShelf),
+    BWLowShelf(BWLowShelf),
+    FreqBand2(FreqBand2),
+    GainBand2(GainBand2),
+    BWBand2(BWBand2),
+    FreqBand3(FreqBand3),
+    GainBand3(GainBand3),
+    BWBand3(BWBand3),
+    FreqHighShelf4(FreqHighShelf4),
+    GainHighShelf4(GainHighShelf4),
+    BWHighShelf4(BWHighShelf4),
+    FreqHighPass5(FreqHighPass5),
+    GainHighPass5(GainHighPass5),
+    BWHighPass5(BWHighPass5),
+    GlobalGain(GlobalGain),
+    Bypass(Bypass),
+    Wet(Wet),
+    Delta(Delta),
 }
 pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::TrackMsg {
     match param {

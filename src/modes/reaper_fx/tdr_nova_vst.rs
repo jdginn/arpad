@@ -1,11 +1,72 @@
 use uuid::Uuid;
 
+use crate::modes::bound_param::{Kind, ParamKind};
 use crate::modes::reaper_fx_adapters::FxAdapterTyped;
 use crate::modes::widget::EncoderTurn;
 use crate::track;
 use rotary_enum_derive::RotaryEnum;
 
 pub const FX_NAME: &str = "VST3: TDR Nova (Tokyo Dawn Labs)";
+
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
+pub enum Band1Selected {
+    On,
+    Off,
+}
+impl Band1Selected {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+impl Kind for Band1Selected {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Toggle
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
+pub enum Band1Active {
+    On,
+    Off,
+}
+impl Band1Active {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+impl Kind for Band1Active {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Toggle
+    }
+}
+
+pub type Band1Gain = f32;
+
+pub type Band1Q = f32;
+
+pub type Band1Frequency = f32;
 
 #[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum Band1Type {
@@ -29,6 +90,12 @@ impl Band1Type {
             2 => Some(Self::HighS),
             _ => None,
         }
+    }
+}
+
+impl Kind for Band1Type {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Enum
     }
 }
 
@@ -57,6 +124,107 @@ impl Band1Dyn {
     }
 }
 
+impl Kind for Band1Dyn {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Enum
+    }
+}
+
+pub type Band1Threshold = f32;
+
+pub type Band1Ratio = f32;
+
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
+pub enum Band1Split {
+    On,
+    Off,
+}
+impl Band1Split {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+impl Kind for Band1Split {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Toggle
+    }
+}
+
+pub type Band1Attack = f32;
+
+pub type Band1Release = f32;
+
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
+pub enum Band2Selected {
+    On,
+    Off,
+}
+impl Band2Selected {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+impl Kind for Band2Selected {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Toggle
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
+pub enum Band2Active {
+    On,
+    Off,
+}
+impl Band2Active {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+impl Kind for Band2Active {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Toggle
+    }
+}
+
+pub type Band2Gain = f32;
+
+pub type Band2Q = f32;
+
+pub type Band2Frequency = f32;
+
 #[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum Band2Type {
     LowS,
@@ -79,6 +247,12 @@ impl Band2Type {
             2 => Some(Self::HighS),
             _ => None,
         }
+    }
+}
+
+impl Kind for Band2Type {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Enum
     }
 }
 
@@ -107,6 +281,107 @@ impl Band2Dyn {
     }
 }
 
+impl Kind for Band2Dyn {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Enum
+    }
+}
+
+pub type Band2Threshold = f32;
+
+pub type Band2Ratio = f32;
+
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
+pub enum Band2Split {
+    On,
+    Off,
+}
+impl Band2Split {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+impl Kind for Band2Split {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Toggle
+    }
+}
+
+pub type Band2Attack = f32;
+
+pub type Band2Release = f32;
+
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
+pub enum Band3Selected {
+    On,
+    Off,
+}
+impl Band3Selected {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+impl Kind for Band3Selected {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Toggle
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
+pub enum Band3Active {
+    On,
+    Off,
+}
+impl Band3Active {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+impl Kind for Band3Active {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Toggle
+    }
+}
+
+pub type Band3Gain = f32;
+
+pub type Band3Q = f32;
+
+pub type Band3Frequency = f32;
+
 #[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum Band3Type {
     LowS,
@@ -129,6 +404,12 @@ impl Band3Type {
             2 => Some(Self::HighS),
             _ => None,
         }
+    }
+}
+
+impl Kind for Band3Type {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Enum
     }
 }
 
@@ -157,6 +438,107 @@ impl Band3Dyn {
     }
 }
 
+impl Kind for Band3Dyn {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Enum
+    }
+}
+
+pub type Band3Threshold = f32;
+
+pub type Band3Ratio = f32;
+
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
+pub enum Band3Split {
+    On,
+    Off,
+}
+impl Band3Split {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+impl Kind for Band3Split {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Toggle
+    }
+}
+
+pub type Band3Attack = f32;
+
+pub type Band3Release = f32;
+
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
+pub enum Band4Selected {
+    On,
+    Off,
+}
+impl Band4Selected {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+impl Kind for Band4Selected {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Toggle
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
+pub enum Band4Active {
+    On,
+    Off,
+}
+impl Band4Active {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+impl Kind for Band4Active {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Toggle
+    }
+}
+
+pub type Band4Gain = f32;
+
+pub type Band4Q = f32;
+
+pub type Band4Frequency = f32;
+
 #[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum Band4Type {
     LowS,
@@ -179,6 +561,12 @@ impl Band4Type {
             2 => Some(Self::HighS),
             _ => None,
         }
+    }
+}
+
+impl Kind for Band4Type {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Enum
     }
 }
 
@@ -206,6 +594,103 @@ impl Band4Dyn {
         }
     }
 }
+
+impl Kind for Band4Dyn {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Enum
+    }
+}
+
+pub type Band4Threshold = f32;
+
+pub type Band4Ratio = f32;
+
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
+pub enum Band4Split {
+    On,
+    Off,
+}
+impl Band4Split {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+impl Kind for Band4Split {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Toggle
+    }
+}
+
+pub type Band4Attack = f32;
+
+pub type Band4Release = f32;
+
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
+pub enum HPSelected {
+    On,
+    Off,
+}
+impl HPSelected {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+impl Kind for HPSelected {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Toggle
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
+pub enum HPActive {
+    On,
+    Off,
+}
+impl HPActive {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+impl Kind for HPActive {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Toggle
+    }
+}
+
+pub type HPFrequency = f32;
 
 #[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum HPType {
@@ -235,6 +720,68 @@ impl HPType {
     }
 }
 
+impl Kind for HPType {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Enum
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
+pub enum LPSelected {
+    On,
+    Off,
+}
+impl LPSelected {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+impl Kind for LPSelected {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Toggle
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
+pub enum LPActive {
+    On,
+    Off,
+}
+impl LPActive {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+impl Kind for LPActive {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Toggle
+    }
+}
+
+pub type LPFrequency = f32;
+
 #[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum LPType {
     _6dBOct,
@@ -263,6 +810,134 @@ impl LPType {
     }
 }
 
+impl Kind for LPType {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Enum
+    }
+}
+
+pub type WideBandGain = f32;
+
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
+pub enum WideBandDyn {
+    On,
+    Off,
+}
+impl WideBandDyn {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+impl Kind for WideBandDyn {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Toggle
+    }
+}
+
+pub type WideBandThreshold = f32;
+
+pub type WideBandRatio = f32;
+
+pub type WideBandAttack = f32;
+
+pub type WideBandRelease = f32;
+
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
+pub enum MasterBypass {
+    On,
+    Off,
+}
+impl MasterBypass {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+impl Kind for MasterBypass {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Toggle
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
+pub enum DynamicDelta {
+    On,
+    Off,
+}
+impl DynamicDelta {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+impl Kind for DynamicDelta {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Toggle
+    }
+}
+
+pub type DryMix = f32;
+
+pub type OutputGain = f32;
+
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
+pub enum EQAutoGain {
+    On,
+    Off,
+}
+impl EQAutoGain {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+impl Kind for EQAutoGain {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Toggle
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum Quality {
     Eco,
@@ -285,6 +960,12 @@ impl Quality {
             2 => Some(Self::Precise2),
             _ => None,
         }
+    }
+}
+
+impl Kind for Quality {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Enum
     }
 }
 
@@ -325,6 +1006,12 @@ impl Channels {
     }
 }
 
+impl Kind for Channels {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Enum
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum AnalyzerMode {
     AnalyzerIn,
@@ -356,6 +1043,66 @@ impl AnalyzerMode {
     }
 }
 
+impl Kind for AnalyzerMode {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Enum
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
+pub enum DisplayEQRange {
+    _24DB,
+    _12DB,
+}
+impl DisplayEQRange {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::_24DB => 0f32,
+            Self::_12DB => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::_24DB
+        } else {
+            Self::_12DB
+        }
+    }
+}
+
+impl Kind for DisplayEQRange {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Toggle
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
+pub enum DisplayFFTFloor {
+    _96DB,
+    _48DB,
+}
+impl DisplayFFTFloor {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::_96DB => 0f32,
+            Self::_48DB => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::_96DB
+        } else {
+            Self::_48DB
+        }
+    }
+}
+
+impl Kind for DisplayFFTFloor {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Toggle
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum SidechainMode {
     IntSC,
@@ -381,6 +1128,12 @@ impl SidechainMode {
     }
 }
 
+impl Kind for SidechainMode {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Enum
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum AnalyzerSpeed {
     Fast,
@@ -403,6 +1156,39 @@ impl AnalyzerSpeed {
             2 => Some(Self::Original),
             _ => None,
         }
+    }
+}
+
+impl Kind for AnalyzerSpeed {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Enum
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
+pub enum Solo {
+    On,
+    Off,
+}
+impl Solo {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+impl Kind for Solo {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Toggle
     }
 }
 
@@ -641,557 +1427,86 @@ impl Program {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
-pub enum Band1Selected {
-    On,
-    Off,
-}
-impl Band1Selected {
-    pub fn to_raw(self) -> f32 {
-        match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
-        }
-    }
-    pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
-            Self::On
-        } else {
-            Self::Off
-        }
+impl Kind for Program {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Enum
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
-pub enum Band1Active {
-    On,
-    Off,
-}
-impl Band1Active {
-    pub fn to_raw(self) -> f32 {
-        match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
-        }
-    }
-    pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
-            Self::On
-        } else {
-            Self::Off
-        }
-    }
-}
+pub type Bypass = f32;
 
-#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
-pub enum Band1Split {
-    On,
-    Off,
-}
-impl Band1Split {
-    pub fn to_raw(self) -> f32 {
-        match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
-        }
-    }
-    pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
-            Self::On
-        } else {
-            Self::Off
-        }
-    }
-}
+pub type Wet = f32;
 
-#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
-pub enum Band2Selected {
-    On,
-    Off,
-}
-impl Band2Selected {
-    pub fn to_raw(self) -> f32 {
-        match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
-        }
-    }
-    pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
-            Self::On
-        } else {
-            Self::Off
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
-pub enum Band2Active {
-    On,
-    Off,
-}
-impl Band2Active {
-    pub fn to_raw(self) -> f32 {
-        match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
-        }
-    }
-    pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
-            Self::On
-        } else {
-            Self::Off
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
-pub enum Band2Split {
-    On,
-    Off,
-}
-impl Band2Split {
-    pub fn to_raw(self) -> f32 {
-        match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
-        }
-    }
-    pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
-            Self::On
-        } else {
-            Self::Off
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
-pub enum Band3Selected {
-    On,
-    Off,
-}
-impl Band3Selected {
-    pub fn to_raw(self) -> f32 {
-        match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
-        }
-    }
-    pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
-            Self::On
-        } else {
-            Self::Off
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
-pub enum Band3Active {
-    On,
-    Off,
-}
-impl Band3Active {
-    pub fn to_raw(self) -> f32 {
-        match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
-        }
-    }
-    pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
-            Self::On
-        } else {
-            Self::Off
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
-pub enum Band3Split {
-    On,
-    Off,
-}
-impl Band3Split {
-    pub fn to_raw(self) -> f32 {
-        match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
-        }
-    }
-    pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
-            Self::On
-        } else {
-            Self::Off
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
-pub enum Band4Selected {
-    On,
-    Off,
-}
-impl Band4Selected {
-    pub fn to_raw(self) -> f32 {
-        match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
-        }
-    }
-    pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
-            Self::On
-        } else {
-            Self::Off
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
-pub enum Band4Active {
-    On,
-    Off,
-}
-impl Band4Active {
-    pub fn to_raw(self) -> f32 {
-        match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
-        }
-    }
-    pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
-            Self::On
-        } else {
-            Self::Off
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
-pub enum Band4Split {
-    On,
-    Off,
-}
-impl Band4Split {
-    pub fn to_raw(self) -> f32 {
-        match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
-        }
-    }
-    pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
-            Self::On
-        } else {
-            Self::Off
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
-pub enum HPSelected {
-    On,
-    Off,
-}
-impl HPSelected {
-    pub fn to_raw(self) -> f32 {
-        match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
-        }
-    }
-    pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
-            Self::On
-        } else {
-            Self::Off
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
-pub enum HPActive {
-    On,
-    Off,
-}
-impl HPActive {
-    pub fn to_raw(self) -> f32 {
-        match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
-        }
-    }
-    pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
-            Self::On
-        } else {
-            Self::Off
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
-pub enum LPSelected {
-    On,
-    Off,
-}
-impl LPSelected {
-    pub fn to_raw(self) -> f32 {
-        match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
-        }
-    }
-    pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
-            Self::On
-        } else {
-            Self::Off
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
-pub enum LPActive {
-    On,
-    Off,
-}
-impl LPActive {
-    pub fn to_raw(self) -> f32 {
-        match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
-        }
-    }
-    pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
-            Self::On
-        } else {
-            Self::Off
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
-pub enum WideBandDyn {
-    On,
-    Off,
-}
-impl WideBandDyn {
-    pub fn to_raw(self) -> f32 {
-        match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
-        }
-    }
-    pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
-            Self::On
-        } else {
-            Self::Off
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
-pub enum MasterBypass {
-    On,
-    Off,
-}
-impl MasterBypass {
-    pub fn to_raw(self) -> f32 {
-        match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
-        }
-    }
-    pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
-            Self::On
-        } else {
-            Self::Off
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
-pub enum DynamicDelta {
-    On,
-    Off,
-}
-impl DynamicDelta {
-    pub fn to_raw(self) -> f32 {
-        match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
-        }
-    }
-    pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
-            Self::On
-        } else {
-            Self::Off
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
-pub enum EQAutoGain {
-    On,
-    Off,
-}
-impl EQAutoGain {
-    pub fn to_raw(self) -> f32 {
-        match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
-        }
-    }
-    pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
-            Self::On
-        } else {
-            Self::Off
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
-pub enum DisplayEQRange {
-    _24DB,
-    _12DB,
-}
-impl DisplayEQRange {
-    pub fn to_raw(self) -> f32 {
-        match self {
-            Self::_24DB => 0f32,
-            Self::_12DB => 1f32,
-        }
-    }
-    pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
-            Self::_24DB
-        } else {
-            Self::_12DB
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
-pub enum DisplayFFTFloor {
-    _96DB,
-    _48DB,
-}
-impl DisplayFFTFloor {
-    pub fn to_raw(self) -> f32 {
-        match self {
-            Self::_96DB => 0f32,
-            Self::_48DB => 1f32,
-        }
-    }
-    pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
-            Self::_96DB
-        } else {
-            Self::_48DB
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
-pub enum Solo {
-    On,
-    Off,
-}
-impl Solo {
-    pub fn to_raw(self) -> f32 {
-        match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
-        }
-    }
-    pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
-            Self::On
-        } else {
-            Self::Off
-        }
-    }
-}
+pub type Delta = f32;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Param {
     Band1Selected(Band1Selected),
     Band1Active(Band1Active),
-    Band1Gain(f32),
-    Band1Q(f32),
-    Band1Frequency(f32),
+    Band1Gain(Band1Gain),
+    Band1Q(Band1Q),
+    Band1Frequency(Band1Frequency),
     Band1Type(Band1Type),
     Band1Dyn(Band1Dyn),
-    Band1Threshold(f32),
-    Band1Ratio(f32),
+    Band1Threshold(Band1Threshold),
+    Band1Ratio(Band1Ratio),
     Band1Split(Band1Split),
-    Band1Attack(f32),
-    Band1Release(f32),
+    Band1Attack(Band1Attack),
+    Band1Release(Band1Release),
     Band2Selected(Band2Selected),
     Band2Active(Band2Active),
-    Band2Gain(f32),
-    Band2Q(f32),
-    Band2Frequency(f32),
+    Band2Gain(Band2Gain),
+    Band2Q(Band2Q),
+    Band2Frequency(Band2Frequency),
     Band2Type(Band2Type),
     Band2Dyn(Band2Dyn),
-    Band2Threshold(f32),
-    Band2Ratio(f32),
+    Band2Threshold(Band2Threshold),
+    Band2Ratio(Band2Ratio),
     Band2Split(Band2Split),
-    Band2Attack(f32),
-    Band2Release(f32),
+    Band2Attack(Band2Attack),
+    Band2Release(Band2Release),
     Band3Selected(Band3Selected),
     Band3Active(Band3Active),
-    Band3Gain(f32),
-    Band3Q(f32),
-    Band3Frequency(f32),
+    Band3Gain(Band3Gain),
+    Band3Q(Band3Q),
+    Band3Frequency(Band3Frequency),
     Band3Type(Band3Type),
     Band3Dyn(Band3Dyn),
-    Band3Threshold(f32),
-    Band3Ratio(f32),
+    Band3Threshold(Band3Threshold),
+    Band3Ratio(Band3Ratio),
     Band3Split(Band3Split),
-    Band3Attack(f32),
-    Band3Release(f32),
+    Band3Attack(Band3Attack),
+    Band3Release(Band3Release),
     Band4Selected(Band4Selected),
     Band4Active(Band4Active),
-    Band4Gain(f32),
-    Band4Q(f32),
-    Band4Frequency(f32),
+    Band4Gain(Band4Gain),
+    Band4Q(Band4Q),
+    Band4Frequency(Band4Frequency),
     Band4Type(Band4Type),
     Band4Dyn(Band4Dyn),
-    Band4Threshold(f32),
-    Band4Ratio(f32),
+    Band4Threshold(Band4Threshold),
+    Band4Ratio(Band4Ratio),
     Band4Split(Band4Split),
-    Band4Attack(f32),
-    Band4Release(f32),
+    Band4Attack(Band4Attack),
+    Band4Release(Band4Release),
     HPSelected(HPSelected),
     HPActive(HPActive),
-    HPFrequency(f32),
+    HPFrequency(HPFrequency),
     HPType(HPType),
     LPSelected(LPSelected),
     LPActive(LPActive),
-    LPFrequency(f32),
+    LPFrequency(LPFrequency),
     LPType(LPType),
-    WideBandGain(f32),
+    WideBandGain(WideBandGain),
     WideBandDyn(WideBandDyn),
-    WideBandThreshold(f32),
-    WideBandRatio(f32),
-    WideBandAttack(f32),
-    WideBandRelease(f32),
+    WideBandThreshold(WideBandThreshold),
+    WideBandRatio(WideBandRatio),
+    WideBandAttack(WideBandAttack),
+    WideBandRelease(WideBandRelease),
     MasterBypass(MasterBypass),
     DynamicDelta(DynamicDelta),
-    DryMix(f32),
-    OutputGain(f32),
+    DryMix(DryMix),
+    OutputGain(OutputGain),
     EQAutoGain(EQAutoGain),
     Quality(Quality),
     Channels(Channels),
@@ -1202,9 +1517,9 @@ pub enum Param {
     AnalyzerSpeed(AnalyzerSpeed),
     Solo(Solo),
     Program(Program),
-    Bypass(f32),
-    Wet(f32),
-    Delta(f32),
+    Bypass(Bypass),
+    Wet(Wet),
+    Delta(Delta),
 }
 pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::TrackMsg {
     match param {

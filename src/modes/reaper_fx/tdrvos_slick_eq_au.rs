@@ -1,11 +1,78 @@
 use uuid::Uuid;
 
+use crate::modes::bound_param::{Kind, ParamKind};
 use crate::modes::reaper_fx_adapters::FxAdapterTyped;
 use crate::modes::widget::EncoderTurn;
 use crate::track;
 use rotary_enum_derive::RotaryEnum;
 
 pub const FX_NAME: &str = "AU: TDR VOS SlickEQ (Tokyo Dawn Labs)";
+
+pub type LOWGain = f32;
+
+pub type LOWFreq = f32;
+
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
+pub enum LOWShape {
+    On,
+    Off,
+}
+impl LOWShape {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+impl Kind for LOWShape {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Toggle
+    }
+}
+
+pub type MIDGain = f32;
+
+pub type MIDFreq = f32;
+
+pub type HIGHGain = f32;
+
+pub type HIGHFreq = f32;
+
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
+pub enum HIGHShape {
+    On,
+    Off,
+}
+impl HIGHShape {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+impl Kind for HIGHShape {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Toggle
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum EQModel {
@@ -35,6 +102,41 @@ impl EQModel {
     }
 }
 
+impl Kind for EQModel {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Enum
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
+pub enum EQSat {
+    On,
+    Off,
+}
+impl EQSat {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+impl Kind for EQSat {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Toggle
+    }
+}
+
+pub type HPFreq = f32;
+
 #[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum OUTStage {
     Linear,
@@ -63,6 +165,43 @@ impl OUTStage {
             4 => Some(Self::Funky),
             _ => None,
         }
+    }
+}
+
+impl Kind for OUTStage {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Enum
+    }
+}
+
+pub type OUTDrive = f32;
+
+pub type OUTGain = f32;
+
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
+pub enum Bypass {
+    On,
+    Off,
+}
+impl Bypass {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+impl Kind for Bypass {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Toggle
     }
 }
 
@@ -100,6 +239,120 @@ impl Mode {
     }
 }
 
+impl Kind for Mode {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Enum
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
+pub enum LOWBypass {
+    On,
+    Off,
+}
+impl LOWBypass {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+impl Kind for LOWBypass {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Toggle
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
+pub enum MIDBypass {
+    On,
+    Off,
+}
+impl MIDBypass {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+impl Kind for MIDBypass {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Toggle
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
+pub enum HIGHBypass {
+    On,
+    Off,
+}
+impl HIGHBypass {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+impl Kind for HIGHBypass {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Toggle
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
+pub enum AutoGain {
+    On,
+    Off,
+}
+impl AutoGain {
+    pub fn to_raw(self) -> f32 {
+        match self {
+            Self::On => 0f32,
+            Self::Off => 1f32,
+        }
+    }
+    pub fn from_raw(value: f32) -> Self {
+        if value >= 0.5f32 {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
+impl Kind for AutoGain {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Toggle
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum Quality {
     Full,
@@ -125,190 +378,34 @@ impl Quality {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
-pub enum LOWShape {
-    On,
-    Off,
-}
-impl LOWShape {
-    pub fn to_raw(self) -> f32 {
-        match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
-        }
-    }
-    pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
-            Self::On
-        } else {
-            Self::Off
-        }
+impl Kind for Quality {
+    fn kind(&self) -> ParamKind {
+        ParamKind::Enum
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
-pub enum HIGHShape {
-    On,
-    Off,
-}
-impl HIGHShape {
-    pub fn to_raw(self) -> f32 {
-        match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
-        }
-    }
-    pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
-            Self::On
-        } else {
-            Self::Off
-        }
-    }
-}
+pub type Bypass2 = f32;
 
-#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
-pub enum EQSat {
-    On,
-    Off,
-}
-impl EQSat {
-    pub fn to_raw(self) -> f32 {
-        match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
-        }
-    }
-    pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
-            Self::On
-        } else {
-            Self::Off
-        }
-    }
-}
+pub type Wet = f32;
 
-#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
-pub enum Bypass {
-    On,
-    Off,
-}
-impl Bypass {
-    pub fn to_raw(self) -> f32 {
-        match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
-        }
-    }
-    pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
-            Self::On
-        } else {
-            Self::Off
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
-pub enum LOWBypass {
-    On,
-    Off,
-}
-impl LOWBypass {
-    pub fn to_raw(self) -> f32 {
-        match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
-        }
-    }
-    pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
-            Self::On
-        } else {
-            Self::Off
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
-pub enum MIDBypass {
-    On,
-    Off,
-}
-impl MIDBypass {
-    pub fn to_raw(self) -> f32 {
-        match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
-        }
-    }
-    pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
-            Self::On
-        } else {
-            Self::Off
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
-pub enum HIGHBypass {
-    On,
-    Off,
-}
-impl HIGHBypass {
-    pub fn to_raw(self) -> f32 {
-        match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
-        }
-    }
-    pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
-            Self::On
-        } else {
-            Self::Off
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
-pub enum AutoGain {
-    On,
-    Off,
-}
-impl AutoGain {
-    pub fn to_raw(self) -> f32 {
-        match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
-        }
-    }
-    pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
-            Self::On
-        } else {
-            Self::Off
-        }
-    }
-}
+pub type Delta = f32;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Param {
-    LOWGain(f32),
-    LOWFreq(f32),
+    LOWGain(LOWGain),
+    LOWFreq(LOWFreq),
     LOWShape(LOWShape),
-    MIDGain(f32),
-    MIDFreq(f32),
-    HIGHGain(f32),
-    HIGHFreq(f32),
+    MIDGain(MIDGain),
+    MIDFreq(MIDFreq),
+    HIGHGain(HIGHGain),
+    HIGHFreq(HIGHFreq),
     HIGHShape(HIGHShape),
     EQModel(EQModel),
     EQSat(EQSat),
-    HPFreq(f32),
+    HPFreq(HPFreq),
     OUTStage(OUTStage),
-    OUTDrive(f32),
-    OUTGain(f32),
+    OUTDrive(OUTDrive),
+    OUTGain(OUTGain),
     Bypass(Bypass),
     Mode(Mode),
     LOWBypass(LOWBypass),
@@ -316,9 +413,9 @@ pub enum Param {
     HIGHBypass(HIGHBypass),
     AutoGain(AutoGain),
     Quality(Quality),
-    Bypass2(f32),
-    Wet(f32),
-    Delta(f32),
+    Bypass2(Bypass2),
+    Wet(Wet),
+    Delta(Delta),
 }
 pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::TrackMsg {
     match param {

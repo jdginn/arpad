@@ -440,80 +440,110 @@ fn write_name_fn(code: &mut String, yaml_fx: &Fx) {
     writeln!(code, "pub const FX_NAME: &str = {:?};\n", yaml_fx.fx_name).unwrap();
 }
 
-fn write_param_enums_for_presumed_enums(code: &mut String, yaml_fx: &Fx) {
-    for param in &yaml_fx.params {
-        if let ParamKind::Enum {
-            enum_name,
-            variants,
-        } = &param.kind
-        {
-            writeln!(code, "#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]").unwrap();
-            writeln!(code, "pub enum {} {{", enum_name).unwrap();
-            for v in variants {
-                writeln!(code, "    {},", v.repr).unwrap();
-            }
-            writeln!(code, "}}").unwrap();
+fn write_param_type_for_continuous(code: &mut String, param: &FxParam) {
+    // writeln!(code, "#[derive(Debug, Clone, Copy, PartialEq)]").unwrap();
+    writeln!(code, "pub type {} = f32;", param.repr).unwrap();
+    writeln!(code, "").unwrap();
+    // writeln!(code, "impl Kind for {} {{", param.repr).unwrap();
+    // writeln!(code, "    fn kind(&self) -> ParamKind {{").unwrap();
+    // writeln!(code, "        ParamKind::Continuous").unwrap();
+    // writeln!(code, "    }}").unwrap();
+    // writeln!(code, "}}").unwrap();
+    // writeln!(code, "").unwrap();
+}
 
-            writeln!(code, "impl {} {{", enum_name).unwrap();
-            writeln!(code, "pub fn to_raw(self) -> f32 {{").unwrap();
-            writeln!(code, "    match self {{").unwrap();
-            for v in variants {
-                writeln!(code, "        Self::{} => {}f32,", v.repr, v.raw_index).unwrap();
-            }
-            writeln!(code, "    }}").unwrap();
-            writeln!(code, "}}").unwrap();
-
-            writeln!(code, "pub fn from_raw(value: f32) -> Option<Self> {{").unwrap();
-            writeln!(code, "    let rounded = value.round() as isize;").unwrap();
-            writeln!(code, "    match rounded {{").unwrap();
-            for v in variants {
-                writeln!(
-                    code,
-                    "        {} => Some(Self::{}),",
-                    v.raw_index as isize, v.repr
-                )
-                .unwrap();
-            }
-            writeln!(code, "        _ => None,").unwrap();
-            writeln!(code, "    }}").unwrap();
-            writeln!(code, "}}").unwrap();
-            writeln!(code, "}}\n").unwrap();
+fn write_param_enums_for_enum(code: &mut String, param: &FxParam) {
+    if let ParamKind::Enum {
+        enum_name,
+        variants,
+    } = &param.kind
+    {
+        writeln!(code, "#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]").unwrap();
+        writeln!(code, "pub enum {} {{", enum_name).unwrap();
+        for v in variants {
+            writeln!(code, "    {},", v.repr).unwrap();
         }
+        writeln!(code, "}}").unwrap();
+
+        writeln!(code, "impl {} {{", enum_name).unwrap();
+        writeln!(code, "pub fn to_raw(self) -> f32 {{").unwrap();
+        writeln!(code, "    match self {{").unwrap();
+        for v in variants {
+            writeln!(code, "        Self::{} => {}f32,", v.repr, v.raw_index).unwrap();
+        }
+        writeln!(code, "    }}").unwrap();
+        writeln!(code, "}}").unwrap();
+
+        writeln!(code, "pub fn from_raw(value: f32) -> Option<Self> {{").unwrap();
+        writeln!(code, "    let rounded = value.round() as isize;").unwrap();
+        writeln!(code, "    match rounded {{").unwrap();
+        for v in variants {
+            writeln!(
+                code,
+                "        {} => Some(Self::{}),",
+                v.raw_index as isize, v.repr
+            )
+            .unwrap();
+        }
+        writeln!(code, "        _ => None,").unwrap();
+        writeln!(code, "    }}").unwrap();
+        writeln!(code, "}}").unwrap();
+        writeln!(code, "}}\n").unwrap();
+        writeln!(code, "impl Kind for {} {{", enum_name).unwrap();
+        writeln!(code, "    fn kind(&self) -> ParamKind {{").unwrap();
+        writeln!(code, "        ParamKind::Enum").unwrap();
+        writeln!(code, "    }}").unwrap();
+        writeln!(code, "}}").unwrap();
+        writeln!(code, "").unwrap();
     }
 }
 
-fn write_param_enums_for_toggle(code: &mut String, yaml_fx: &Fx) {
+fn write_param_enums_for_toggle(code: &mut String, param: &FxParam) {
+    if let ParamKind::Toggle {
+        enum_name,
+        true_repr,
+        false_repr,
+    } = &param.kind
+    {
+        writeln!(code, "#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]").unwrap();
+        writeln!(code, "pub enum {} {{", enum_name).unwrap();
+        writeln!(code, "    {},", true_repr).unwrap();
+        writeln!(code, "    {},", false_repr).unwrap();
+        writeln!(code, "}}").unwrap();
+
+        writeln!(code, "impl {} {{", enum_name).unwrap();
+        writeln!(code, "pub fn to_raw(self) -> f32 {{").unwrap();
+        writeln!(code, "    match self {{").unwrap();
+        writeln!(code, "        Self::{} => {}f32,", true_repr, param.min).unwrap();
+        writeln!(code, "        Self::{} => {}f32,", false_repr, param.max).unwrap();
+        writeln!(code, "    }}").unwrap();
+        writeln!(code, "}}").unwrap();
+
+        writeln!(code, "pub fn from_raw(value: f32) -> Self {{").unwrap();
+        let midpoint = (param.min + param.max) / 2.0;
+        writeln!(
+            code,
+            "    if value >= {}f32 {{ Self::{} }} else {{ Self::{} }}",
+            midpoint, true_repr, false_repr,
+        )
+        .unwrap();
+        writeln!(code, "}}").unwrap();
+        writeln!(code, "}}\n").unwrap();
+        writeln!(code, "impl Kind for {} {{", enum_name).unwrap();
+        writeln!(code, "    fn kind(&self) -> ParamKind {{").unwrap();
+        writeln!(code, "        ParamKind::Toggle").unwrap();
+        writeln!(code, "    }}").unwrap();
+        writeln!(code, "}}").unwrap();
+        writeln!(code, "").unwrap();
+    }
+}
+
+fn write_param_types(code: &mut String, yaml_fx: &Fx) {
     for param in &yaml_fx.params {
-        if let ParamKind::Toggle {
-            enum_name,
-            true_repr,
-            false_repr,
-        } = &param.kind
-        {
-            writeln!(code, "#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]").unwrap();
-            writeln!(code, "pub enum {} {{", enum_name).unwrap();
-            writeln!(code, "    {},", true_repr).unwrap();
-            writeln!(code, "    {},", false_repr).unwrap();
-            writeln!(code, "}}").unwrap();
-
-            writeln!(code, "impl {} {{", enum_name).unwrap();
-            writeln!(code, "pub fn to_raw(self) -> f32 {{").unwrap();
-            writeln!(code, "    match self {{").unwrap();
-            writeln!(code, "        Self::{} => {}f32,", true_repr, param.min).unwrap();
-            writeln!(code, "        Self::{} => {}f32,", false_repr, param.max).unwrap();
-            writeln!(code, "    }}").unwrap();
-            writeln!(code, "}}").unwrap();
-
-            writeln!(code, "pub fn from_raw(value: f32) -> Self {{").unwrap();
-            let midpoint = (param.min + param.max) / 2.0;
-            writeln!(
-                code,
-                "    if value >= {}f32 {{ Self::{} }} else {{ Self::{} }}",
-                midpoint, true_repr, false_repr,
-            )
-            .unwrap();
-            writeln!(code, "}}").unwrap();
-            writeln!(code, "}}\n").unwrap();
+        match &param.kind {
+            ParamKind::Continuous => write_param_type_for_continuous(code, param),
+            ParamKind::Toggle { .. } => write_param_enums_for_toggle(code, param),
+            ParamKind::Enum { .. } => write_param_enums_for_enum(code, param),
         }
     }
 }
@@ -526,7 +556,7 @@ fn write_param_enum(code: &mut String, yaml_fx: &Fx) {
         let ty = match &param.kind {
             ParamKind::Toggle { enum_name, .. } => enum_name.to_string(),
             ParamKind::Enum { enum_name, .. } => enum_name.clone(),
-            ParamKind::Continuous => "f32".to_string(),
+            ParamKind::Continuous => param.repr.to_string(),
         };
         writeln!(code, "{}({}),", param.repr, ty).unwrap();
     }
@@ -678,6 +708,7 @@ fn write_imports(code: &mut String) {
     writeln!(code, "use rotary_enum_derive::RotaryEnum;").unwrap();
     writeln!(code, "use crate::modes::widget::EncoderTurn;").unwrap();
     writeln!(code, "use crate::track;").unwrap();
+    writeln!(code, "use crate::modes::bound_param::{{Kind, ParamKind}};").unwrap();
 }
 
 fn write_fx_file_content(yaml_fx: &Fx) -> String {
@@ -688,8 +719,7 @@ fn write_fx_file_content(yaml_fx: &Fx) -> String {
     // same body you currently emit inside module, but now at file scope
     write_name_fn(&mut code, yaml_fx);
     writeln!(code).unwrap();
-    write_param_enums_for_presumed_enums(&mut code, yaml_fx);
-    write_param_enums_for_toggle(&mut code, yaml_fx);
+    write_param_types(&mut code, yaml_fx);
     write_param_enum(&mut code, yaml_fx);
     write_encode_trackmsg(&mut code, yaml_fx);
     write_decode_trackmsg(&mut code, yaml_fx);
