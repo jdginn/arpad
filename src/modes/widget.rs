@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use crate::midi::v1m;
 use crate::midi::v1m::EncoderRingMode::FromLeft;
-use crate::modes::bound_param::BoundParam;
+use crate::modes::bound_param::{BoundParam, Formatted};
 use crate::modes::color::{BLACK, RgbColor};
 use crate::modes::timer_scheduler::SchedulerCmd;
 
@@ -267,6 +267,37 @@ pub trait Widget {
         let _ = snapshot;
         None
     }
+
+    fn maybe_apply_formatted(
+        &mut self,
+        outcome: UpstreamOutcome,
+        param: &dyn Formatted,
+        target_line: DisplayElement,
+        duration: Duration,
+    ) -> UpstreamOutcome {
+        if let Some(formatted) = param.formatted() {
+            self.set_line1(Disp::Normal, &formatted);
+            let dirty = match target_line {
+                // TODO: doesn't support shift-only behavior yet
+                DisplayElement::Line1Normal => Dirty::LINE1,
+                DisplayElement::Line2Normal => Dirty::LINE2,
+                _ => Dirty::NONE,
+            };
+            let scheduled_msg = match target_line {
+                DisplayElement::Line1Normal => {
+                    self.set_line1_ephemeral(Disp::Normal, &formatted, duration)
+                }
+                DisplayElement::Line2Normal => {
+                    self.set_line2_ephemeral(Disp::Normal, &formatted, duration)
+                }
+                _ => Vec::new(),
+            };
+            outcome.clone().dirty(dirty).schedule_msgs(scheduled_msg)
+        } else {
+            outcome
+        }
+    }
+
     fn handle_message_from_upstream(&mut self, msg: Self::UpstreamMsg) -> UpstreamOutcome {
         let _ = msg;
         UpstreamOutcome::default()

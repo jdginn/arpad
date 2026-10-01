@@ -1,3 +1,7 @@
+pub trait Formatted {
+    fn formatted(&self) -> Option<String>;
+}
+
 /// A parameter value with optional formatted display.
 /// Raw can go upstream; Formatted is display-only.
 #[derive(Clone, Debug, PartialEq)]
@@ -15,10 +19,13 @@ impl<P> BoundParam<P> {
     }
 
     pub fn with_formatted(raw: P, formatted: Option<String>) -> Self {
-        BoundParam {
-            raw,
-            formatted: formatted,
-        }
+        BoundParam { raw, formatted }
+    }
+}
+
+impl<P> Formatted for BoundParam<P> {
+    fn formatted(&self) -> Option<String> {
+        self.formatted.clone()
     }
 }
 

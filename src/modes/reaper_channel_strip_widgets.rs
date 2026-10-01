@@ -12,8 +12,8 @@ use crate::modes::reaper_channel_strip_router::{
 use crate::modes::reaper_fx::tdrvos_slick_eqge_vst as Slick;
 use crate::modes::widget;
 use crate::modes::widget::{
-    Dirty, Disp, EncoderTurn, Layer, Widget, WidgetView, WidgetViewBuilder, apply_accel,
-    apply_accel_center, encoder_ring_msg,
+    Dirty, Disp, DisplayElement, EncoderTurn, Layer, Widget, WidgetView, WidgetViewBuilder,
+    apply_accel, apply_accel_center, encoder_ring_msg,
 };
 
 // Scribble strips:
@@ -237,17 +237,24 @@ impl Widget for LowFreqWidget {
         match param.raw {
             Slick::Param::HPFreq(freq) => {
                 self.freq = freq;
-                if let Some(formatted) = param.formatted.clone() {
-                    self.set_line1(Disp::Normal, &formatted);
-                }
-                UpstreamOutcome::default()
-                    .dirty(Dirty::LINE1)
-                    .downstream(encoder_ring_msg(self.hw_idx, self.freq, FromLeft))
-                    .schedule_msgs(if let Some(formatted) = param.formatted {
-                        self.set_line1_ephemeral(Disp::Normal, &formatted, EPHEMERAL_DURATION)
-                    } else {
-                        vec![]
-                    })
+                let mut outcome = UpstreamOutcome::default().downstream(encoder_ring_msg(
+                    self.hw_idx,
+                    self.freq,
+                    FromLeft,
+                ));
+                self.maybe_apply_formatted(
+                    outcome,
+                    &param,
+                    DisplayElement::Line1,
+                    EPHEMERAL_DURATION,
+                )
+                // if let Some(formatted) = param.formatted.clone() {
+                //     self.set_line1(Disp::Normal, &formatted);
+                //     outcome = outcome.clone().dirty(Dirty::LINE1).schedule_msgs(
+                //         self.set_line1_ephemeral(Disp::Normal, &formatted, EPHEMERAL_DURATION),
+                //     );
+                // }
+                // outcome
             }
             Slick::Param::HPMode(hpf_mode) => {
                 self.hpf_mode = hpf_mode;
