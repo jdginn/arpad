@@ -239,6 +239,12 @@ pub enum ChannelStripMsg {
     InterfaceGain(f32),
 }
 
+impl From<tdrvos_slick_eqge_vst::Param> for ChannelStripMsg {
+    fn from(p: tdrvos_slick_eqge_vst::Param) -> Self {
+        ChannelStripMsg::from(BoundParam::raw_only(p))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum RoutableMsg {
     SlickEq(BoundParam<tdrvos_slick_eqge_vst::Param>),
