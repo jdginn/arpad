@@ -1,12 +1,11 @@
 use uuid::Uuid;
 
-use crate::modes::bound_param::{Kind, ParamKind, TryExtractLeaf};
+use crate::modes::bound_param::{Kind, ParamKind};
 use crate::modes::reaper_fx_adapters::FxAdapterTyped;
 use crate::modes::widget::EncoderTurn;
 use crate::track;
+use derive_enum_from::EnumFrom;
 use rotary_enum_derive::RotaryEnum;
-
-use widget_macros::TryExtractLeaf;
 
 pub const FX_NAME: &str = "VST3: TDR VOS SlickEQ GE (Tokyo Dawn Labs)";
 
@@ -857,7 +856,7 @@ pub type Wet = f32;
 
 pub type Delta = f32;
 
-#[derive(Debug, Clone, PartialEq, TryExtractLeaf)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Param {
     LOWGain(LOWGain),
     LOWFreq(LOWFreq),
