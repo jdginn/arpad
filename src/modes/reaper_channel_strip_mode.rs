@@ -9,53 +9,81 @@ use crate::modes::mode_manager::{
 use crate::modes::reaper_channel_strip_router::{ChannelStripMsg, ChannelStripRouter};
 use crate::modes::reaper_channel_strip_widgets as widgets;
 use crate::modes::reaper_channel_strip_widgets::{
-    ChannelStripWidget, DownstreamOutcome, UpstreamOutcome,
+    ChannelStripSnapshot, ChannelStripWidget, DownstreamOutcome, UpstreamOutcome,
 };
 use crate::modes::reaper_faders_buttons_core::VolumeFadersCore;
 use crate::modes::timer_scheduler;
-use crate::modes::widget::{Dirty, EncoderTurn, SchedulableMsg, TimerKey, Widget};
+use crate::modes::widget::{
+    Dirty, EncoderTurn, SchedulableMsg, TimerKey, Widget, WidgetBase, WidgetDyn,
+};
 use crate::track;
 
+type BoxedWidget<M, S> = Box<dyn WidgetDyn<M, S>>;
+
+// struct WidgetBank<M, S> {
+//     widgets: Vec<BoxedWidget<M, S>>,
+// }
+//
+// impl<M, S> WidgetBank<M, S> {
+//     fn new() -> Self {
+//         WidgetBank {
+//             widgets: Vec::new(),
+//         }
+//     }
+// }
+//
+// impl<M: 'static, S: 'static> WidgetBank<M, S> {
+//     fn push<W>(&mut self, w: ChannelStripWidget + 'static)
+//     where
+//         W: Widget<UpstreamMsg = M, Snapshot = S> + 'static,
+//     {
+//         self.widgets.push(Box::new(WidgetBase::new(w::new())));
+//     }
+// }
+
 struct Widgets {
-    low_freq: widgets::LowFreqWidget,
-    low_gain: widgets::LowGainWidget,
-    mid_freq: widgets::MidFreqWidget,
-    mid_gain: widgets::MidGainWidget,
-    tilt_freq: widgets::TiltFreqWidget,
-    tilt_gain: widgets::TiltGainWidget,
-    high_freq: widgets::HiFreqWidget,
-    high_gain: widgets::HiGainWidget,
-    eq_pos: widgets::EqPosWidget,
-    comp_thresh: widgets::CompThreshWidget,
-    comp_ratio: widgets::CompRatWidget,
-    comp_makeup: widgets::CompMkpWidget,
-    comp_type: widgets::CompTypeWidget,
-    saturation: widgets::SatWidget,
-    gain: widgets::GainWidget,
+    low_freq: WidgetBase<widgets::LowFreqWidget>,
+    low_gain: WidgetBase<widgets::LowGainWidget>,
+    mid_freq: WidgetBase<widgets::MidFreqWidget>,
+    mid_gain: WidgetBase<widgets::MidGainWidget>,
+    tilt_freq: WidgetBase<widgets::TiltFreqWidget>,
+    tilt_gain: WidgetBase<widgets::TiltGainWidget>,
+    high_freq: WidgetBase<widgets::HiFreqWidget>,
+    high_gain: WidgetBase<widgets::HiGainWidget>,
+    eq_pos: WidgetBase<widgets::EqPosWidget>,
+    comp_thresh: WidgetBase<widgets::CompThreshWidget>,
+    comp_ratio: WidgetBase<widgets::CompRatWidget>,
+    comp_makeup: WidgetBase<widgets::CompMkpWidget>,
+    comp_type: WidgetBase<widgets::CompTypeWidget>,
+    saturation: WidgetBase<widgets::SatWidget>,
+    gain: WidgetBase<widgets::GainWidget>,
 }
 
 impl Widgets {
     fn new() -> Self {
         Widgets {
-            low_freq: widgets::LowFreqWidget::new(0),
-            low_gain: widgets::LowGainWidget::new(1),
-            mid_freq: widgets::MidFreqWidget::new(2),
-            mid_gain: widgets::MidGainWidget::new(3),
-            tilt_freq: widgets::TiltFreqWidget::new(4),
-            tilt_gain: widgets::TiltGainWidget::new(5),
-            high_freq: widgets::HiFreqWidget::new(6),
-            high_gain: widgets::HiGainWidget::new(7),
-            eq_pos: widgets::EqPosWidget::new(9),
-            comp_thresh: widgets::CompThreshWidget::new(10),
-            comp_ratio: widgets::CompRatWidget::new(11),
-            comp_makeup: widgets::CompMkpWidget::new(12),
-            comp_type: widgets::CompTypeWidget::new(13),
-            saturation: widgets::SatWidget::new(14),
-            gain: widgets::GainWidget::new(15),
+            low_freq: widgets::LowFreqWidget::new(0).into(),
+            low_gain: widgets::LowGainWidget::new(1).into(),
+            mid_freq: widgets::MidFreqWidget::new(2).into(),
+            mid_gain: widgets::MidGainWidget::new(3).into(),
+            tilt_freq: widgets::TiltFreqWidget::new(4).into(),
+            tilt_gain: widgets::TiltGainWidget::new(5).into(),
+            high_freq: widgets::HiFreqWidget::new(6).into(),
+            high_gain: widgets::HiGainWidget::new(7).into(),
+            eq_pos: widgets::EqPosWidget::new(9).into(),
+            comp_thresh: widgets::CompThreshWidget::new(10).into(),
+            comp_ratio: widgets::CompRatWidget::new(11).into(),
+            comp_makeup: widgets::CompMkpWidget::new(12).into(),
+            comp_type: widgets::CompTypeWidget::new(13).into(),
+            saturation: widgets::SatWidget::new(14).into(),
+            gain: widgets::GainWidget::new(15).into(),
         }
     }
 
-    fn at_index(&mut self, idx: usize) -> &mut ChannelStripWidget {
+    fn at_index(
+        &mut self,
+        idx: usize,
+    ) -> &mut dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot> {
         match idx {
             0 => &mut self.low_freq,
             1 => &mut self.low_gain,
@@ -76,7 +104,9 @@ impl Widgets {
         }
     }
 
-    pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut ChannelStripWidget> {
+    pub fn iter_mut(
+        &mut self,
+    ) -> impl Iterator<Item = &mut dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>> {
         let Widgets {
             low_freq,
             low_gain,
@@ -96,26 +126,28 @@ impl Widgets {
         } = self;
 
         [
-            low_freq as &mut ChannelStripWidget,
-            low_gain as &mut ChannelStripWidget,
-            lm_freq as &mut ChannelStripWidget,
-            lm_gain as &mut ChannelStripWidget,
-            hm_freq as &mut ChannelStripWidget,
-            hm_gain as &mut ChannelStripWidget,
-            high_freq as &mut ChannelStripWidget,
-            high_gain as &mut ChannelStripWidget,
-            eq_pos as &mut ChannelStripWidget,
-            comp_thresh as &mut ChannelStripWidget,
-            comp_ratio as &mut ChannelStripWidget,
-            comp_makeup as &mut ChannelStripWidget,
-            comp_type as &mut ChannelStripWidget,
-            saturation as &mut ChannelStripWidget,
-            gain as &mut ChannelStripWidget,
+            low_freq as &mut dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
+            low_gain as &mut dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
+            lm_freq as &mut dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
+            lm_gain as &mut dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
+            hm_freq as &mut dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
+            hm_gain as &mut dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
+            high_freq as &mut dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
+            high_gain as &mut dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
+            eq_pos as &mut dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
+            comp_thresh as &mut dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
+            comp_ratio as &mut dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
+            comp_makeup as &mut dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
+            comp_type as &mut dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
+            saturation as &mut dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
+            gain as &mut dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
         ]
         .into_iter()
     }
 
-    pub fn iter(&self) -> impl Iterator<Item = &ChannelStripWidget> {
+    pub fn iter(
+        &self,
+    ) -> impl Iterator<Item = &dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>> {
         let Widgets {
             low_freq,
             low_gain,
@@ -135,21 +167,21 @@ impl Widgets {
         } = self;
 
         [
-            low_freq as &ChannelStripWidget,
-            low_gain as &ChannelStripWidget,
-            lm_freq as &ChannelStripWidget,
-            lm_gain as &ChannelStripWidget,
-            hm_freq as &ChannelStripWidget,
-            hm_gain as &ChannelStripWidget,
-            high_freq as &ChannelStripWidget,
-            high_gain as &ChannelStripWidget,
-            eq_pos as &ChannelStripWidget,
-            comp_thresh as &ChannelStripWidget,
-            comp_ratio as &ChannelStripWidget,
-            comp_makeup as &ChannelStripWidget,
-            comp_type as &ChannelStripWidget,
-            saturation as &ChannelStripWidget,
-            gain as &ChannelStripWidget,
+            low_freq as &dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
+            low_gain as &dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
+            lm_freq as &dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
+            lm_gain as &dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
+            hm_freq as &dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
+            hm_gain as &dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
+            high_freq as &dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
+            high_gain as &dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
+            eq_pos as &dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
+            comp_thresh as &dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
+            comp_ratio as &dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
+            comp_makeup as &dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
+            comp_type as &dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
+            saturation as &dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
+            gain as &dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
         ]
         .into_iter()
     }

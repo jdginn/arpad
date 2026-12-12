@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use crate::midi::v1m::EncoderRingMode::{FromCenter, FromLeft};
-use crate::modes::bound_param::{BoundParam, TryExtract, TryExtractImpl};
+use crate::modes::bound_param::TryExtract;
 use crate::modes::color;
 use crate::modes::color::RgbColor;
 use crate::modes::reaper_channel_strip_router::{
@@ -136,8 +136,9 @@ pub type UpstreamOutcome = widget::UpstreamOutcome;
 
 pub struct LowFreqWidget {
     hw_idx: usize,
-    view: WidgetView,
+    #[widget(layer=Layer::Normal, ring=FromLeft)]
     freq: Slick::LOWFreq,
+    #[widget(layer=Layer::Shift)]
     hpf_mode: Slick::HPMode,
 }
 
@@ -145,17 +146,15 @@ impl Widget for LowFreqWidget {
     type UpstreamMsg = ChannelStripMsg;
     type Snapshot = ChannelStripSnapshot;
 
-    fn view(&self) -> &WidgetView {
-        &self.view
-    }
-    fn view_mut(&mut self) -> &mut WidgetView {
-        &mut self.view
-    }
-    fn new(hw_idx: usize) -> Self {
+    fn new(hw_idx: usize) -> (Self, WidgetView) {
         const DEFAULT_HP_MODE: Slick::HPMode = Slick::HPMode::Normal;
-        Self {
-            hw_idx,
-            view: WidgetViewBuilder::new()
+        (
+            Self {
+                hw_idx,
+                freq: 0.1,
+                hpf_mode: Slick::HPMode::Normal,
+            },
+            WidgetViewBuilder::new()
                 .line1_disabled("EnablEQ")
                 .line2_disabled("")
                 .line1_normal("Low Freq")
@@ -165,21 +164,25 @@ impl Widget for LowFreqWidget {
                 .color_normal(color::DARK_BROWN)
                 .color_shift(color::DARK_BROWN)
                 .build(),
-            freq: 0.1,
-            hpf_mode: Slick::HPMode::Normal,
-        }
+        )
     }
-    fn handle_snapshot(&mut self, snapshot: &ChannelStripSnapshot) -> Option<DownstreamOutcome> {
+    fn handle_snapshot(
+        &mut self,
+        view: &mut WidgetView,
+        snapshot: &ChannelStripSnapshot,
+    ) -> Option<DownstreamOutcome> {
         if snapshot.eq_enabled == Some(true) {
-            self.set_active_layer(Layer::Normal);
+            view.set_active_layer(Layer::Normal);
         } else {
-            self.set_active_layer(Layer::Disabled);
+            view.set_active_layer(Layer::Disabled);
         }
         None
     }
     fn on_click_disabled(
         &mut self,
+        view: &mut WidgetView,
     ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+        let _ = view;
         Some(
             DownstreamOutcome::default()
                 .upstream(ChannelStripMsg::EnableEq)
@@ -189,7 +192,8 @@ impl Widget for LowFreqWidget {
                 }),
         )
     }
-    fn on_click(&mut self) -> Option<DownstreamOutcome> {
+    fn on_click(&mut self, view: &mut WidgetView) -> Option<DownstreamOutcome> {
+        let _ = view;
         Some(
             DownstreamOutcome::default()
                 .upstream(ChannelStripMsg::DisableEq)
@@ -202,73 +206,66 @@ impl Widget for LowFreqWidget {
 
     fn on_shift_click(
         &mut self,
+        view: &mut WidgetView,
     ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+        let _ = view;
         self.hpf_mode.next();
         Some(DownstreamOutcome::default().upstream(Slick::Param::HPMode(self.hpf_mode).into()))
     }
 
     fn handle_encoder_turn_normal(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
-        match self.layer() {
-            Layer::Normal => {
-                self.freq = apply_accel(self.freq, turn);
-                Some(
-                    DownstreamOutcome::default()
-                        .upstream(Slick::Param::HPFreq(self.freq).into())
-                        .downstream(encoder_ring_msg(self.hw_idx, self.freq, FromLeft))
-                        .dirty(Dirty::LINE1),
-                )
-            }
-            Layer::Shift => {
-                self.hpf_mode.step(turn);
-                Some(
-                    DownstreamOutcome::default()
-                        .upstream(Slick::Param::HPMode(self.hpf_mode).into())
-                        .dirty(Dirty::LINE2),
-                )
-            }
-            _ => None,
-        }
+        self.freq = apply_accel(self.freq, turn);
+        Some(
+            DownstreamOutcome::default()
+                .upstream(Slick::Param::HPFreq(self.freq).into())
+                .downstream(encoder_ring_msg(self.hw_idx, self.freq, FromLeft)),
+        )
     }
 
-    fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) -> UpstreamOutcome {
+    fn handle_encoder_turn_shift(
+        &mut self,
+        turn: EncoderTurn,
+    ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+        self.hpf_mode.step(turn);
+        Some(DownstreamOutcome::default().upstream(Slick::Param::HPMode(self.hpf_mode).into()))
+    }
+
+    fn handle_message_from_upstream(
+        &mut self,
+        view: &mut WidgetView,
+        msg: ChannelStripMsg,
+    ) -> UpstreamOutcome {
         let Some(param) = msg.try_extract::<Slick::Param>() else {
             return UpstreamOutcome::default();
         };
         match param.raw {
             Slick::Param::HPFreq(freq) => {
                 self.freq = freq;
-                let mut outcome = UpstreamOutcome::default().downstream(encoder_ring_msg(
+                let outcome = UpstreamOutcome::default().downstream(encoder_ring_msg(
                     self.hw_idx,
                     self.freq,
                     FromLeft,
                 ));
-                self.maybe_apply_formatted(
+                view.maybe_apply_formatted(
                     outcome,
                     &param,
-                    DisplayElement::Line1,
+                    DisplayElement::Line1Normal,
                     EPHEMERAL_DURATION,
                 )
-                // if let Some(formatted) = param.formatted.clone() {
-                //     self.set_line1(Disp::Normal, &formatted);
-                //     outcome = outcome.clone().dirty(Dirty::LINE1).schedule_msgs(
-                //         self.set_line1_ephemeral(Disp::Normal, &formatted, EPHEMERAL_DURATION),
-                //     );
-                // }
-                // outcome
             }
             Slick::Param::HPMode(hpf_mode) => {
                 self.hpf_mode = hpf_mode;
-                if let Some(formatted) = param.formatted.clone() {
-                    self.set_line2(Disp::Shift, &formatted);
-                }
-                UpstreamOutcome::default()
-                    .dirty(Dirty::LINE1)
-                    .downstream(encoder_ring_msg(self.hw_idx, self.freq, FromLeft))
-                    .schedule_msgs(if let Some(formatted) = param.formatted {
-                        self.set_line1_ephemeral(Disp::Normal, &formatted, EPHEMERAL_DURATION)
-                    } else {
-                        vec![]
-                    })
+                let outcome = UpstreamOutcome::default().downstream(encoder_ring_msg(
+                    self.hw_idx,
+                    self.freq,
+                    FromLeft,
+                ));
+                view.maybe_apply_formatted(
+                    outcome,
+                    &param,
+                    DisplayElement::Line1Normal,
+                    EPHEMERAL_DURATION,
+                )
             }
             _ => UpstreamOutcome::default(),
         }
@@ -316,8 +313,7 @@ impl Widget for LowFreqWidget {
 
 pub struct LowGainWidget {
     hw_idx: usize,
-    view: WidgetView,
-
+    #[widget(layer=Layer::Normal, ring=FromLeft)]
     freq: f32,
     low_shape: Slick::LOWShape,
     eq_type: Slick::EQModel,
@@ -328,18 +324,18 @@ impl Widget for LowGainWidget {
     type UpstreamMsg = ChannelStripMsg;
     type Snapshot = ChannelStripSnapshot;
 
-    fn view(&self) -> &WidgetView {
-        &self.view
-    }
-    fn view_mut(&mut self) -> &mut WidgetView {
-        &mut self.view
-    }
-    fn new(hw_idx: usize) -> Self {
+    fn new(hw_idx: usize) -> (Self, WidgetView) {
         const DEFAULT_LOW_SHAPE: Slick::LOWShape = Slick::LOWShape::Shelf;
         const DEFAULT_EQ_TYPE: Slick::EQModel = Slick::EQModel::American;
-        Self {
-            hw_idx,
-            view: WidgetViewBuilder::new()
+        (
+            Self {
+                hw_idx,
+                freq: 0.2,
+                low_shape: DEFAULT_LOW_SHAPE,
+                eq_type: DEFAULT_EQ_TYPE,
+                low_bypass: Slick::LOWBypass::On,
+            },
+            WidgetViewBuilder::new()
                 .line1_normal("LowGain")
                 .line2_normal(DEFAULT_LOW_SHAPE.as_str())
                 .line1_shift(DEFAULT_EQ_TYPE.as_str())
@@ -347,37 +343,29 @@ impl Widget for LowGainWidget {
                 .color_normal(color::BROWN)
                 .color_shift(color::BROWN)
                 .build(),
-            freq: 0.2,
-            low_shape: DEFAULT_LOW_SHAPE,
-            eq_type: DEFAULT_EQ_TYPE,
-            low_bypass: Slick::LOWBypass::On,
-        }
+        )
     }
-    fn handle_snapshot(&mut self, snapshot: &ChannelStripSnapshot) -> Option<DownstreamOutcome> {
+    fn handle_snapshot(
+        &mut self,
+        view: &mut WidgetView,
+        snapshot: &ChannelStripSnapshot,
+    ) -> Option<DownstreamOutcome> {
         if snapshot.eq_enabled == Some(true) {
-            self.set_active_layer(Layer::Normal);
+            view.set_active_layer(Layer::Normal);
         } else {
-            self.set_active_layer(Layer::Disabled);
+            view.set_active_layer(Layer::Disabled);
         }
         None
     }
 
-    fn on_click(&mut self) -> Option<DownstreamOutcome> {
+    fn on_click(&mut self, _view: &mut WidgetView) -> Option<DownstreamOutcome> {
         self.low_shape = self.low_shape.next();
-        Some(
-            DownstreamOutcome::default()
-                .upstream(Slick::Param::LOWShape(self.low_shape).into())
-                .dirty(Dirty::LINE2),
-        )
+        Some(DownstreamOutcome::default().upstream(Slick::Param::LOWShape(self.low_shape).into()))
     }
 
-    fn on_shift_click(&mut self) -> Option<DownstreamOutcome> {
+    fn on_shift_click(&mut self, _view: &mut WidgetView) -> Option<DownstreamOutcome> {
         self.low_bypass = self.low_bypass.next();
-        Some(
-            DownstreamOutcome::default()
-                .upstream(Slick::Param::LOWBypass(self.low_bypass).into())
-                .dirty(Dirty::LINE2),
-        )
+        Some(DownstreamOutcome::default().upstream(Slick::Param::LOWBypass(self.low_bypass).into()))
     }
 
     fn handle_encoder_turn_normal(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
@@ -385,26 +373,25 @@ impl Widget for LowGainWidget {
         Some(
             DownstreamOutcome::default()
                 .upstream(Slick::Param::LOWFreq(self.freq).into())
-                .downstream(encoder_ring_msg(self.hw_idx, self.freq, FromLeft))
-                .dirty(Dirty::LINE1),
+                .downstream(encoder_ring_msg(self.hw_idx, self.freq, FromLeft)),
         )
     }
     fn handle_encoder_turn_shift(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
         self.eq_type = self.eq_type.step(turn);
-        Some(
-            DownstreamOutcome::default()
-                .upstream(Slick::Param::EQModel(self.eq_type).into())
-                .dirty(Dirty::LINE2),
-        )
+        Some(DownstreamOutcome::default().upstream(Slick::Param::EQModel(self.eq_type).into()))
     }
 
-    fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) -> UpstreamOutcome {
+    fn handle_message_from_upstream(
+        &mut self,
+        view: &mut WidgetView,
+        msg: ChannelStripMsg,
+    ) -> UpstreamOutcome {
         match msg {
             ChannelStripMsg::EnableEq => {
-                UpstreamOutcome::default().dirty(self.set_active_layer(Layer::Normal))
+                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal))
             }
             ChannelStripMsg::DisableEq => {
-                UpstreamOutcome::default().dirty(self.set_active_layer(Layer::Disabled))
+                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Disabled))
             }
             ChannelStripMsg::SlickEq(msg) => match msg.raw {
                 Slick::Param::LOWFreq(freq) => {
@@ -459,8 +446,6 @@ impl Widget for LowGainWidget {
 
 pub struct MidFreqWidget {
     hw_idx: usize,
-    view: WidgetView,
-
     freq: f32,
     shape: Slick::MIDShape,
     out_stage_drive: f32,
@@ -470,38 +455,38 @@ impl Widget for MidFreqWidget {
     type UpstreamMsg = ChannelStripMsg;
     type Snapshot = ChannelStripSnapshot;
 
-    fn view(&self) -> &WidgetView {
-        &self.view
-    }
-    fn view_mut(&mut self) -> &mut WidgetView {
-        &mut self.view
-    }
-    fn new(hw_idx: usize) -> Self {
+    fn new(hw_idx: usize) -> (Self, WidgetView) {
         const DEFAULT_MID_SHAPE: Slick::MIDShape = Slick::MIDShape::Bell;
-        Self {
-            hw_idx,
-            view: WidgetViewBuilder::new()
+        (
+            Self {
+                hw_idx,
+                freq: 0.5,
+                shape: DEFAULT_MID_SHAPE,
+                out_stage_drive: 0.0,
+            },
+            WidgetViewBuilder::new()
                 .line1_normal("MidFreq")
                 .line2_normal(DEFAULT_MID_SHAPE.as_str())
                 .line1_shift("OutDrv")
                 .color_normal(color::BROWN)
                 .color_shift(color::BROWN)
                 .build(),
-            freq: 0.5,
-            shape: DEFAULT_MID_SHAPE,
-            out_stage_drive: 0.0,
-        }
+        )
     }
-    fn handle_snapshot(&mut self, snapshot: &ChannelStripSnapshot) -> Option<DownstreamOutcome> {
+    fn handle_snapshot(
+        &mut self,
+        view: &mut WidgetView,
+        snapshot: &ChannelStripSnapshot,
+    ) -> Option<DownstreamOutcome> {
         if snapshot.eq_enabled == Some(true) {
-            UpstreamOutcome::default().dirty(self.set_active_layer(Layer::Normal));
+            UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal));
         } else {
-            UpstreamOutcome::default().dirty(self.set_active_layer(Layer::Disabled));
+            UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Disabled));
         }
         None
     }
 
-    fn on_click(&mut self) -> Option<DownstreamOutcome> {
+    fn on_click(&mut self, _view: &mut WidgetView) -> Option<DownstreamOutcome> {
         self.shape = self.shape.next();
         Some(
             DownstreamOutcome::default()
@@ -519,14 +504,18 @@ impl Widget for MidFreqWidget {
         )
     }
 
-    fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) -> UpstreamOutcome {
+    fn handle_message_from_upstream(
+        &mut self,
+        view: &mut WidgetView,
+        msg: ChannelStripMsg,
+    ) -> UpstreamOutcome {
         match msg {
             ChannelStripMsg::EnableEq => {
-                UpstreamOutcome::default().dirty(self.set_active_layer(Layer::Normal));
+                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal));
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             ChannelStripMsg::DisableEq => {
-                UpstreamOutcome::default().dirty(self.set_active_layer(Layer::Disabled));
+                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Disabled));
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             ChannelStripMsg::SlickEq(msg) => match msg.raw {
@@ -577,8 +566,6 @@ impl Widget for MidFreqWidget {
 
 pub struct MidGainWidget {
     hw_idx: usize,
-    view: WidgetView,
-
     gain: f32,
     out_stage_type: Slick::OUTStage,
     mid_bypass: Slick::MIDBypass,
@@ -588,40 +575,41 @@ impl Widget for MidGainWidget {
     type UpstreamMsg = ChannelStripMsg;
     type Snapshot = ChannelStripSnapshot;
 
-    fn view(&self) -> &WidgetView {
-        &self.view
-    }
-    fn view_mut(&mut self) -> &mut WidgetView {
-        &mut self.view
-    }
-    fn new(hw_idx: usize) -> Self {
+    fn new(hw_idx: usize) -> (Self, WidgetView) {
         const DEFAULT_OUT_STAGE_TYPE: Slick::OUTStage = Slick::OUTStage::Linear;
         const DEFAULT_MID_BYPASS: Slick::MIDBypass = Slick::MIDBypass::On;
-        Self {
-            hw_idx,
-            view: WidgetViewBuilder::new()
+        (
+            Self {
+                hw_idx,
+                gain: 0.5,
+                out_stage_type: DEFAULT_OUT_STAGE_TYPE,
+                mid_bypass: DEFAULT_MID_BYPASS,
+            },
+            WidgetViewBuilder::new()
                 .line1_normal("MidGain")
                 .line2_normal(DEFAULT_MID_BYPASS.as_str())
                 .line1_shift(DEFAULT_OUT_STAGE_TYPE.as_str())
                 .color_normal(color::DARK_BLUE)
                 .color_shift(color::DARK_BLUE)
                 .build(),
-            gain: 0.5,
-            out_stage_type: DEFAULT_OUT_STAGE_TYPE,
-            mid_bypass: DEFAULT_MID_BYPASS,
-        }
+        )
     }
-    fn handle_snapshot(&mut self, snapshot: &ChannelStripSnapshot) -> Option<DownstreamOutcome> {
+    fn handle_snapshot(
+        &mut self,
+        view: &mut WidgetView,
+        snapshot: &ChannelStripSnapshot,
+    ) -> Option<DownstreamOutcome> {
         if snapshot.eq_enabled == Some(true) {
-            UpstreamOutcome::default().dirty(self.set_active_layer(Layer::Normal));
+            UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal));
         } else {
-            UpstreamOutcome::default().dirty(self.set_active_layer(Layer::Disabled));
+            UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Disabled));
         }
         None
     }
 
-    fn handle_encoder_click(
+    fn on_click(
         &mut self,
+        _view: &mut WidgetView,
     ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
         self.mid_bypass.next();
         DownstreamOutcome::default()
@@ -646,14 +634,18 @@ impl Widget for MidGainWidget {
         )
     }
 
-    fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) -> UpstreamOutcome {
+    fn handle_message_from_upstream(
+        &mut self,
+        view: &mut WidgetView,
+        msg: ChannelStripMsg,
+    ) -> UpstreamOutcome {
         match msg {
             ChannelStripMsg::EnableEq => {
-                UpstreamOutcome::default().dirty(self.set_active_layer(Layer::Normal));
+                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal));
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             ChannelStripMsg::DisableEq => {
-                UpstreamOutcome::default().dirty(self.set_active_layer(Layer::Disabled));
+                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Disabled));
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             ChannelStripMsg::SlickEq(msg) => match msg.raw {
@@ -696,7 +688,6 @@ impl Widget for MidGainWidget {
 
 pub struct TiltFreqWidget {
     hw_idx: usize,
-    view: WidgetView,
 
     freq: f32,
     shape: Slick::TiltType,
@@ -707,18 +698,17 @@ impl Widget for TiltFreqWidget {
     type UpstreamMsg = ChannelStripMsg;
     type Snapshot = ChannelStripSnapshot;
 
-    fn view(&self) -> &WidgetView {
-        &self.view
-    }
-    fn view_mut(&mut self) -> &mut WidgetView {
-        &mut self.view
-    }
-    fn new(hw_idx: usize) -> Self {
+    fn new(hw_idx: usize) -> (Self, WidgetView) {
         const DEFAULT_TILT_SHAPE: Slick::TiltType = Slick::TiltType::Normal;
         const DEFAULT_EQ_SAT: Slick::EQSat = Slick::EQSat::Off;
-        Self {
-            hw_idx,
-            view: WidgetViewBuilder::new()
+        (
+            Self {
+                hw_idx,
+                freq: 0.0,
+                shape: DEFAULT_TILT_SHAPE,
+                eq_sat: DEFAULT_EQ_SAT,
+            },
+            WidgetViewBuilder::new()
                 .line1_normal("TiltFreq")
                 .line2_normal(DEFAULT_TILT_SHAPE.as_str())
                 .line1_shift("EQSat")
@@ -726,27 +716,28 @@ impl Widget for TiltFreqWidget {
                 .color_normal(color::DARK_BLUE)
                 .color_shift(color::DARK_BLUE)
                 .build(),
-            freq: 0.0,
-            shape: DEFAULT_TILT_SHAPE,
-            eq_sat: DEFAULT_EQ_SAT,
-        }
+        )
     }
 
-    fn handle_snapshot(&mut self, snapshot: &ChannelStripSnapshot) -> Option<DownstreamOutcome> {
+    fn handle_snapshot(
+        &mut self,
+        view: &mut WidgetView,
+        snapshot: &ChannelStripSnapshot,
+    ) -> Option<DownstreamOutcome> {
         if snapshot.eq_enabled == Some(true) {
-            UpstreamOutcome::default().dirty(self.set_active_layer(Layer::Normal));
+            UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal));
         } else {
-            UpstreamOutcome::default().dirty(self.set_active_layer(Layer::Disabled));
+            UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Disabled));
         }
         None
     }
 
-    fn on_click(&mut self) -> Option<DownstreamOutcome> {
+    fn on_click(&mut self, _view: &mut WidgetView) -> Option<DownstreamOutcome> {
         self.shape = self.shape.next();
         Some(DownstreamOutcome::default().upstream(Slick::Param::TiltType(self.shape).into()))
     }
 
-    fn on_shift_click(&mut self) -> Option<DownstreamOutcome> {
+    fn on_shift_click(&mut self, _view: &mut WidgetView) -> Option<DownstreamOutcome> {
         self.eq_sat = self.eq_sat.next();
         Some(DownstreamOutcome::default().upstream(Slick::Param::EQSat(self.eq_sat).into()))
     }
@@ -760,14 +751,18 @@ impl Widget for TiltFreqWidget {
         )
     }
 
-    fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) -> UpstreamOutcome {
+    fn handle_message_from_upstream(
+        &mut self,
+        view: &mut WidgetView,
+        msg: ChannelStripMsg,
+    ) -> UpstreamOutcome {
         match msg {
             ChannelStripMsg::EnableEq => {
-                UpstreamOutcome::default().dirty(self.set_active_layer(Layer::Normal));
+                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal));
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             ChannelStripMsg::DisableEq => {
-                UpstreamOutcome::default().dirty(self.set_active_layer(Layer::Disabled));
+                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Disabled));
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             ChannelStripMsg::SlickEq(msg) => match msg.raw {
@@ -814,8 +809,6 @@ impl Widget for TiltFreqWidget {
 
 pub struct TiltGainWidget {
     hw_idx: usize,
-    view: WidgetView,
-
     gain: f32,
     bypass: Slick::TiltBypass,
 }
@@ -824,31 +817,31 @@ impl Widget for TiltGainWidget {
     type UpstreamMsg = ChannelStripMsg;
     type Snapshot = ChannelStripSnapshot;
 
-    fn view(&self) -> &WidgetView {
-        &self.view
-    }
-    fn view_mut(&mut self) -> &mut WidgetView {
-        &mut self.view
-    }
-    fn new(hw_idx: usize) -> Self {
+    fn new(hw_idx: usize) -> (Self, WidgetView) {
         const DEFAULT_TILT_BYPASS: Slick::TiltBypass = Slick::TiltBypass::On;
-        Self {
-            hw_idx,
-            view: WidgetViewBuilder::new()
+        (
+            Self {
+                hw_idx,
+                gain: 0.5,
+                bypass: DEFAULT_TILT_BYPASS,
+            },
+            WidgetViewBuilder::new()
                 .line1_normal("TiltGain")
                 .line2_normal(DEFAULT_TILT_BYPASS.as_str())
                 .color_normal(color::GREEN)
                 .color_shift(color::GREEN)
                 .build(),
-            gain: 0.5,
-            bypass: DEFAULT_TILT_BYPASS,
-        }
+        )
     }
-    fn handle_snapshot(&mut self, snapshot: &ChannelStripSnapshot) -> Option<DownstreamOutcome> {
+    fn handle_snapshot(
+        &mut self,
+        view: &mut WidgetView,
+        snapshot: &ChannelStripSnapshot,
+    ) -> Option<DownstreamOutcome> {
         if snapshot.eq_enabled == Some(true) {
-            UpstreamOutcome::default().dirty(self.set_active_layer(Layer::Normal));
+            UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal));
         } else {
-            UpstreamOutcome::default().dirty(self.set_active_layer(Layer::Disabled));
+            UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Disabled));
         }
         None
     }
@@ -863,14 +856,18 @@ impl Widget for TiltGainWidget {
         )
     }
 
-    fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) -> UpstreamOutcome {
+    fn handle_message_from_upstream(
+        &mut self,
+        view: &mut WidgetView,
+        msg: ChannelStripMsg,
+    ) -> UpstreamOutcome {
         match msg {
             ChannelStripMsg::EnableEq => {
-                UpstreamOutcome::default().dirty(self.set_active_layer(Layer::Normal));
+                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal));
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             ChannelStripMsg::DisableEq => {
-                UpstreamOutcome::default().dirty(self.set_active_layer(Layer::Disabled));
+                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Disabled));
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             ChannelStripMsg::SlickEq(msg) => match msg.raw {
@@ -909,8 +906,6 @@ impl Widget for TiltGainWidget {
 
 pub struct HiFreqWidget {
     hw_idx: usize,
-    view: WidgetView,
-
     hi_freq: f32,
     hi_shape: Slick::HIGHShape,
     lpf_freq: f32,
@@ -921,18 +916,18 @@ impl Widget for HiFreqWidget {
     type UpstreamMsg = ChannelStripMsg;
     type Snapshot = ChannelStripSnapshot;
 
-    fn view(&self) -> &WidgetView {
-        &self.view
-    }
-    fn view_mut(&mut self) -> &mut WidgetView {
-        &mut self.view
-    }
-    fn new(hw_idx: usize) -> Self {
+    fn new(hw_idx: usize) -> (Self, WidgetView) {
         const DEFAULT_HI_SHAPE: Slick::HIGHShape = Slick::HIGHShape::Bell;
         const DEFAULT_LPF_SHAPE: Slick::LPMode = Slick::LPMode::Smooth;
-        Self {
-            hw_idx,
-            view: WidgetViewBuilder::new()
+        (
+            Self {
+                hw_idx,
+                hi_freq: 0.5,
+                hi_shape: DEFAULT_HI_SHAPE,
+                lpf_freq: 0.5,
+                lpf_shape: DEFAULT_LPF_SHAPE,
+            },
+            WidgetViewBuilder::new()
                 .line1_normal("Hi Freq")
                 .line2_normal(DEFAULT_HI_SHAPE.as_str())
                 .line1_shift("LP Freq")
@@ -940,17 +935,17 @@ impl Widget for HiFreqWidget {
                 .color_normal(color::RED)
                 .color_shift(color::RED)
                 .build(),
-            hi_freq: 0.5,
-            hi_shape: DEFAULT_HI_SHAPE,
-            lpf_freq: 0.5,
-            lpf_shape: DEFAULT_LPF_SHAPE,
-        }
+        )
     }
-    fn handle_snapshot(&mut self, snapshot: &ChannelStripSnapshot) -> Option<DownstreamOutcome> {
+    fn handle_snapshot(
+        &mut self,
+        view: &mut WidgetView,
+        snapshot: &ChannelStripSnapshot,
+    ) -> Option<DownstreamOutcome> {
         if snapshot.eq_enabled == Some(true) {
-            UpstreamOutcome::default().dirty(self.set_active_layer(Layer::Normal));
+            UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal));
         } else {
-            UpstreamOutcome::default().dirty(self.set_active_layer(Layer::Disabled));
+            UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Disabled));
         }
         None
     }
@@ -964,14 +959,18 @@ impl Widget for HiFreqWidget {
         Some(DownstreamOutcome::default().upstream(Slick::Param::LPFreq(self.lpf_freq).into()))
     }
 
-    fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) -> UpstreamOutcome {
+    fn handle_message_from_upstream(
+        &mut self,
+        view: &mut WidgetView,
+        msg: ChannelStripMsg,
+    ) -> UpstreamOutcome {
         match msg {
             ChannelStripMsg::EnableEq => {
-                UpstreamOutcome::default().dirty(self.set_active_layer(Layer::Normal));
+                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal));
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             ChannelStripMsg::DisableEq => {
-                UpstreamOutcome::default().dirty(self.set_active_layer(Layer::Disabled));
+                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Disabled));
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             ChannelStripMsg::SlickEq(msg) => match msg.raw {
@@ -1025,8 +1024,6 @@ impl Widget for HiFreqWidget {
 
 pub struct HiGainWidget {
     hw_idx: usize,
-    view: WidgetView,
-
     gain: f32,
     bypass_high: Slick::HIGHBypass,
     bypass_lpf: Slick::LPBypass,
@@ -1036,40 +1033,40 @@ impl Widget for HiGainWidget {
     type UpstreamMsg = ChannelStripMsg;
     type Snapshot = ChannelStripSnapshot;
 
-    fn view(&self) -> &WidgetView {
-        &self.view
-    }
-    fn view_mut(&mut self) -> &mut WidgetView {
-        &mut self.view
-    }
-    fn new(hw_idx: usize) -> Self {
+    fn new(hw_idx: usize) -> (Self, WidgetView) {
         const DEFAULT_BYPASS_HIGH: Slick::HIGHBypass = Slick::HIGHBypass::On;
         const DEFAULT_BYPASS_LPF: Slick::LPBypass = Slick::LPBypass::On;
-        Self {
-            hw_idx,
-            view: WidgetViewBuilder::new()
+        (
+            Self {
+                hw_idx,
+                gain: 0.0,
+                bypass_high: DEFAULT_BYPASS_HIGH,
+                bypass_lpf: DEFAULT_BYPASS_LPF,
+            },
+            WidgetViewBuilder::new()
                 .line1_normal("Hi Gain")
                 .line2_normal(DEFAULT_BYPASS_HIGH.as_str())
                 .line1_shift("LPF Bypass")
-                .line2_shift(DEFAULT_BYPASS_HIGH.as_str())
+                .line2_shift(DEFAULT_BYPASS_LPF.as_str())
                 .color_normal(color::RED)
                 .color_shift(color::PINK)
                 .build(),
-            gain: 0.0,
-            bypass_high: DEFAULT_BYPASS_HIGH,
-            bypass_lpf: DEFAULT_BYPASS_LPF,
-        }
+        )
     }
-    fn handle_snapshot(&mut self, snapshot: &ChannelStripSnapshot) -> Option<DownstreamOutcome> {
+    fn handle_snapshot(
+        &mut self,
+        view: &mut WidgetView,
+        snapshot: &ChannelStripSnapshot,
+    ) -> Option<DownstreamOutcome> {
         if snapshot.eq_enabled == Some(true) {
-            UpstreamOutcome::default().dirty(self.set_active_layer(Layer::Normal));
+            UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal));
         } else {
-            UpstreamOutcome::default().dirty(self.set_active_layer(Layer::Disabled));
+            UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Disabled));
         }
         None
     }
 
-    fn on_click(&mut self) -> Option<DownstreamOutcome> {
+    fn on_click(&mut self, _view: &mut WidgetView) -> Option<DownstreamOutcome> {
         self.bypass_high.next();
         Some(
             DownstreamOutcome::default()
@@ -1077,7 +1074,7 @@ impl Widget for HiGainWidget {
         )
     }
 
-    fn on_shift_click(&mut self) -> Option<DownstreamOutcome> {
+    fn on_shift_click(&mut self, _view: &mut WidgetView) -> Option<DownstreamOutcome> {
         self.bypass_lpf = self.bypass_lpf.next();
         Some(DownstreamOutcome::default().upstream(Slick::Param::LPBypass(self.bypass_lpf).into()))
     }
@@ -1087,14 +1084,18 @@ impl Widget for HiGainWidget {
         Some(DownstreamOutcome::default().upstream(Slick::Param::HIGHGain(self.gain).into()))
     }
 
-    fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) -> UpstreamOutcome {
+    fn handle_message_from_upstream(
+        &mut self,
+        view: &mut WidgetView,
+        msg: ChannelStripMsg,
+    ) -> UpstreamOutcome {
         match msg {
             ChannelStripMsg::EnableEq => {
-                UpstreamOutcome::default().dirty(self.set_active_layer(Layer::Normal));
+                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal));
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             ChannelStripMsg::DisableEq => {
-                UpstreamOutcome::default().dirty(self.set_active_layer(Layer::Disabled));
+                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Disabled));
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             ChannelStripMsg::SlickEq(msg) => match msg.raw {
@@ -1140,11 +1141,8 @@ impl Widget for HiGainWidget {
 
 pub struct EqPosWidget {
     hw_idx: usize,
-    view: WidgetView,
-
     eq_pos: EqPosition,
     eq_in: EqBypass,
-
     comp_order: CompOrder,
 }
 
@@ -1152,20 +1150,19 @@ impl Widget for EqPosWidget {
     type UpstreamMsg = ChannelStripMsg;
     type Snapshot = ChannelStripSnapshot;
 
-    fn view(&self) -> &WidgetView {
-        &self.view
-    }
-    fn view_mut(&mut self) -> &mut WidgetView {
-        &mut self.view
-    }
-    fn new(hw_idx: usize) -> Self {
+    fn new(hw_idx: usize) -> (Self, WidgetView) {
         const DEFAULT_EQ_POS: EqPosition = EqPosition::First;
         const DEFAULT_EQ_IN: EqBypass = EqBypass::IN;
         const DEFAULT_COMP_ORDER: CompOrder = CompOrder::C1toC2;
         const DEFAULT_EQ_TYPE: EqType = EqType::Digital;
-        Self {
-            hw_idx,
-            view: WidgetViewBuilder::new()
+        (
+            Self {
+                hw_idx,
+                eq_pos: DEFAULT_EQ_POS,
+                eq_in: DEFAULT_EQ_IN,
+                comp_order: DEFAULT_COMP_ORDER,
+            },
+            WidgetViewBuilder::new()
                 .line1_normal(DEFAULT_EQ_POS.as_str())
                 .line2_normal(DEFAULT_EQ_IN.as_str())
                 .line1_shift("CmpOrdr")
@@ -1174,15 +1171,12 @@ impl Widget for EqPosWidget {
                 .color_shift(color::BLACK)
                 .starting_layer(Layer::Normal)
                 .build(),
-            eq_pos: DEFAULT_EQ_POS,
-            eq_in: DEFAULT_EQ_IN,
-            comp_order: DEFAULT_COMP_ORDER,
-        }
+        )
     }
 
-    fn on_click(&mut self) -> Option<DownstreamOutcome> {
+    fn on_click(&mut self, view: &mut WidgetView) -> Option<DownstreamOutcome> {
         self.eq_in.next();
-        self.set_line2(Disp::Normal, self.eq_in.as_str());
+        view.set_line2(Disp::Normal, self.eq_in.as_str());
         Some(match self.eq_in {
             EqBypass::IN => DownstreamOutcome::default()
                 .upstream(ChannelStripMsg::EnableEq)
@@ -1195,7 +1189,8 @@ impl Widget for EqPosWidget {
 
     fn handle_encoder_turn_normal(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
         self.eq_pos = self.eq_pos.step(turn);
-        self.set_line1(Disp::Normal, self.eq_pos.as_str());
+        // FIXME:
+        // self.set_line1(Disp::Normal, self.eq_pos.as_str());
         Some(
             DownstreamOutcome::default()
                 .upstream(ChannelStripMsg::EqPos(self.eq_pos))
@@ -1207,7 +1202,8 @@ impl Widget for EqPosWidget {
         turn: EncoderTurn,
     ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
         self.comp_order = self.comp_order.step(turn);
-        self.set_line2(Disp::Shift, self.comp_order.as_str());
+        // FIXME:
+        // self.set_line2(Disp::Shift, self.comp_order.as_str());
         Some(
             DownstreamOutcome::default()
                 .upstream(ChannelStripMsg::CompOrder(self.comp_order))
@@ -1215,7 +1211,11 @@ impl Widget for EqPosWidget {
         )
     }
 
-    fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) -> UpstreamOutcome {
+    fn handle_message_from_upstream(
+        &mut self,
+        _view: &mut WidgetView,
+        msg: ChannelStripMsg,
+    ) -> UpstreamOutcome {
         match msg {
             _ => UpstreamOutcome::default(),
         }
@@ -1229,8 +1229,6 @@ const DEFAULT_COMP2_TYPE: CompType = CompType::LA2A;
 
 pub struct CompThreshWidget {
     hw_idx: usize,
-    view: WidgetView,
-
     comp1_enabled: bool,
     comp2_enabled: bool,
     comp1_thresh: f32,
@@ -1246,16 +1244,20 @@ impl Widget for CompThreshWidget {
     type UpstreamMsg = ChannelStripMsg;
     type Snapshot = ChannelStripSnapshot;
 
-    fn view(&self) -> &WidgetView {
-        &self.view
-    }
-    fn view_mut(&mut self) -> &mut WidgetView {
-        &mut self.view
-    }
-    fn new(hw_idx: usize) -> Self {
-        Self {
-            hw_idx,
-            view: WidgetViewBuilder::new()
+    fn new(hw_idx: usize) -> (Self, WidgetView) {
+        (
+            Self {
+                hw_idx,
+                comp1_enabled: false,
+                comp2_enabled: false,
+                comp1_thresh: 0.5,
+                comp1_attack: 0.5,
+                comp2_thresh: 0.5,
+                comp2_attack: 0.5,
+                comp1_type: DEFAULT_COMP1_TYPE,
+                comp2_type: DEFAULT_COMP2_TYPE,
+            },
+            WidgetViewBuilder::new()
                 .line1_disabled(DEFAULT_COMP1_TYPE.as_str())
                 .line2_disabled("EblCmp1")
                 .line1_normal("CompThr")
@@ -1265,20 +1267,12 @@ impl Widget for CompThreshWidget {
                 .color_normal(COMP1_COLOR)
                 .color_shift(COMP2_COLOR)
                 .build(),
-            comp1_enabled: false,
-            comp2_enabled: false,
-            comp1_thresh: 0.5,
-            comp1_attack: 0.5,
-            comp2_thresh: 0.5,
-            comp2_attack: 0.5,
-            comp1_type: DEFAULT_COMP1_TYPE,
-            comp2_type: DEFAULT_COMP2_TYPE,
-        }
+        )
     }
 
-    fn on_click_disabled(&mut self) -> Option<DownstreamOutcome> {
+    fn on_click_disabled(&mut self, view: &mut WidgetView) -> Option<DownstreamOutcome> {
         self.comp1_enabled = true;
-        UpstreamOutcome::default().dirty(self.set_active_layer(Layer::Normal));
+        UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal));
         Some(
             DownstreamOutcome::default()
                 .upstream(ChannelStripMsg::EnableComp1(self.comp1_type))
@@ -1290,11 +1284,15 @@ impl Widget for CompThreshWidget {
         )
     }
 
-    fn handle_snapshot(&mut self, snapshot: &ChannelStripSnapshot) -> Option<DownstreamOutcome> {
+    fn handle_snapshot(
+        &mut self,
+        view: &mut WidgetView,
+        snapshot: &ChannelStripSnapshot,
+    ) -> Option<DownstreamOutcome> {
         if let Some(comp1_enabled) = snapshot.comp1_enabled {
             self.comp1_enabled = comp1_enabled;
-            if self.layer() == Layer::Disabled && self.comp1_enabled {
-                UpstreamOutcome::default().dirty(self.set_active_layer(Layer::Normal));
+            if view.layer() == Layer::Disabled && self.comp1_enabled {
+                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal));
             }
         }
         if let Some(comp2_enabled) = snapshot.comp2_enabled {
@@ -1343,14 +1341,18 @@ impl Widget for CompThreshWidget {
         )
     }
 
-    fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) -> UpstreamOutcome {
+    fn handle_message_from_upstream(
+        &mut self,
+        view: &mut WidgetView,
+        msg: ChannelStripMsg,
+    ) -> UpstreamOutcome {
         match msg {
             ChannelStripMsg::EnableComp1(_) => {
-                UpstreamOutcome::default().dirty(self.set_active_layer(Layer::Normal));
+                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal));
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             ChannelStripMsg::DisableComp1 => {
-                UpstreamOutcome::default().dirty(self.set_active_layer(Layer::Disabled));
+                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Disabled));
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             // TODO: need to do something about this but it gets a little tricky
@@ -1390,8 +1392,6 @@ impl Widget for CompThreshWidget {
 
 pub struct CompRatWidget {
     hw_idx: usize,
-    view: WidgetView,
-
     comp1_ratio: f32,
     comp2_ratio: f32,
     comp1_release: f32,
@@ -1405,16 +1405,18 @@ impl Widget for CompRatWidget {
     type UpstreamMsg = ChannelStripMsg;
     type Snapshot = ChannelStripSnapshot;
 
-    fn view(&self) -> &WidgetView {
-        &self.view
-    }
-    fn view_mut(&mut self) -> &mut WidgetView {
-        &mut self.view
-    }
-    fn new(hw_idx: usize) -> Self {
-        Self {
-            hw_idx,
-            view: WidgetViewBuilder::new()
+    fn new(hw_idx: usize) -> (Self, WidgetView) {
+        (
+            Self {
+                hw_idx,
+                comp1_ratio: 0.5,
+                comp2_ratio: 0.5,
+                comp1_release: 0.5,
+                comp2_release: 0.5,
+                comp1_type: DEFAULT_COMP1_TYPE,
+                comp2_type: DEFAULT_COMP2_TYPE,
+            },
+            WidgetViewBuilder::new()
                 .line1_normal("CompRat")
                 .line2_normal("200ms") //TODO:
                 .line1_shift("Cmp2Rat")
@@ -1422,21 +1424,19 @@ impl Widget for CompRatWidget {
                 .color_normal(COMP1_COLOR)
                 .color_shift(COMP2_COLOR)
                 .build(),
-            comp1_ratio: 0.5,
-            comp2_ratio: 0.5,
-            comp1_release: 0.5,
-            comp2_release: 0.5,
-            comp1_type: DEFAULT_COMP1_TYPE,
-            comp2_type: DEFAULT_COMP2_TYPE,
-        }
+        )
     }
 
-    fn handle_snapshot(&mut self, snapshot: &ChannelStripSnapshot) -> Option<DownstreamOutcome> {
+    fn handle_snapshot(
+        &mut self,
+        view: &mut WidgetView,
+        snapshot: &ChannelStripSnapshot,
+    ) -> Option<DownstreamOutcome> {
         if let Some(comp1_enabled) = snapshot.comp1_enabled
-            && self.layer() == Layer::Disabled
+            && view.layer() == Layer::Disabled
             && comp1_enabled
         {
-            UpstreamOutcome::default().dirty(self.set_active_layer(Layer::Normal));
+            UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal));
         }
         if let Some(comp1_type) = snapshot.comp1_type {
             self.comp1_type = comp1_type;
@@ -1475,14 +1475,18 @@ impl Widget for CompRatWidget {
         )
     }
 
-    fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) -> UpstreamOutcome {
+    fn handle_message_from_upstream(
+        &mut self,
+        view: &mut WidgetView,
+        msg: ChannelStripMsg,
+    ) -> UpstreamOutcome {
         match msg {
             ChannelStripMsg::EnableComp1(_) => {
-                UpstreamOutcome::default().dirty(self.set_active_layer(Layer::Normal));
+                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal));
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             ChannelStripMsg::DisableComp1 => {
-                UpstreamOutcome::default().dirty(self.set_active_layer(Layer::Disabled));
+                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Disabled));
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             // TODO: need to do something about this but it gets a little tricky
@@ -1530,8 +1534,6 @@ impl Widget for CompRatWidget {
 
 pub struct CompMkpWidget {
     hw_idx: usize,
-    view: WidgetView,
-
     comp1_makeup: f32,
     comp2_makeup: f32,
     comp1_sidechain_freq: f32,
@@ -1545,16 +1547,18 @@ impl Widget for CompMkpWidget {
     type UpstreamMsg = ChannelStripMsg;
     type Snapshot = ChannelStripSnapshot;
 
-    fn view(&self) -> &WidgetView {
-        &self.view
-    }
-    fn view_mut(&mut self) -> &mut WidgetView {
-        &mut self.view
-    }
-    fn new(hw_idx: usize) -> Self {
-        Self {
-            hw_idx,
-            view: WidgetViewBuilder::new()
+    fn new(hw_idx: usize) -> (Self, WidgetView) {
+        (
+            Self {
+                hw_idx,
+                comp1_makeup: 0.5,
+                comp2_makeup: 0.5,
+                comp1_sidechain_freq: 0.5,
+                comp2_sidechain_freq: 0.5,
+                comp1_type: DEFAULT_COMP1_TYPE,
+                comp2_type: DEFAULT_COMP2_TYPE,
+            },
+            WidgetViewBuilder::new()
                 .line1_normal("CompMkp")
                 .line2_normal("SideFreq") //TODO:
                 .line1_shift("Cmp2Mkp")
@@ -1562,21 +1566,19 @@ impl Widget for CompMkpWidget {
                 .color_normal(COMP1_COLOR)
                 .color_shift(COMP2_COLOR)
                 .build(),
-            comp1_makeup: 0.5,
-            comp2_makeup: 0.5,
-            comp1_sidechain_freq: 0.5,
-            comp2_sidechain_freq: 0.5,
-            comp1_type: DEFAULT_COMP1_TYPE,
-            comp2_type: DEFAULT_COMP2_TYPE,
-        }
+        )
     }
 
-    fn handle_snapshot(&mut self, snapshot: &ChannelStripSnapshot) -> Option<DownstreamOutcome> {
+    fn handle_snapshot(
+        &mut self,
+        view: &mut WidgetView,
+        snapshot: &ChannelStripSnapshot,
+    ) -> Option<DownstreamOutcome> {
         if let Some(comp1_enabled) = snapshot.comp1_enabled
-            && self.layer() == Layer::Disabled
+            && view.layer() == Layer::Disabled
             && comp1_enabled
         {
-            UpstreamOutcome::default().dirty(self.set_active_layer(Layer::Normal));
+            UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal));
         }
         if let Some(comp1_type) = snapshot.comp1_type {
             self.comp1_type = comp1_type;
@@ -1615,14 +1617,18 @@ impl Widget for CompMkpWidget {
         )
     }
 
-    fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) -> UpstreamOutcome {
+    fn handle_message_from_upstream(
+        &mut self,
+        view: &mut WidgetView,
+        msg: ChannelStripMsg,
+    ) -> UpstreamOutcome {
         match msg {
             ChannelStripMsg::EnableComp1(_) => {
-                UpstreamOutcome::default().dirty(self.set_active_layer(Layer::Normal));
+                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal));
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             ChannelStripMsg::DisableComp1 => {
-                UpstreamOutcome::default().dirty(self.set_active_layer(Layer::Disabled));
+                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Disabled));
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             // TODO: need to do something about this but it gets a little tricky
@@ -1670,8 +1676,6 @@ impl Widget for CompMkpWidget {
 
 pub struct CompTypeWidget {
     hw_idx: usize,
-    view: WidgetView,
-
     comp1_type: CompType,
     comp2_type: CompType,
     comp1_in: CompBypass,
@@ -1682,18 +1686,18 @@ impl Widget for CompTypeWidget {
     type UpstreamMsg = ChannelStripMsg;
     type Snapshot = ChannelStripSnapshot;
 
-    fn view(&self) -> &WidgetView {
-        &self.view
-    }
-    fn view_mut(&mut self) -> &mut WidgetView {
-        &mut self.view
-    }
-    fn new(hw_idx: usize) -> Self {
+    fn new(hw_idx: usize) -> (Self, WidgetView) {
         const DEFAULT_COMP1_BYPASS: CompBypass = CompBypass::IN;
         const DEFAULT_COMP2_BYPASS: CompBypass = CompBypass::OUT;
-        Self {
-            hw_idx,
-            view: WidgetViewBuilder::new()
+        (
+            Self {
+                hw_idx,
+                comp1_type: DEFAULT_COMP1_TYPE,
+                comp2_type: DEFAULT_COMP2_TYPE,
+                comp1_in: CompBypass::IN,
+                comp2_in: CompBypass::IN,
+            },
+            WidgetViewBuilder::new()
                 .line1_normal(DEFAULT_COMP1_TYPE.as_str())
                 .line2_normal(DEFAULT_COMP1_BYPASS.as_str())
                 .line1_shift(DEFAULT_COMP2_TYPE.as_str())
@@ -1701,19 +1705,19 @@ impl Widget for CompTypeWidget {
                 .color_normal(COMP1_COLOR)
                 .color_shift(COMP2_COLOR)
                 .build(),
-            comp1_type: DEFAULT_COMP1_TYPE,
-            comp2_type: DEFAULT_COMP2_TYPE,
-            comp1_in: CompBypass::IN,
-            comp2_in: CompBypass::IN,
-        }
+        )
     }
 
-    fn handle_snapshot(&mut self, snapshot: &ChannelStripSnapshot) -> Option<DownstreamOutcome> {
+    fn handle_snapshot(
+        &mut self,
+        view: &mut WidgetView,
+        snapshot: &ChannelStripSnapshot,
+    ) -> Option<DownstreamOutcome> {
         if let Some(comp1_enabled) = snapshot.comp1_enabled
-            && self.layer() == Layer::Disabled
+            && view.layer() == Layer::Disabled
             && comp1_enabled
         {
-            UpstreamOutcome::default().dirty(self.set_active_layer(Layer::Normal));
+            UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal));
         }
         if let Some(comp1_type) = snapshot.comp1_type {
             self.comp1_type = comp1_type;
@@ -1724,9 +1728,9 @@ impl Widget for CompTypeWidget {
         None
     }
 
-    fn on_click(&mut self) -> Option<DownstreamOutcome> {
+    fn on_click(&mut self, view: &mut WidgetView) -> Option<DownstreamOutcome> {
         self.comp1_in.next();
-        self.set_line2(Disp::Normal, self.comp1_in.as_str());
+        view.set_line2(Disp::Normal, self.comp1_in.as_str());
         Some(match self.comp1_in {
             CompBypass::IN => {
                 self.comp1_in = CompBypass::OUT;
@@ -1743,9 +1747,9 @@ impl Widget for CompTypeWidget {
         })
     }
 
-    fn on_shift_click(&mut self) -> Option<DownstreamOutcome> {
+    fn on_shift_click(&mut self, view: &mut WidgetView) -> Option<DownstreamOutcome> {
         self.comp2_in.next();
-        self.set_line2(Disp::Shift, self.comp2_in.as_str());
+        view.set_line2(Disp::Shift, self.comp2_in.as_str());
         Some(match self.comp2_in {
             CompBypass::IN => {
                 self.comp2_in = CompBypass::OUT;
@@ -1764,7 +1768,8 @@ impl Widget for CompTypeWidget {
 
     fn handle_encoder_turn_normal(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
         self.comp1_type = self.comp1_type.step(turn);
-        self.set_line1(Disp::Normal, self.comp1_type.as_str());
+        // FIXME:
+        // self.set_line1(Disp::Normal, self.comp1_type.as_str());
         Some(
             DownstreamOutcome::default()
                 .upstream(ChannelStripMsg::CompType(self.comp1_type))
@@ -1773,7 +1778,8 @@ impl Widget for CompTypeWidget {
     }
     fn handle_encoder_turn_shift(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
         self.comp2_type = self.comp2_type.step(turn);
-        self.set_line1(Disp::Shift, self.comp2_type.as_str());
+        // FIXME:
+        // self.set_line1(Disp::Shift, self.comp2_type.as_str());
         Some(
             DownstreamOutcome::default()
                 .upstream(ChannelStripMsg::Comp2Type(self.comp2_type))
@@ -1781,14 +1787,18 @@ impl Widget for CompTypeWidget {
         )
     }
 
-    fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) -> UpstreamOutcome {
+    fn handle_message_from_upstream(
+        &mut self,
+        view: &mut WidgetView,
+        msg: ChannelStripMsg,
+    ) -> UpstreamOutcome {
         match msg {
             ChannelStripMsg::EnableComp1(_) => {
-                UpstreamOutcome::default().dirty(self.set_active_layer(Layer::Normal));
+                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal));
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             ChannelStripMsg::DisableComp1 => {
-                UpstreamOutcome::default().dirty(self.set_active_layer(Layer::Disabled));
+                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Disabled));
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             // TODO: need to do something about this but it gets a little tricky
@@ -1805,8 +1815,6 @@ impl Widget for CompTypeWidget {
 
 pub struct SatWidget {
     hw_idx: usize,
-    view: WidgetView,
-
     sat_drive: f32,
     sat_in: SaturationBypass,
     sat_type: SaturationType,
@@ -1816,18 +1824,17 @@ impl Widget for SatWidget {
     type UpstreamMsg = ChannelStripMsg;
     type Snapshot = ChannelStripSnapshot;
 
-    fn view(&self) -> &WidgetView {
-        &self.view
-    }
-    fn view_mut(&mut self) -> &mut WidgetView {
-        &mut self.view
-    }
-    fn new(hw_idx: usize) -> Self {
+    fn new(hw_idx: usize) -> (Self, WidgetView) {
         const DEFAULT_SAT_TYPE: SaturationType = SaturationType::Tape;
         const DEFAULT_SAT_IN: SaturationBypass = SaturationBypass::IN;
-        Self {
-            hw_idx,
-            view: WidgetViewBuilder::new()
+        (
+            Self {
+                hw_idx,
+                sat_drive: 0.5,
+                sat_in: SaturationBypass::IN,
+                sat_type: SaturationType::Tape,
+            },
+            WidgetViewBuilder::new()
                 .line1_normal("Saturation")
                 .line2_normal(DEFAULT_SAT_TYPE.as_str())
                 .line1_shift("Saturation")
@@ -1835,14 +1842,11 @@ impl Widget for SatWidget {
                 .color_normal(color::ORANGE)
                 .color_shift(color::ORANGE)
                 .build(),
-            sat_drive: 0.5,
-            sat_in: SaturationBypass::IN,
-            sat_type: SaturationType::Tape,
-        }
+        )
     }
-    fn on_shift_click(&mut self) -> Option<DownstreamOutcome> {
+    fn on_shift_click(&mut self, view: &mut WidgetView) -> Option<DownstreamOutcome> {
         self.sat_in.next();
-        self.set_line2(Disp::Normal, self.sat_in.as_str());
+        view.set_line2(Disp::Normal, self.sat_in.as_str());
         Some(match self.sat_in {
             SaturationBypass::IN => DownstreamOutcome::default()
                 .upstream(ChannelStripMsg::EnableSaturation(self.sat_type))
@@ -1875,20 +1879,25 @@ impl Widget for SatWidget {
         turn: EncoderTurn,
     ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
         self.sat_type = self.sat_type.step(turn);
-        self.set_line2(Disp::Normal, self.sat_type.as_str());
+        // FIXME:
+        // self.set_line2(Disp::Normal, self.sat_type.as_str());
         Some(
             DownstreamOutcome::default()
                 .upstream(ChannelStripMsg::SaturationType(self.sat_type))
                 .dirty(Dirty::LINE2),
         )
     }
-    fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) -> UpstreamOutcome {
+    fn handle_message_from_upstream(
+        &mut self,
+        view: &mut WidgetView,
+        msg: ChannelStripMsg,
+    ) -> UpstreamOutcome {
         match msg {
             ChannelStripMsg::EnableSaturation(_) => {
-                UpstreamOutcome::default().dirty(self.set_active_layer(Layer::Normal))
+                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal))
             }
             ChannelStripMsg::DisableSaturation => {
-                UpstreamOutcome::default().dirty(self.set_active_layer(Layer::Disabled))
+                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Disabled))
             }
             // ChannelStripMsg::SaturationFormatted(msg) => match msg {
             //     SaturationMsgFormatted::Saturation(formatted) => UpstreamOutcome::default()
@@ -1907,8 +1916,6 @@ impl Widget for SatWidget {
 
 pub struct GainWidget {
     hw_idx: usize,
-    view: WidgetView,
-
     gain: f32,
     interface_gain: f32,
     trim: f32,
@@ -1918,16 +1925,15 @@ impl Widget for GainWidget {
     type UpstreamMsg = ChannelStripMsg;
     type Snapshot = ChannelStripSnapshot;
 
-    fn view(&self) -> &WidgetView {
-        &self.view
-    }
-    fn view_mut(&mut self) -> &mut WidgetView {
-        &mut self.view
-    }
-    fn new(hw_idx: usize) -> Self {
-        Self {
-            hw_idx,
-            view: WidgetViewBuilder::new()
+    fn new(hw_idx: usize) -> (Self, WidgetView) {
+        (
+            Self {
+                hw_idx,
+                gain: 0.5,
+                interface_gain: 0.5,
+                trim: 0.5,
+            },
+            WidgetViewBuilder::new()
                 .line1_normal("Gain")
                 .line2_normal("Trim")
                 .line1_shift("Gain")
@@ -1936,10 +1942,7 @@ impl Widget for GainWidget {
                 .color_shift(color::BLACK)
                 .starting_layer(Layer::Normal)
                 .build(),
-            gain: 0.5,
-            interface_gain: 0.5,
-            trim: 0.5,
-        }
+        )
     }
 
     // TODO:
@@ -1984,7 +1987,11 @@ impl Widget for GainWidget {
         )
     }
 
-    fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) -> UpstreamOutcome {
+    fn handle_message_from_upstream(
+        &mut self,
+        view: &mut WidgetView,
+        msg: ChannelStripMsg,
+    ) -> UpstreamOutcome {
         match msg {
             // ChannelStripMsg::GainFormatted(msg) => match msg {
             //     GainMsgFormatted::Gain(formatted) => UpstreamOutcome::default()

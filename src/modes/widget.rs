@@ -72,7 +72,7 @@ pub struct TimerKey {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-enum DisplayElement {
+pub enum DisplayElement {
     Line1Normal,
     Line2Normal,
     ColorNormal,
@@ -182,16 +182,159 @@ pub trait ExtractFrom<M>: Sized {
     fn extract(msg: &M) -> Option<BoundParam<Self>>;
 }
 
+pub trait WidgetDyn<M, S> {
+    fn handle_scheduled_msg(&mut self, msg: SchedulableMsg) -> Option<DownstreamOutcome<M, S>>;
+
+    fn handle_message_from_upstream(&mut self, msg: M) -> UpstreamOutcome;
+
+    fn handle_snapshot(&mut self, snapshot: &S) -> Option<DownstreamOutcome<M, S>>;
+
+    fn handle_encoder_click(&mut self) -> Option<DownstreamOutcome<M, S>>;
+    fn handle_encoder_turn(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome<M, S>>;
+    fn handle_shift_press(&mut self) -> Option<DownstreamOutcome<M, S>>;
+    fn handle_shift_release(&mut self) -> Option<DownstreamOutcome<M, S>>;
+    fn line1_text(&self) -> String;
+    fn line2_text(&self) -> String;
+    fn color(&self) -> RgbColor;
+}
+
+pub struct WidgetBase<W: Widget> {
+    widget: W,
+    view: WidgetView,
+}
+
+impl<W: Widget> From<(W, WidgetView)> for WidgetBase<W> {
+    fn from((widget, view): (W, WidgetView)) -> Self {
+        Self { widget, view }
+    }
+}
+
+impl<W: Widget> WidgetDyn<W::UpstreamMsg, W::Snapshot> for WidgetBase<W> {
+    fn handle_scheduled_msg(
+        &mut self,
+        msg: SchedulableMsg,
+    ) -> Option<DownstreamOutcome<<W>::UpstreamMsg, <W>::Snapshot>> {
+        self.widget.handle_scheduled_msg(&mut self.view, msg)
+    }
+
+    fn handle_message_from_upstream(&mut self, msg: <W>::UpstreamMsg) -> UpstreamOutcome {
+        if let Some(outcome) = self
+            .widget
+            .intercept_message_from_upstream(&mut self.view, &msg)
+        {
+            UpstreamOutcome {
+                downstream_msgs: outcome.downstream_msgs,
+                scheduled_msgs: outcome.scheduled_msgs,
+                dirty: outcome.dirty,
+            }
+        } else {
+            self.widget
+                .handle_message_from_upstream(&mut self.view, msg)
+        }
+    }
+
+    fn handle_snapshot(
+        &mut self,
+        snapshot: &<W>::Snapshot,
+    ) -> Option<DownstreamOutcome<<W>::UpstreamMsg, <W>::Snapshot>> {
+        self.widget.handle_snapshot(&mut self.view, snapshot)
+    }
+
+    fn handle_encoder_click(&mut self) -> Option<DownstreamOutcome<W::UpstreamMsg, W::Snapshot>> {
+        if !self.view.encoder_pressed {
+            let outcome = match self.view.active_layer {
+                Layer::Disabled => self.widget.on_click_disabled(&mut self.view),
+                Layer::Normal => {
+                    if let Some(outcome) = self.widget.on_click(&mut self.view) {
+                        Some(outcome)
+                    } else {
+                        self.view.press_state = PressState::Pressed;
+                        //FIXME:
+                        Some(DownstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2))
+                    }
+                }
+                Layer::Shift => {
+                    if let Some(outcome) = self.widget.on_shift_click(&mut self.view) {
+                        Some(outcome)
+                    } else {
+                        self.view.press_state = PressState::Pressed;
+                        Some(DownstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2))
+                    }
+                }
+            };
+            self.view.encoder_pressed = true;
+            outcome
+        } else {
+            let outcome = {
+                if self.view.press_state == PressState::Pressed {
+                    self.view.press_state = PressState::NotPressed;
+                    Some(DownstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2))
+                } else {
+                    None
+                }
+            };
+            self.view.encoder_pressed = false;
+            outcome
+        }
+    }
+
+    fn handle_encoder_turn(
+        &mut self,
+        turn: EncoderTurn,
+    ) -> Option<DownstreamOutcome<W::UpstreamMsg, W::Snapshot>> {
+        match self.view.active_layer {
+            Layer::Disabled => None,
+            Layer::Normal => match self.view.press_state {
+                PressState::NotPressed => self.widget.handle_encoder_turn_normal(turn),
+                PressState::Pressed => self.widget.handle_encoder_turn_pressed(turn),
+            },
+            Layer::Shift => match self.view.press_state {
+                PressState::NotPressed => self.widget.handle_encoder_turn_shift(turn),
+                PressState::Pressed => self.widget.handle_encoder_turn_shift_pressed(turn),
+            },
+        }
+    }
+
+    fn handle_shift_press(&mut self) -> Option<DownstreamOutcome<W::UpstreamMsg, W::Snapshot>> {
+        match self.view.active_layer {
+            Layer::Disabled => None,
+            Layer::Normal => {
+                self.view.active_layer = Layer::Shift;
+                Some(DownstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR))
+            }
+            Layer::Shift => None,
+        }
+    }
+
+    fn handle_shift_release(&mut self) -> Option<DownstreamOutcome<W::UpstreamMsg, W::Snapshot>> {
+        match self.view.active_layer {
+            Layer::Disabled => None,
+            Layer::Normal => None,
+            Layer::Shift => {
+                self.view.active_layer = Layer::Normal;
+                Some(DownstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR))
+            }
+        }
+    }
+
+    fn line1_text(&self) -> String {
+        self.view.line1_text()
+    }
+    fn line2_text(&self) -> String {
+        self.view.line2_text()
+    }
+    fn color(&self) -> RgbColor {
+        self.view.color()
+    }
+}
+
 pub trait Widget {
     type UpstreamMsg;
     type Snapshot: Default;
 
-    fn new(hw_idx: usize) -> Self
+    fn new(hw_idx: usize) -> (Self, WidgetView)
     where
         Self: Sized;
-
-    fn view(&self) -> &WidgetView;
-    fn view_mut(&mut self) -> &mut WidgetView;
 
     fn init(&self) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
         Some(
@@ -205,199 +348,54 @@ pub trait Widget {
         )
     }
 
-    fn create_scheduled_msg(
-        &self,
-        delay: Duration,
-        cmd: ScheduledCmd,
-    ) -> SchedulerCmd<SchedulableMsg, TimerKey> {
-        SchedulerCmd::Schedule {
-            key: TimerKey {
-                widget_id: self.view().widget_id,
-                element: cmd.display_element(),
-            },
-            delay,
-            msg: SchedulableMsg {
-                target: self.view().widget_id,
-                cmd,
-            },
-        }
-    }
-
-    fn handle_scheduled_msg(
-        &mut self,
-        msg: SchedulableMsg,
-    ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
-        if msg.target != self.view().widget_id {
-            return None;
-        }
-        match msg.cmd {
-            ScheduledCmd::Restore(element) => match element {
-                DisplayElement::Line1Normal => {
-                    self.view_mut().line1_normal_ephemeral = None;
-                    Some(DownstreamOutcome::default().dirty(Dirty::LINE1))
-                }
-                DisplayElement::Line2Normal => {
-                    self.view_mut().line2_normal_ephemeral = None;
-                    Some(DownstreamOutcome::default().dirty(Dirty::LINE2))
-                }
-                DisplayElement::ColorNormal => {
-                    self.view_mut().color_normal_ephemeral = None;
-                    Some(DownstreamOutcome::default().dirty(Dirty::COLOR))
-                }
-                DisplayElement::Line1Shift => {
-                    self.view_mut().line1_shift_ephemeral = None;
-                    Some(DownstreamOutcome::default().dirty(Dirty::LINE1))
-                }
-                DisplayElement::Line2Shift => {
-                    self.view_mut().line2_shift_ephemeral = None;
-                    Some(DownstreamOutcome::default().dirty(Dirty::LINE2))
-                }
-                DisplayElement::ColorShift => {
-                    self.view_mut().color_shift_ephemeral = None;
-                    Some(DownstreamOutcome::default().dirty(Dirty::COLOR))
-                }
-            },
-        }
-    }
-
     fn handle_snapshot(
         &mut self,
+        view: &mut WidgetView,
         snapshot: &Self::Snapshot,
     ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+        let _ = view;
         let _ = snapshot;
         None
     }
 
-    fn maybe_apply_formatted(
+    fn intercept_message_from_upstream(
         &mut self,
-        outcome: UpstreamOutcome,
-        param: &dyn Formatted,
-        target_line: DisplayElement,
-        duration: Duration,
-    ) -> UpstreamOutcome {
-        if let Some(formatted) = param.formatted() {
-            self.set_line1(Disp::Normal, &formatted);
-            let dirty = match target_line {
-                // TODO: doesn't support shift-only behavior yet
-                DisplayElement::Line1Normal => Dirty::LINE1,
-                DisplayElement::Line2Normal => Dirty::LINE2,
-                _ => Dirty::NONE,
-            };
-            let scheduled_msg = match target_line {
-                DisplayElement::Line1Normal => {
-                    self.set_line1_ephemeral(Disp::Normal, &formatted, duration)
-                }
-                DisplayElement::Line2Normal => {
-                    self.set_line2_ephemeral(Disp::Normal, &formatted, duration)
-                }
-                _ => Vec::new(),
-            };
-            outcome.clone().dirty(dirty).schedule_msgs(scheduled_msg)
-        } else {
-            outcome
-        }
+        view: &mut WidgetView,
+        msg: &Self::UpstreamMsg,
+    ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+        let _ = msg;
+        None
     }
 
-    fn handle_message_from_upstream(&mut self, msg: Self::UpstreamMsg) -> UpstreamOutcome {
+    fn handle_message_from_upstream(
+        &mut self,
+        view: &mut WidgetView,
+        msg: Self::UpstreamMsg,
+    ) -> UpstreamOutcome {
+        let _ = view;
         let _ = msg;
         UpstreamOutcome::default()
     }
 
     fn on_click_disabled(
         &mut self,
+        view: &mut WidgetView,
     ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
         None
     }
 
-    fn on_click(&mut self) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+    fn on_click(
+        &mut self,
+        view: &mut WidgetView,
+    ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
         None
     }
 
-    fn on_shift_click(&mut self) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+    fn on_shift_click(
+        &mut self,
+        view: &mut WidgetView,
+    ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
         None
-    }
-
-    fn handle_shift_press(
-        &mut self,
-    ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
-        match self.view().active_layer {
-            Layer::Disabled => None,
-            Layer::Normal => {
-                self.view_mut().active_layer = Layer::Shift;
-                Some(DownstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR))
-            }
-            Layer::Shift => None,
-        }
-    }
-
-    fn handle_shift_release(
-        &mut self,
-    ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
-        match self.view().active_layer {
-            Layer::Disabled => None,
-            Layer::Normal => None,
-            Layer::Shift => {
-                self.view_mut().active_layer = Layer::Normal;
-                Some(DownstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR))
-            }
-        }
-    }
-
-    fn handle_encoder_click(
-        &mut self,
-    ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
-        if !self.view().encoder_pressed {
-            let outcome = match self.view().active_layer {
-                Layer::Disabled => self.on_click_disabled(),
-                Layer::Normal => {
-                    if let Some(outcome) = self.on_click() {
-                        Some(outcome)
-                    } else {
-                        self.view_mut().press_state = PressState::Pressed;
-                        //FIXME:
-                        Some(DownstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2))
-                    }
-                }
-                Layer::Shift => {
-                    if let Some(outcome) = self.on_shift_click() {
-                        Some(outcome)
-                    } else {
-                        self.view_mut().press_state = PressState::Pressed;
-                        Some(DownstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2))
-                    }
-                }
-            };
-            self.view_mut().encoder_pressed = true;
-            outcome
-        } else {
-            let outcome = {
-                if self.view_mut().press_state == PressState::Pressed {
-                    self.view_mut().press_state = PressState::NotPressed;
-                    Some(DownstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2))
-                } else {
-                    None
-                }
-            };
-            self.view_mut().encoder_pressed = false;
-            outcome
-        }
-    }
-
-    fn handle_encoder_turn(
-        &mut self,
-        turn: EncoderTurn,
-    ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
-        match self.layer() {
-            Layer::Disabled => None,
-            Layer::Normal => match self.press_state() {
-                PressState::NotPressed => self.handle_encoder_turn_normal(turn),
-                PressState::Pressed => self.handle_encoder_turn_pressed(turn),
-            },
-            Layer::Shift => match self.press_state() {
-                PressState::NotPressed => self.handle_encoder_turn_shift(turn),
-                PressState::Pressed => self.handle_encoder_turn_shift_pressed(turn),
-            },
-        }
     }
 
     fn handle_encoder_turn_normal(
@@ -432,143 +430,42 @@ pub trait Widget {
         None
     }
 
-    fn layer(&self) -> Layer {
-        self.view().active_layer
-    }
-    fn press_state(&self) -> PressState {
-        self.view().press_state
-    }
-    fn line1_text(&self) -> String {
-        self.view().line1_text()
-    }
-    fn line2_text(&self) -> String {
-        self.view().line2_text()
-    }
-    fn color(&self) -> RgbColor {
-        self.view().color()
-    }
-
-    fn set_active_layer(&mut self, layer: Layer) -> Dirty {
-        if self.view().active_layer != layer {
-            self.view_mut().active_layer = layer;
-            Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR
-        } else {
-            Dirty::NONE
-        }
-    }
-
-    fn set_line1(&mut self, display_state: Disp, txt: &str) {
-        if display_state.contains(Disp::Disabled) {
-            self.view_mut().line1_disabled = txt.to_string();
-        }
-        if display_state.contains(Disp::Normal) {
-            self.view_mut().line1_normal = txt.to_string();
-        }
-        if display_state.contains(Disp::Shift) {
-            self.view_mut().line1_shift = txt.to_string();
-        }
-    }
-
-    fn set_line1_ephemeral(
+    fn handle_scheduled_msg(
         &mut self,
-        display_state: Disp,
-        txt: &str,
-        duration: Duration,
-    ) -> Vec<SchedulerCmd<SchedulableMsg, TimerKey>> {
-        let mut schedule = Vec::new();
-        if display_state.contains(Disp::Normal) {
-            self.view_mut().line1_normal_ephemeral = Some(txt.to_string());
-            schedule.push(self.create_scheduled_msg(
-                duration,
-                ScheduledCmd::Restore(DisplayElement::Line1Normal),
-            ));
+        view: &mut WidgetView,
+        msg: SchedulableMsg,
+    ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+        if msg.target != view.widget_id {
+            return None;
         }
-        if display_state.contains(Disp::Shift) {
-            self.view_mut().line1_shift_ephemeral = Some(txt.to_string());
-            schedule.push(
-                self.create_scheduled_msg(
-                    duration,
-                    ScheduledCmd::Restore(DisplayElement::Line1Shift),
-                ),
-            );
+        match msg.cmd {
+            ScheduledCmd::Restore(element) => match element {
+                DisplayElement::Line1Normal => {
+                    view.line1_normal_ephemeral = None;
+                    Some(DownstreamOutcome::default().dirty(Dirty::LINE1))
+                }
+                DisplayElement::Line2Normal => {
+                    view.line2_normal_ephemeral = None;
+                    Some(DownstreamOutcome::default().dirty(Dirty::LINE2))
+                }
+                DisplayElement::ColorNormal => {
+                    view.color_normal_ephemeral = None;
+                    Some(DownstreamOutcome::default().dirty(Dirty::COLOR))
+                }
+                DisplayElement::Line1Shift => {
+                    view.line1_shift_ephemeral = None;
+                    Some(DownstreamOutcome::default().dirty(Dirty::LINE1))
+                }
+                DisplayElement::Line2Shift => {
+                    view.line2_shift_ephemeral = None;
+                    Some(DownstreamOutcome::default().dirty(Dirty::LINE2))
+                }
+                DisplayElement::ColorShift => {
+                    view.color_shift_ephemeral = None;
+                    Some(DownstreamOutcome::default().dirty(Dirty::COLOR))
+                }
+            },
         }
-        schedule
-    }
-
-    fn set_line2(&mut self, display_state: Disp, txt: &str) {
-        if display_state.contains(Disp::Disabled) {
-            self.view_mut().line2_disabled = txt.to_string();
-        }
-        if display_state.contains(Disp::Normal) {
-            self.view_mut().line2_normal = txt.to_string();
-        }
-        if display_state.contains(Disp::Shift) {
-            self.view_mut().line2_shift = txt.to_string();
-        }
-    }
-
-    fn set_line2_ephemeral(
-        &mut self,
-        display_state: Disp,
-        txt: &str,
-        duration: Duration,
-    ) -> Vec<SchedulerCmd<SchedulableMsg, TimerKey>> {
-        let mut schedule = Vec::new();
-        if display_state.contains(Disp::Normal) {
-            self.view_mut().line2_normal_ephemeral = Some(txt.to_string());
-            schedule.push(self.create_scheduled_msg(
-                duration,
-                ScheduledCmd::Restore(DisplayElement::Line2Normal),
-            ));
-        }
-        if display_state.contains(Disp::Shift) {
-            self.view_mut().line2_shift_ephemeral = Some(txt.to_string());
-            schedule.push(
-                self.create_scheduled_msg(
-                    duration,
-                    ScheduledCmd::Restore(DisplayElement::Line2Shift),
-                ),
-            );
-        }
-        schedule
-    }
-
-    fn set_color(&mut self, display_state: Disp, color: RgbColor) {
-        if display_state.contains(Disp::Disabled) {
-            self.view_mut().color_disabled = color;
-        }
-        if display_state.contains(Disp::Normal) {
-            self.view_mut().color_normal = color;
-        }
-        if display_state.contains(Disp::Shift) {
-            self.view_mut().color_shift = color;
-        }
-    }
-
-    fn set_color_ephemeral(
-        &mut self,
-        display_state: Disp,
-        color: RgbColor,
-        duration: Duration,
-    ) -> Vec<SchedulerCmd<SchedulableMsg, TimerKey>> {
-        let mut schedule = Vec::new();
-        if display_state.contains(Disp::Normal) {
-            self.view_mut().color_normal_ephemeral = Some(color);
-            schedule.push(self.create_scheduled_msg(
-                duration,
-                ScheduledCmd::Restore(DisplayElement::ColorNormal),
-            ));
-        }
-        if display_state.contains(Disp::Shift) {
-            self.view_mut().color_shift_ephemeral = Some(color);
-            schedule.push(
-                self.create_scheduled_msg(
-                    duration,
-                    ScheduledCmd::Restore(DisplayElement::ColorShift),
-                ),
-            );
-        }
-        schedule
     }
 }
 
@@ -626,6 +523,132 @@ impl WidgetView {
             line2_shift_ephemeral: None,
             color_normal_ephemeral: None,
             color_shift_ephemeral: None,
+        }
+    }
+
+    pub fn layer(self) -> Layer {
+        self.active_layer
+    }
+
+    pub fn set_line1(&mut self, display_state: Disp, txt: &str) {
+        if display_state.contains(Disp::Disabled) {
+            self.line1_disabled = txt.to_string();
+        }
+        if display_state.contains(Disp::Normal) {
+            self.line1_normal = txt.to_string();
+        }
+        if display_state.contains(Disp::Shift) {
+            self.line1_shift = txt.to_string();
+        }
+    }
+    pub fn set_line2(&mut self, display_state: Disp, txt: &str) {
+        if display_state.contains(Disp::Disabled) {
+            self.line2_disabled = txt.to_string();
+        }
+        if display_state.contains(Disp::Normal) {
+            self.line2_normal = txt.to_string();
+        }
+        if display_state.contains(Disp::Shift) {
+            self.line2_shift = txt.to_string();
+        }
+    }
+
+    pub fn set_line1_ephemeral(
+        &mut self,
+        display_state: Disp,
+        txt: &str,
+        duration: Duration,
+    ) -> Vec<SchedulerCmd<SchedulableMsg, TimerKey>> {
+        let mut schedule = Vec::new();
+        if display_state.contains(Disp::Normal) {
+            self.line1_normal_ephemeral = Some(txt.to_string());
+            schedule.push(self.create_scheduled_msg(
+                duration,
+                ScheduledCmd::Restore(DisplayElement::Line1Normal),
+            ));
+        }
+        if display_state.contains(Disp::Shift) {
+            self.line1_shift_ephemeral = Some(txt.to_string());
+            schedule.push(
+                self.create_scheduled_msg(
+                    duration,
+                    ScheduledCmd::Restore(DisplayElement::Line1Shift),
+                ),
+            );
+        }
+        schedule
+    }
+
+    fn set_line2_ephemeral(
+        &mut self,
+        display_state: Disp,
+        txt: &str,
+        duration: Duration,
+    ) -> Vec<SchedulerCmd<SchedulableMsg, TimerKey>> {
+        let mut schedule = Vec::new();
+        if display_state.contains(Disp::Normal) {
+            self.line2_normal_ephemeral = Some(txt.to_string());
+            schedule.push(self.create_scheduled_msg(
+                duration,
+                ScheduledCmd::Restore(DisplayElement::Line2Normal),
+            ));
+        }
+        if display_state.contains(Disp::Shift) {
+            self.line2_shift_ephemeral = Some(txt.to_string());
+            schedule.push(
+                self.create_scheduled_msg(
+                    duration,
+                    ScheduledCmd::Restore(DisplayElement::Line2Shift),
+                ),
+            );
+        }
+        schedule
+    }
+
+    fn set_color_ephemeral(
+        &mut self,
+        display_state: Disp,
+        color: RgbColor,
+        duration: Duration,
+    ) -> Vec<SchedulerCmd<SchedulableMsg, TimerKey>> {
+        let mut schedule = Vec::new();
+        if display_state.contains(Disp::Normal) {
+            self.color_normal_ephemeral = Some(color);
+            schedule.push(self.create_scheduled_msg(
+                duration,
+                ScheduledCmd::Restore(DisplayElement::ColorNormal),
+            ));
+        }
+        if display_state.contains(Disp::Shift) {
+            self.color_shift_ephemeral = Some(color);
+            schedule.push(
+                self.create_scheduled_msg(
+                    duration,
+                    ScheduledCmd::Restore(DisplayElement::ColorShift),
+                ),
+            );
+        }
+        schedule
+    }
+
+    pub fn set_active_layer(&mut self, layer: Layer) -> Dirty {
+        if self.active_layer != layer {
+            self.active_layer = layer;
+            Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR
+        } else {
+            Dirty::NONE
+        }
+    }
+
+    pub fn set_color(&mut self, display_state: Disp, color: RgbColor) {
+        if display_state.contains(Disp::Disabled) {
+            self.color_disabled = color;
+        }
+        if display_state.contains(Disp::Normal) {
+            self.color_normal = color;
+        }
+        if display_state.contains(Disp::Shift) {
+            self.color_shift = color;
         }
     }
 
@@ -687,6 +710,54 @@ impl WidgetView {
                     self.color_shift
                 }
             }
+        }
+    }
+
+    fn create_scheduled_msg(
+        &self,
+        delay: Duration,
+        cmd: ScheduledCmd,
+    ) -> SchedulerCmd<SchedulableMsg, TimerKey> {
+        SchedulerCmd::Schedule {
+            key: TimerKey {
+                widget_id: self.widget_id,
+                element: cmd.display_element(),
+            },
+            delay,
+            msg: SchedulableMsg {
+                target: self.widget_id,
+                cmd,
+            },
+        }
+    }
+
+    pub fn maybe_apply_formatted(
+        &mut self,
+        outcome: UpstreamOutcome,
+        param: &dyn Formatted,
+        target_line: DisplayElement,
+        duration: Duration,
+    ) -> UpstreamOutcome {
+        if let Some(formatted) = param.formatted() {
+            self.set_line1(Disp::Normal, &formatted);
+            let dirty = match target_line {
+                // TODO: doesn't support shift-only behavior yet
+                DisplayElement::Line1Normal => Dirty::LINE1,
+                DisplayElement::Line2Normal => Dirty::LINE2,
+                _ => Dirty::NONE,
+            };
+            let scheduled_msg = match target_line {
+                DisplayElement::Line1Normal => {
+                    self.set_line1_ephemeral(Disp::Normal, &formatted, duration)
+                }
+                DisplayElement::Line2Normal => {
+                    self.set_line2_ephemeral(Disp::Normal, &formatted, duration)
+                }
+                _ => Vec::new(),
+            };
+            outcome.clone().dirty(dirty).schedule_msgs(scheduled_msg)
+        } else {
+            outcome
         }
     }
 }
