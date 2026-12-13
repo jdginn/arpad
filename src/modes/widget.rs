@@ -579,7 +579,7 @@ impl WidgetView {
         schedule
     }
 
-    fn set_line2_ephemeral(
+    pub fn set_line2_ephemeral(
         &mut self,
         display_state: Disp,
         txt: &str,
@@ -605,7 +605,7 @@ impl WidgetView {
         schedule
     }
 
-    fn set_color_ephemeral(
+    pub fn set_color_ephemeral(
         &mut self,
         display_state: Disp,
         color: RgbColor,

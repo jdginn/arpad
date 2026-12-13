@@ -136,9 +136,7 @@ pub type UpstreamOutcome = widget::UpstreamOutcome;
 
 pub struct LowFreqWidget {
     hw_idx: usize,
-    #[widget(layer=Layer::Normal, ring=FromLeft)]
     freq: Slick::LOWFreq,
-    #[widget(layer=Layer::Shift)]
     hpf_mode: Slick::HPMode,
 }
 
@@ -1496,37 +1494,37 @@ impl Widget for CompRatWidget {
             ChannelStripMsg::DisableComp2 => {
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
-            // ChannelStripMsg::CompFormatted(msg) => match msg {
-            //     CompMsgFormatted::CompRatio(formatted) => UpstreamOutcome::default()
-            //         .dirty(Dirty::LINE1)
-            //         .schedule_msgs(self.set_line1_ephemeral(
-            //             Disp::Normal,
-            //             &formatted,
-            //             EPHEMERAL_DURATION,
-            //         )),
-            //     CompMsgFormatted::CompRelease(formatted) => UpstreamOutcome::default()
-            //         .dirty(Dirty::LINE2)
-            //         .schedule_msgs(self.set_line2_ephemeral(
-            //             Disp::Normal,
-            //             &formatted,
-            //             EPHEMERAL_DURATION,
-            //         )),
-            //     CompMsgFormatted::Comp2Ratio(formatted) => UpstreamOutcome::default()
-            //         .dirty(Dirty::LINE1)
-            //         .schedule_msgs(self.set_line1_ephemeral(
-            //             Disp::Shift,
-            //             &formatted,
-            //             EPHEMERAL_DURATION,
-            //         )),
-            //     CompMsgFormatted::Comp2Release(formatted) => UpstreamOutcome::default()
-            //         .dirty(Dirty::LINE2)
-            //         .schedule_msgs(self.set_line2_ephemeral(
-            //             Disp::Shift,
-            //             &formatted,
-            //             EPHEMERAL_DURATION,
-            //         )),
-            //     _ => UpstreamOutcome::default(),
-            // },
+            ChannelStripMsg::CompFormatted(msg) => match msg {
+                CompMsgFormatted::CompRatio(formatted) => UpstreamOutcome::default()
+                    .dirty(Dirty::LINE1)
+                    .schedule_msgs(view.set_line1_ephemeral(
+                        Disp::Normal,
+                        &formatted,
+                        EPHEMERAL_DURATION,
+                    )),
+                CompMsgFormatted::CompRelease(formatted) => UpstreamOutcome::default()
+                    .dirty(Dirty::LINE2)
+                    .schedule_msgs(view.set_line2_ephemeral(
+                        Disp::Normal,
+                        &formatted,
+                        EPHEMERAL_DURATION,
+                    )),
+                CompMsgFormatted::Comp2Ratio(formatted) => UpstreamOutcome::default()
+                    .dirty(Dirty::LINE1)
+                    .schedule_msgs(view.set_line1_ephemeral(
+                        Disp::Shift,
+                        &formatted,
+                        EPHEMERAL_DURATION,
+                    )),
+                CompMsgFormatted::Comp2Release(formatted) => UpstreamOutcome::default()
+                    .dirty(Dirty::LINE2)
+                    .schedule_msgs(view.set_line2_ephemeral(
+                        Disp::Shift,
+                        &formatted,
+                        EPHEMERAL_DURATION,
+                    )),
+                _ => UpstreamOutcome::default(),
+            },
             _ => UpstreamOutcome::default(),
         }
     }
