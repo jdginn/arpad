@@ -135,6 +135,20 @@ pub type UpstreamOutcome = widget::UpstreamOutcome;
 // TODO: in very many cases, we process Msg and MsgFormatted on the same widget elements. We could
 // probably combine these into a single config directive to majorly reduce boilerplate in the handle_upsream match arms.
 
+// TODO: I don't think this needs to be stored as a snapshot, since we should get the appropriate messages
+// from the DAW anyway.
+fn toggle_eq_on(
+    snapshot: &ChannelStripSnapshot,
+    view: &mut WidgetView,
+) -> Option<DownstreamOutcome> {
+    if snapshot.eq_enabled == Some(true) {
+        view.set_active_layer(Layer::Normal);
+    } else {
+        view.set_active_layer(Layer::Disabled);
+    }
+    None
+}
+
 pub struct LowFreqWidget {
     hw_idx: usize,
     freq: Slick::LOWFreq,
@@ -171,17 +185,13 @@ impl Widget for LowFreqWidget {
                 .build(),
         )
     }
+
     fn handle_snapshot(
         &mut self,
         view: &mut WidgetView,
         snapshot: &ChannelStripSnapshot,
     ) -> Option<DownstreamOutcome> {
-        if snapshot.eq_enabled == Some(true) {
-            view.set_active_layer(Layer::Normal);
-        } else {
-            view.set_active_layer(Layer::Disabled);
-        }
-        None
+        toggle_eq_on(snapshot, view)
     }
 
     fn on_click_disabled(
@@ -198,6 +208,7 @@ impl Widget for LowFreqWidget {
                 }),
         )
     }
+
     fn on_click(&mut self, view: &mut WidgetView) -> Option<DownstreamOutcome> {
         let _ = view;
         Some(
@@ -210,86 +221,21 @@ impl Widget for LowFreqWidget {
         )
     }
 
-    fn handle_message_from_upstream(
-        &mut self,
-        view: &mut WidgetView,
-        msg: ChannelStripMsg,
-    ) -> UpstreamOutcome {
-        let Some(param) = msg.try_extract::<Slick::Param>() else {
-            return UpstreamOutcome::default();
-        };
-        match param.raw {
-            Slick::Param::HPFreq(freq) => {
-                self.freq = freq;
-                let outcome = UpstreamOutcome::default().downstream(encoder_ring_msg(
-                    self.hw_idx,
-                    self.freq,
-                    FromLeft,
-                ));
-                view.maybe_apply_formatted(
-                    outcome,
-                    &param,
-                    DisplayElement::Line1Normal,
-                    EPHEMERAL_DURATION,
-                )
-            }
-            Slick::Param::HPMode(hpf_mode) => {
-                self.hpf_mode = hpf_mode;
-                let outcome = UpstreamOutcome::default().downstream(encoder_ring_msg(
-                    self.hw_idx,
-                    self.freq,
-                    FromLeft,
-                ));
-                view.maybe_apply_formatted(
-                    outcome,
-                    &param,
-                    DisplayElement::Line1Normal,
-                    EPHEMERAL_DURATION,
-                )
-            }
-            _ => UpstreamOutcome::default(),
+    upstream_bindings! {
+        ring_index: hw_idx,
+        state {
+           Slick::Param::LOWFreq => freq,
+           Slick::Param::HPMode => hpf_mode,
+        }
+        normal {
+            ring => Slick::Param::LOWFreq,
+        }
+        shift {
+            line1 => Slick::Param::LOWFreq,
+            line2 => Slick::Param::HPMode,
         }
     }
 }
-
-// match msg {
-//     ChannelStripMsg::EnableEq => {
-//         self.set_active_layer(Layer::Normal);
-//         UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
-//     }
-//     ChannelStripMsg::DisableEq => {
-//         self.set_active_layer(Layer::Disabled);
-//         UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
-//     }
-//     ChannelStripMsg::SlickEq(msg) => match msg.raw {
-//         Slick::Param::HPFreq(freq) => {
-//             self.freq = freq;
-//             if let Some(formatted) = msg.formatted.clone() {
-//                 self.set_line1(Disp::Normal, &formatted);
-//             }
-//             UpstreamOutcome::default()
-//                 .dirty(Dirty::LINE1)
-//                 .downstream(encoder_ring_msg(self.hw_idx, self.freq, FromLeft))
-//                 .schedule_msgs(if let Some(formatted) = msg.formatted {
-//                     self.set_line1_ephemeral(Disp::Normal, &formatted, EPHEMERAL_DURATION)
-//                 } else {
-//                     vec![]
-//                 })
-//         }
-//         Slick::Param::HPMode(hpf_mode) => {
-//             self.hpf_mode = hpf_mode;
-//             UpstreamOutcome::default()
-//                 .dirty(Dirty::LINE2)
-//                 .schedule_msgs(if let Some(formatted) = msg.formatted {
-//                     self.set_line2_ephemeral(Disp::Shift, &formatted, EPHEMERAL_DURATION)
-//                 } else {
-//                     vec![]
-//                 })
-//         }
-//         _ => UpstreamOutcome::default(),
-//     },
-//     _ => UpstreamOutcome::default(),
-// }
 
 pub struct LowGainWidget {
     hw_idx: usize,
@@ -337,74 +283,39 @@ impl Widget for LowGainWidget {
         view: &mut WidgetView,
         snapshot: &ChannelStripSnapshot,
     ) -> Option<DownstreamOutcome> {
-        if snapshot.eq_enabled == Some(true) {
-            view.set_active_layer(Layer::Normal);
-        } else {
-            view.set_active_layer(Layer::Disabled);
-        }
-        None
+        toggle_eq_on(snapshot, view)
     }
 
-    fn handle_message_from_upstream(
+    upstream_bindings! {
+        ring_index: hw_idx,
+        state {
+           Slick::Param::LOWFreq => freq,
+           Slick::Param::LOWShape => low_shape,
+           Slick::Param::EQModel => eq_type,
+           Slick::Param::LOWBypass => low_bypass,
+        }
+        normal {
+            ring => Slick::Param::LOWFreq,
+            line1 => Slick::Param::LOWFreq,
+            line2 => Slick::Param::LOWShape,
+        }
+        shift {
+            line1 => Slick::Param::EQModel,
+            line2 => Slick::Param::LOWBypass,
+        }
+    }
+
+    fn handle_unbound_upstream(
         &mut self,
         view: &mut WidgetView,
-        msg: ChannelStripMsg,
+        msg: &ChannelStripMsg,
+        outcome: UpstreamOutcome,
     ) -> UpstreamOutcome {
         match msg {
-            ChannelStripMsg::EnableEq => {
-                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal))
-            }
-            ChannelStripMsg::DisableEq => {
-                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Disabled))
-            }
-            ChannelStripMsg::SlickEq(msg) => match msg.raw {
-                Slick::Param::LOWFreq(freq) => {
-                    self.freq = freq;
-                    UpstreamOutcome::default().downstream(encoder_ring_msg(
-                        self.hw_idx,
-                        self.freq,
-                        FromLeft,
-                    ))
-                }
-                Slick::Param::LOWShape(shape) => {
-                    self.low_shape = shape;
-                    UpstreamOutcome::default().dirty(Dirty::LINE2)
-                }
-                Slick::Param::EQModel(eq_type) => {
-                    self.eq_type = eq_type;
-                    UpstreamOutcome::default().dirty(Dirty::LINE2)
-                }
-                Slick::Param::LOWBypass(bypass) => {
-                    self.low_bypass = bypass;
-                    UpstreamOutcome::default().dirty(Dirty::LINE2)
-                }
-                _ => UpstreamOutcome::default(),
-            },
-            // ChannelStripMsg::SlickEqFormatted(msg) => match msg {
-            //     Slick::ParamFormatted::LOWFreq(formatted /*String*/) => UpstreamOutcome::default()
-            //         .dirty(Dirty::LINE1)
-            //         .schedule_msgs(self.set_line1_ephemeral(
-            //             Disp::Normal,
-            //             &formatted,
-            //             EPHEMERAL_DURATION,
-            //         )),
-            //     Slick::ParamFormatted::LOWShape(formatted) => {
-            //         self.set_line2(Disp::Normal, &formatted);
-            //         UpstreamOutcome::default().dirty(Dirty::LINE2)
-            //     }
-            //     Slick::ParamFormatted::EQModel(formatted) => {
-            //         self.set_line1(Disp::Shift, &formatted);
-            //         UpstreamOutcome::default().dirty(Dirty::LINE1)
-            //     }
-            //     Slick::ParamFormatted::LOWBypass(formatted) => {
-            //         self.set_line2(Disp::Shift, &formatted);
-            //         UpstreamOutcome::default().dirty(Dirty::LINE2)
-            //     }
-            //     _ => UpstreamOutcome::default(),
-            // },
-            _ => UpstreamOutcome::default(),
+            ChannelStripMsg::EnableEq => outcome.dirty(view.set_active_layer(Layer::Normal)),
+            ChannelStripMsg::DisableEq => outcome.dirty(view.set_active_layer(Layer::Disabled)),
+            _ => outcome,
         }
-        // TODO
     }
 }
 
@@ -449,70 +360,42 @@ impl Widget for MidFreqWidget {
         view: &mut WidgetView,
         snapshot: &ChannelStripSnapshot,
     ) -> Option<DownstreamOutcome> {
-        if snapshot.eq_enabled == Some(true) {
-            UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal));
-        } else {
-            UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Disabled));
-        }
-        None
+        toggle_eq_on(snapshot, view)
     }
 
-    fn handle_message_from_upstream(
+    upstream_bindings! {
+        ring_index: hw_idx,
+        state {
+           Slick::Param::MIDFreq => freq,
+           Slick::Param::MIDShape => shape,
+           Slick::Param::OUTDrive => out_stage_drive,
+        }
+        normal {
+            ring => Slick::Param::MIDFreq,
+            line1 => Slick::Param::MIDFreq,
+            line2 => Slick::Param::MIDShape,
+        }
+        shift {
+            line1 => Slick::Param::OUTDrive,
+        }
+    }
+
+    fn handle_unbound_upstream(
         &mut self,
         view: &mut WidgetView,
-        msg: ChannelStripMsg,
+        msg: &ChannelStripMsg,
+        outcome: UpstreamOutcome,
     ) -> UpstreamOutcome {
         match msg {
             ChannelStripMsg::EnableEq => {
-                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal));
-                UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
+                view.set_active_layer(Layer::Normal);
+                outcome.dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             ChannelStripMsg::DisableEq => {
-                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Disabled));
-                UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
+                view.set_active_layer(Layer::Disabled);
+                outcome.dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
-            ChannelStripMsg::SlickEq(msg) => match msg.raw {
-                Slick::Param::MIDFreq(freq) => {
-                    self.freq = freq;
-                    // FIXME: we need these downstream messages to only fire in the appropriate scope!
-                    UpstreamOutcome::default().downstream(encoder_ring_msg(
-                        self.hw_idx,
-                        self.freq,
-                        FromLeft,
-                    ))
-                }
-                Slick::Param::MIDShape(shape) => {
-                    self.shape = shape;
-                    UpstreamOutcome::default().dirty(Dirty::LINE2)
-                }
-                Slick::Param::OUTDrive(drive) => {
-                    self.out_stage_drive = drive;
-                    UpstreamOutcome::default().dirty(Dirty::LINE1)
-                }
-                _ => UpstreamOutcome::default(),
-            },
-            // ChannelStripMsg::SlickEqFormatted(msg) => match msg {
-            //     Slick::ParamFormatted::MIDFreq(formatted /*String*/) => UpstreamOutcome::default()
-            //         .dirty(Dirty::LINE1)
-            //         .schedule_msgs(self.set_line1_ephemeral(
-            //             Disp::Normal,
-            //             &formatted,
-            //             EPHEMERAL_DURATION,
-            //         )),
-            //     Slick::ParamFormatted::MIDShape(formatted) => {
-            //         self.set_line2(Disp::Normal, &formatted);
-            //         UpstreamOutcome::default().dirty(Dirty::LINE2)
-            //     }
-            //     Slick::ParamFormatted::OUTDrive(formatted /*String*/) => UpstreamOutcome::default()
-            //         .dirty(Dirty::LINE1)
-            //         .schedule_msgs(self.set_line1_ephemeral(
-            //             Disp::Shift,
-            //             &formatted,
-            //             EPHEMERAL_DURATION,
-            //         )),
-            //     _ => UpstreamOutcome::default(),
-            // },
-            _ => UpstreamOutcome::default(),
+            _ => outcome,
         }
     }
 }
@@ -552,7 +435,7 @@ impl Widget for MidGainWidget {
         normal => continuous gain: Slick::Param::MIDGain,
         click => enum mid_bypass: Slick::Param::MIDBypass,
         shift => enum out_stage_type: Slick::Param::OUTStage,
-        shift_click => enum out_stage_type: Slick::Param::OUTStage,
+        shift_pressed=> enum out_stage_type: Slick::Param::OUTStage,
     }
 
     fn handle_snapshot(
@@ -568,54 +451,39 @@ impl Widget for MidGainWidget {
         None
     }
 
-    fn handle_message_from_upstream(
+    upstream_bindings! {
+        ring_index: hw_idx,
+        state {
+           Slick::Param::MIDGain => gain,
+           Slick::Param::OUTStage => out_stage_type,
+           Slick::Param::MIDBypass => mid_bypass,
+        }
+        normal {
+            ring => Slick::Param::MIDGain,
+            line1 => Slick::Param::MIDGain,
+            line2 => Slick::Param::MIDBypass,
+        }
+        shift {
+            line1 => Slick::Param::OUTStage,
+        }
+    }
+
+    fn handle_unbound_upstream(
         &mut self,
         view: &mut WidgetView,
-        msg: ChannelStripMsg,
+        msg: &ChannelStripMsg,
+        outcome: UpstreamOutcome,
     ) -> UpstreamOutcome {
         match msg {
             ChannelStripMsg::EnableEq => {
-                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal));
-                UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
+                view.set_active_layer(Layer::Normal);
+                outcome.dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             ChannelStripMsg::DisableEq => {
-                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Disabled));
-                UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
+                view.set_active_layer(Layer::Disabled);
+                outcome.dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
-            ChannelStripMsg::SlickEq(msg) => match msg.raw {
-                Slick::Param::MIDGain(gain) => {
-                    self.gain = gain;
-                    UpstreamOutcome::default().downstream(encoder_ring_msg(
-                        self.hw_idx,
-                        self.gain,
-                        FromLeft,
-                    ))
-                }
-                Slick::Param::OUTStage(outstage) => {
-                    self.out_stage_type = outstage;
-                    UpstreamOutcome::default()
-                }
-                _ => UpstreamOutcome::default(),
-            },
-            // ChannelStripMsg::SlickEqFormatted(msg) => match msg {
-            //     Slick::ParamFormatted::MIDGain(gain) => UpstreamOutcome::default()
-            //         .dirty(Dirty::LINE1)
-            //         .schedule_msgs(self.set_line1_ephemeral(
-            //             Disp::Normal,
-            //             &gain,
-            //             EPHEMERAL_DURATION,
-            //         )),
-            //     Slick::ParamFormatted::OUTStage(outstage) => {
-            //         self.set_line1(Disp::Shift, &outstage);
-            //         UpstreamOutcome::default().dirty(Dirty::LINE1)
-            //     }
-            //     Slick::ParamFormatted::MIDBypass(bypass) => {
-            //         self.set_line2(Disp::Normal, &bypass);
-            //         UpstreamOutcome::default().dirty(Dirty::LINE2)
-            //     }
-            //     _ => UpstreamOutcome::default(),
-            // },
-            _ => UpstreamOutcome::default(),
+            _ => outcome,
         }
     }
 }
