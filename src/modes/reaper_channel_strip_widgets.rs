@@ -103,11 +103,7 @@ use widget_macros::{gesture_bindings, upstream_bindings};
 
 #[derive(Clone, Debug, Default)]
 pub struct ChannelStripSnapshot {
-    pub eq_enabled: Option<bool>,
-    pub eq_type: Option<Slick::EQModel>,
     pub eq_pos: Option<EqPosition>,
-    pub low_mode: Option<BandMode>,
-    pub high_mode: Option<BandMode>,
     pub comp1_enabled: Option<bool>,
     pub comp2_enabled: Option<bool>,
     pub comp1_type: Option<CompType>,
@@ -127,26 +123,22 @@ pub type ChannelStripWidget =
 pub type DownstreamOutcome = widget::DownstreamOutcome<ChannelStripMsg, ChannelStripSnapshot>;
 pub type UpstreamOutcome = widget::UpstreamOutcome;
 
-// TODO: I don't think this needs to be stored as a snapshot, since we should get the appropriate messages
-// from the DAW anyway.
-//
-// It's more complicated if we want to support multiple different EQs in the ChannelStrip, but choosing
-// only SlickEQ was an intentional choice.
-fn toggle_eq_on(
-    snapshot: &ChannelStripSnapshot,
+fn toggle_eq_on_upstream(
     view: &mut WidgetView,
-) -> Option<DownstreamOutcome> {
-    if snapshot.eq_enabled == Some(true) {
-        view.set_active_layer(Layer::Normal);
-    } else {
-        view.set_active_layer(Layer::Disabled);
+    msg: &ChannelStripMsg,
+    outcome: UpstreamOutcome,
+) -> UpstreamOutcome {
+    match msg {
+        ChannelStripMsg::EnableEq => outcome.dirty(view.set_active_layer(Layer::Normal)),
+        ChannelStripMsg::DisableEq => outcome.dirty(view.set_active_layer(Layer::Disabled)),
+        _ => outcome,
     }
-    None
 }
 
 pub struct LowFreqWidget {
     hw_idx: usize,
-    freq: Slick::LOWFreq,
+    low_freq: Slick::LOWFreq,
+    hpf_freq: Slick::HPFreq,
     hpf_mode: Slick::HPMode,
 }
 
@@ -154,18 +146,13 @@ impl Widget for LowFreqWidget {
     type UpstreamMsg = ChannelStripMsg;
     type Snapshot = ChannelStripSnapshot;
 
-    gesture_bindings! {
-        normal => continuous freq: Slick::Param::HPFreq,
-        shift => enum hpf_mode: Slick::Param::HPMode,
-        shift_pressed => enum hpf_mode: Slick::Param::HPMode,
-    }
-
     fn new(hw_idx: usize) -> (Self, WidgetView) {
         const DEFAULT_HP_MODE: Slick::HPMode = Slick::HPMode::Normal;
         (
             Self {
                 hw_idx,
-                freq: 0.1,
+                low_freq: 0.1,
+                hpf_freq: 0.0,
                 hpf_mode: Slick::HPMode::Normal,
             },
             WidgetViewBuilder::new()
@@ -181,52 +168,35 @@ impl Widget for LowFreqWidget {
         )
     }
 
-    fn handle_snapshot(
-        &mut self,
-        view: &mut WidgetView,
-        snapshot: &ChannelStripSnapshot,
-    ) -> Option<DownstreamOutcome> {
-        toggle_eq_on(snapshot, view)
+    gesture_bindings! {
+        normal => continuous low_freq: Slick::Param::LOWFreq,
+        shift => continuous hpf_freq: Slick::Param::HPFreq,
+        shift_click => enum hpf_mode: Slick::Param::HPMode,
     }
 
     fn on_click_disabled(
         &mut self,
-        view: &mut WidgetView,
+        _: &mut WidgetView,
     ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
-        let _ = view;
-        Some(
-            DownstreamOutcome::default()
-                .upstream(ChannelStripMsg::EnableEq)
-                .snapshot(ChannelStripSnapshot {
-                    eq_enabled: Some(true),
-                    ..Default::default()
-                }),
-        )
+        Some(DownstreamOutcome::default().upstream(ChannelStripMsg::EnableEq))
     }
 
-    fn on_click(&mut self, view: &mut WidgetView) -> Option<DownstreamOutcome> {
-        let _ = view;
-        Some(
-            DownstreamOutcome::default()
-                .upstream(ChannelStripMsg::DisableEq)
-                .snapshot(ChannelStripSnapshot {
-                    eq_enabled: Some(false),
-                    ..Default::default()
-                }),
-        )
+    fn on_click(&mut self, _: &mut WidgetView) -> Option<DownstreamOutcome> {
+        Some(DownstreamOutcome::default().upstream(ChannelStripMsg::DisableEq))
     }
 
     upstream_bindings! {
         ring_index: hw_idx,
         state {
-           Slick::Param::LOWFreq => freq,
+           Slick::Param::LOWFreq => low_freq,
+           Slick::Param::HPFreq => hpf_freq,
            Slick::Param::HPMode => hpf_mode,
         }
         normal {
             ring => Slick::Param::LOWFreq,
         }
         shift {
-            line1 => Slick::Param::LOWFreq,
+            line1 => Slick::Param::HPFreq,
             line2 => Slick::Param::HPMode,
         }
     }
@@ -234,9 +204,9 @@ impl Widget for LowFreqWidget {
 
 pub struct LowGainWidget {
     hw_idx: usize,
-    freq: f32,
+    low_gain: Slick::LOWGain,
     low_shape: Slick::LOWShape,
-    eq_type: Slick::EQModel,
+    eq_model: Slick::EQModel,
     low_bypass: Slick::LOWBypass,
 }
 
@@ -250,9 +220,9 @@ impl Widget for LowGainWidget {
         (
             Self {
                 hw_idx,
-                freq: 0.2,
+                low_gain: 0.2,
                 low_shape: DEFAULT_LOW_SHAPE,
-                eq_type: DEFAULT_EQ_TYPE,
+                eq_model: DEFAULT_EQ_TYPE,
                 low_bypass: Slick::LOWBypass::On,
             },
             WidgetViewBuilder::new()
@@ -267,31 +237,23 @@ impl Widget for LowGainWidget {
     }
 
     gesture_bindings! {
-        normal => continuous freq: Slick::Param::LOWFreq,
+        normal => continuous low_gain: Slick::Param::LOWGain,
         click => enum low_shape: Slick::Param::LOWShape,
-        shift => enum eq_type: Slick::Param::EQModel,
+        shift => enum eq_model: Slick::Param::EQModel,
         shift_click => enum low_bypass: Slick::Param::LOWBypass,
-    }
-
-    fn handle_snapshot(
-        &mut self,
-        view: &mut WidgetView,
-        snapshot: &ChannelStripSnapshot,
-    ) -> Option<DownstreamOutcome> {
-        toggle_eq_on(snapshot, view)
     }
 
     upstream_bindings! {
         ring_index: hw_idx,
         state {
-           Slick::Param::LOWFreq => freq,
+           Slick::Param::LOWGain => low_gain,
            Slick::Param::LOWShape => low_shape,
-           Slick::Param::EQModel => eq_type,
+           Slick::Param::EQModel => eq_model,
            Slick::Param::LOWBypass => low_bypass,
         }
         normal {
-            ring => Slick::Param::LOWFreq,
-            line1 => Slick::Param::LOWFreq,
+            ring => Slick::Param::LOWGain,
+            line1 => Slick::Param::LOWGain,
             line2 => Slick::Param::LOWShape,
         }
         shift {
@@ -306,11 +268,7 @@ impl Widget for LowGainWidget {
         msg: &ChannelStripMsg,
         outcome: UpstreamOutcome,
     ) -> UpstreamOutcome {
-        match msg {
-            ChannelStripMsg::EnableEq => outcome.dirty(view.set_active_layer(Layer::Normal)),
-            ChannelStripMsg::DisableEq => outcome.dirty(view.set_active_layer(Layer::Disabled)),
-            _ => outcome,
-        }
+        toggle_eq_on_upstream(view, msg, outcome)
     }
 }
 
@@ -318,7 +276,7 @@ pub struct MidFreqWidget {
     hw_idx: usize,
     freq: f32,
     shape: Slick::MIDShape,
-    out_stage_drive: f32,
+    out_stage_drive: Slick::OUTDrive,
 }
 
 impl Widget for MidFreqWidget {
@@ -350,14 +308,6 @@ impl Widget for MidFreqWidget {
         shift => continuous out_stage_drive: Slick::Param::OUTDrive {reset: 0.0},
     }
 
-    fn handle_snapshot(
-        &mut self,
-        view: &mut WidgetView,
-        snapshot: &ChannelStripSnapshot,
-    ) -> Option<DownstreamOutcome> {
-        toggle_eq_on(snapshot, view)
-    }
-
     upstream_bindings! {
         ring_index: hw_idx,
         state {
@@ -371,6 +321,7 @@ impl Widget for MidFreqWidget {
             line2 => Slick::Param::MIDShape,
         }
         shift {
+            ring => Slick::Param::OUTDrive,
             line1 => Slick::Param::OUTDrive,
         }
     }
@@ -381,17 +332,7 @@ impl Widget for MidFreqWidget {
         msg: &ChannelStripMsg,
         outcome: UpstreamOutcome,
     ) -> UpstreamOutcome {
-        match msg {
-            ChannelStripMsg::EnableEq => {
-                view.set_active_layer(Layer::Normal);
-                outcome.dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
-            }
-            ChannelStripMsg::DisableEq => {
-                view.set_active_layer(Layer::Disabled);
-                outcome.dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
-            }
-            _ => outcome,
-        }
+        toggle_eq_on_upstream(view, msg, outcome)
     }
 }
 
@@ -430,20 +371,6 @@ impl Widget for MidGainWidget {
         normal => continuous gain: Slick::Param::MIDGain,
         click => enum mid_bypass: Slick::Param::MIDBypass,
         shift => enum out_stage_type: Slick::Param::OUTStage,
-        shift_pressed=> enum out_stage_type: Slick::Param::OUTStage,
-    }
-
-    fn handle_snapshot(
-        &mut self,
-        view: &mut WidgetView,
-        snapshot: &ChannelStripSnapshot,
-    ) -> Option<DownstreamOutcome> {
-        if snapshot.eq_enabled == Some(true) {
-            UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal));
-        } else {
-            UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Disabled));
-        }
-        None
     }
 
     upstream_bindings! {
@@ -469,17 +396,7 @@ impl Widget for MidGainWidget {
         msg: &ChannelStripMsg,
         outcome: UpstreamOutcome,
     ) -> UpstreamOutcome {
-        match msg {
-            ChannelStripMsg::EnableEq => {
-                view.set_active_layer(Layer::Normal);
-                outcome.dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
-            }
-            ChannelStripMsg::DisableEq => {
-                view.set_active_layer(Layer::Disabled);
-                outcome.dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
-            }
-            _ => outcome,
-        }
+        toggle_eq_on_upstream(view, msg, outcome)
     }
 }
 
@@ -520,75 +437,32 @@ impl Widget for TiltFreqWidget {
         normal => continuous freq: Slick::Param::TiltFreq {accel: center},
         click => enum shape: Slick::Param::TiltType,
         shift => enum eq_sat: Slick::Param::EQSat,
-        shift_pressed => enum eq_sat: Slick::Param::EQSat,
     }
 
-    fn handle_snapshot(
-        &mut self,
-        view: &mut WidgetView,
-        snapshot: &ChannelStripSnapshot,
-    ) -> Option<DownstreamOutcome> {
-        if snapshot.eq_enabled == Some(true) {
-            UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal));
-        } else {
-            UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Disabled));
+    upstream_bindings! {
+        ring_index: hw_idx,
+        state {
+           Slick::Param::TiltFreq => freq,
+           Slick::Param::TiltType => shape,
+           Slick::Param::EQSat => eq_sat,
         }
-        None
+        normal {
+            ring => Slick::Param::TiltFreq {mode: FromCenter},
+            line1 => Slick::Param::TiltFreq,
+            line2 => Slick::Param::TiltType,
+        }
+        shift {
+            line1 => Slick::Param::EQSat,
+        }
     }
 
-    fn handle_message_from_upstream(
+    fn handle_unbound_upstream(
         &mut self,
         view: &mut WidgetView,
-        msg: ChannelStripMsg,
+        msg: &ChannelStripMsg,
+        outcome: UpstreamOutcome,
     ) -> UpstreamOutcome {
-        match msg {
-            ChannelStripMsg::EnableEq => {
-                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal));
-                UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
-            }
-            ChannelStripMsg::DisableEq => {
-                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Disabled));
-                UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
-            }
-            ChannelStripMsg::SlickEq(msg) => match msg.raw {
-                Slick::Param::TiltFreq(freq) => {
-                    self.freq = freq;
-                    UpstreamOutcome::default().downstream(encoder_ring_msg(
-                        self.hw_idx,
-                        self.freq,
-                        FromCenter,
-                    ))
-                }
-                Slick::Param::TiltType(shape) => {
-                    self.shape = shape;
-                    UpstreamOutcome::default()
-                }
-                Slick::Param::EQSat(eq_sat) => {
-                    self.eq_sat = eq_sat;
-                    UpstreamOutcome::default()
-                }
-                _ => UpstreamOutcome::default(),
-            },
-            // ChannelStripMsg::SlickEqFormatted(msg) => match msg {
-            //     Slick::ParamFormatted::TiltFreq(formatted) => UpstreamOutcome::default()
-            //         .dirty(Dirty::LINE1)
-            //         .schedule_msgs(self.set_line1_ephemeral(
-            //             Disp::Normal,
-            //             &formatted,
-            //             EPHEMERAL_DURATION,
-            //         )),
-            //     Slick::ParamFormatted::TiltType(formatted) => {
-            //         self.set_line2(Disp::Normal, &formatted);
-            //         UpstreamOutcome::default().dirty(Dirty::LINE2)
-            //     }
-            //     Slick::ParamFormatted::EQSat(formatted) => {
-            //         self.set_line2(Disp::Shift, &formatted);
-            //         UpstreamOutcome::default().dirty(Dirty::LINE2)
-            //     }
-            //     _ => UpstreamOutcome::default(),
-            // },
-            _ => UpstreamOutcome::default(),
-        }
+        toggle_eq_on_upstream(view, msg, outcome)
     }
 }
 
@@ -620,69 +494,30 @@ impl Widget for TiltGainWidget {
     }
 
     gesture_bindings! {
-        normal => continuous gain: Slick::Param::TiltGain,
+        normal => continuous gain: Slick::Param::TiltGain {accel: center},
         click => enum bypass: Slick::Param::TiltBypass,
-        shift_click => enum bypass: Slick::Param::TiltBypass,
     }
 
-    fn handle_snapshot(
-        &mut self,
-        view: &mut WidgetView,
-        snapshot: &ChannelStripSnapshot,
-    ) -> Option<DownstreamOutcome> {
-        if snapshot.eq_enabled == Some(true) {
-            UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal));
-        } else {
-            UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Disabled));
+    upstream_bindings! {
+        ring_index: hw_idx,
+        state {
+           Slick::Param::TiltGain => gain,
+           Slick::Param::TiltBypass => bypass,
         }
-        None
+        normal {
+            ring => Slick::Param::TiltGain {mode: FromCenter},
+            line1 => Slick::Param::TiltGain,
+            line2 => Slick::Param::TiltBypass,
+        }
     }
 
-    fn handle_message_from_upstream(
+    fn handle_unbound_upstream(
         &mut self,
         view: &mut WidgetView,
-        msg: ChannelStripMsg,
+        msg: &ChannelStripMsg,
+        outcome: UpstreamOutcome,
     ) -> UpstreamOutcome {
-        match msg {
-            ChannelStripMsg::EnableEq => {
-                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal));
-                UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
-            }
-            ChannelStripMsg::DisableEq => {
-                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Disabled));
-                UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
-            }
-            ChannelStripMsg::SlickEq(msg) => match msg.raw {
-                Slick::Param::TiltGain(gain) => {
-                    self.gain = gain;
-                    UpstreamOutcome::default().downstream(encoder_ring_msg(
-                        self.hw_idx,
-                        self.gain,
-                        FromCenter,
-                    ))
-                }
-                Slick::Param::TiltBypass(bypass) => {
-                    self.bypass = bypass;
-                    UpstreamOutcome::default()
-                }
-                _ => UpstreamOutcome::default(),
-            },
-            // ChannelStripMsg::SlickEqFormatted(msg) => match msg {
-            //     Slick::ParamFormatted::TiltGain(gain) => UpstreamOutcome::default()
-            //         .dirty(Dirty::LINE1)
-            //         .schedule_msgs(self.set_line1_ephemeral(
-            //             Disp::Normal,
-            //             &gain,
-            //             EPHEMERAL_DURATION,
-            //         )),
-            //     Slick::ParamFormatted::TiltBypass(formatted) => {
-            //         self.set_line2(Disp::Normal, &formatted);
-            //         UpstreamOutcome::default().dirty(Dirty::LINE2)
-            //     }
-            //     _ => UpstreamOutcome::default(),
-            // },
-            _ => UpstreamOutcome::default(),
-        }
+        toggle_eq_on_upstream(view, msg, outcome)
     }
 }
 
@@ -719,88 +554,41 @@ impl Widget for HiFreqWidget {
                 .build(),
         )
     }
-    fn handle_snapshot(
-        &mut self,
-        view: &mut WidgetView,
-        snapshot: &ChannelStripSnapshot,
-    ) -> Option<DownstreamOutcome> {
-        if snapshot.eq_enabled == Some(true) {
-            UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal));
-        } else {
-            UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Disabled));
+
+    gesture_bindings! {
+        normal => continuous hi_freq: Slick::Param::HIGHFreq,
+        click => enum hi_shape: Slick::Param::HIGHShape,
+        shift => continuous lpf_freq: Slick::Param::LPFreq,
+        shift_click => enum lpf_shape: Slick::Param::LPMode,
+    }
+
+    upstream_bindings! {
+        ring_index: hw_idx,
+        state {
+           Slick::Param::HIGHFreq => hi_freq,
+           Slick::Param::HIGHShape => hi_shape,
+           Slick::Param::LPFreq => lpf_freq,
+           Slick::Param::LPMode => lpf_shape,
         }
-        None
+        normal {
+            ring => Slick::Param::HIGHFreq {mode: FromLeft},
+            line1 => Slick::Param::HIGHFreq,
+            line2 => Slick::Param::HIGHShape,
+        }
+        shift {
+            ring => Slick::Param::LPFreq {mode: FromLeft},
+            line1 => Slick::Param::LPFreq,
+            line2 => Slick::Param::LPMode,
+        }
     }
 
-    fn handle_encoder_turn_normal(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
-        self.hi_freq = apply_accel(self.hi_freq, turn);
-        Some(DownstreamOutcome::default().upstream(Slick::Param::HIGHFreq(self.hi_freq).into()))
-    }
-    fn handle_encoder_turn_shift(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
-        self.lpf_freq = apply_accel(self.lpf_freq, turn);
-        Some(DownstreamOutcome::default().upstream(Slick::Param::LPFreq(self.lpf_freq).into()))
-    }
-
-    fn handle_message_from_upstream(
+    fn handle_unbound_upstream(
         &mut self,
         view: &mut WidgetView,
-        msg: ChannelStripMsg,
+        msg: &ChannelStripMsg,
+        outcome: UpstreamOutcome,
     ) -> UpstreamOutcome {
-        match msg {
-            ChannelStripMsg::EnableEq => {
-                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal));
-                UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
-            }
-            ChannelStripMsg::DisableEq => {
-                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Disabled));
-                UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
-            }
-            ChannelStripMsg::SlickEq(msg) => match msg.raw {
-                Slick::Param::HIGHFreq(freq) => {
-                    self.hi_freq = freq;
-                    UpstreamOutcome::default().downstream(encoder_ring_msg(
-                        self.hw_idx,
-                        self.hi_freq,
-                        FromLeft,
-                    ))
-                }
-                Slick::Param::LPFreq(freq) => {
-                    self.lpf_freq = freq;
-                    UpstreamOutcome::default().downstream(encoder_ring_msg(
-                        self.hw_idx,
-                        self.lpf_freq,
-                        FromLeft,
-                    ))
-                }
-                _ => UpstreamOutcome::default(),
-            },
-            // ChannelStripMsg::SlickEqFormatted(msg) => match msg {
-            //     Slick::ParamFormatted::HIGHFreq(formatted) => UpstreamOutcome::default()
-            //         .dirty(Dirty::LINE1)
-            //         .schedule_msgs(self.set_line1_ephemeral(
-            //             Disp::Normal,
-            //             &formatted,
-            //             EPHEMERAL_DURATION,
-            //         )),
-            //     Slick::ParamFormatted::HIGHShape(formatted) => {
-            //         self.set_line2(Disp::Normal, &formatted);
-            //         UpstreamOutcome::default().dirty(Dirty::LINE2)
-            //     }
-            //     Slick::ParamFormatted::LPFreq(formatted) => UpstreamOutcome::default()
-            //         .dirty(Dirty::LINE1)
-            //         .schedule_msgs(self.set_line1_ephemeral(
-            //             Disp::Shift,
-            //             &formatted,
-            //             EPHEMERAL_DURATION,
-            //         )),
-            //     Slick::ParamFormatted::LPMode(formatted) => {
-            //         self.set_line2(Disp::Shift, &formatted);
-            //         UpstreamOutcome::default().dirty(Dirty::LINE2)
-            //     }
-            //     _ => UpstreamOutcome::default(),
-            // },
-            _ => UpstreamOutcome::default(),
-        }
+        toggle_eq_on_upstream(view, msg, outcome)
     }
 }
 
@@ -835,17 +623,10 @@ impl Widget for HiGainWidget {
                 .build(),
         )
     }
-    fn handle_snapshot(
-        &mut self,
-        view: &mut WidgetView,
-        snapshot: &ChannelStripSnapshot,
-    ) -> Option<DownstreamOutcome> {
-        if snapshot.eq_enabled == Some(true) {
-            UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal));
-        } else {
-            UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Disabled));
-        }
-        None
+
+    gesture_bindings! {
+        normal => continuous gain: Slick::Param::HIGHGain {accel: center},
+        click => enum bypass_high: Slick::Param::HIGHBypass,
     }
 
     fn on_click(&mut self, _view: &mut WidgetView) -> Option<DownstreamOutcome> {
