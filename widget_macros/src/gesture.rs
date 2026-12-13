@@ -37,13 +37,29 @@
 //!
 //! | Kind | Turn | Click | Required field behavior |
 //! | --- | --- | --- | --- |
-//! | `continuous` | `apply_accel(field, turn)` | Not supported directly | `f32` value in the normal `0.0..=1.0` range |
+//! | `continuous` | `apply_accel(field, turn)` by default | Not supported directly | `f32` value |
 //! | `toggle` | `field.next()` | `field.next()` | `next()` returns the new value; turn direction is ignored |
 //! | `enum` | `field.step(turn)` | `field.next()` | Both methods return the new value |
 //!
-//! `continuous` uses `apply_accel`, not `apply_accel_center`; use a handwritten
-//! handler if different adjustment behavior is needed. A continuous click must
-//! use the reset option described below.
+//! A continuous click must use the reset option described below.
+//!
+//! # Continuous acceleration
+//!
+//! Continuous turns use `apply_accel` by default, which clamps to
+//! `0.0..=1.0`. Specify `{ accel: left }` for the same behavior explicitly,
+//! or `{ accel: center }` to use `apply_accel_center`, which clamps to
+//! `-1.0..=1.0` and uses a different factor at high acceleration. This option
+//! selects turn adjustment only; it does not configure the encoder ring.
+//!
+//! ```ignore
+//! gesture_bindings! {
+//!     normal  => continuous freq: Param::Freq,
+//!     pressed => continuous attack: Param::Attack { accel: left },
+//!     shift   => continuous gain: Param::Gain { accel: center },
+//! }
+//! ```
+//!
+//! The `accel` option is only valid for continuous bindings.
 //!
 //! For example, these bindings generate all four turn methods using existing
 //! fields and message constructors:
@@ -94,10 +110,12 @@
 //!
 //! ```ignore
 //! gesture_bindings! {
-//!     normal => continuous gain: Param::Gain { reset: 0.5 },
-//!     shift  => continuous sides_gain: Param::SidesGain { reset: 0.5 },
+//!     normal => continuous gain: Param::Gain { accel: center, reset: 0.5 },
+//!     shift  => continuous sides_gain: Param::SidesGain { reset: 0.5, accel: left },
 //! }
 //! ```
+//! The options may appear in either order. The reset range remains
+//! `0.0..=1.0` even when `accel: center` is specified.
 //!
 //! A normal reset reserves `click` and `pressed`; a shift reset reserves
 //! `shift_click` and `shift_pressed`. The macro rejects conflicts within the
@@ -134,6 +152,7 @@ struct Binding {
     field: Ident,
     message: Path,
     reset: Option<LitFloat>,
+    accel: Option<Ident>,
 }
 
 pub(crate) struct Bindings(Vec<Binding>);
@@ -148,28 +167,51 @@ impl Parse for Bindings {
             let field = input.parse()?;
             input.parse::<Token![:]>()?;
             let message = input.parse()?;
-            let reset = if input.peek(syn::token::Brace) {
+            let mut reset = None;
+            let mut accel = None;
+            if input.peek(syn::token::Brace) {
                 let options;
                 braced!(options in input);
-                let option = options.parse::<Ident>()?;
-                if option != "reset" {
-                    return Err(Error::new(option.span(), "expected `reset`"));
+                if options.is_empty() {
+                    return Err(options.error("expected `reset` or `accel`"));
                 }
-                options.parse::<Token![:]>()?;
-                let value = options.parse::<LitFloat>()?;
-                if !options.is_empty() {
-                    return Err(options.error("unexpected reset option"));
+                while !options.is_empty() {
+                    let option = options.parse::<Ident>()?;
+                    options.parse::<Token![:]>()?;
+                    match option.to_string().as_str() {
+                        "reset" => {
+                            if reset.is_some() {
+                                return Err(Error::new(option.span(), "duplicate `reset` option"));
+                            }
+                            reset = Some(options.parse::<LitFloat>()?);
+                        }
+                        "accel" => {
+                            if accel.is_some() {
+                                return Err(Error::new(option.span(), "duplicate `accel` option"));
+                            }
+                            let value = options.parse::<Ident>()?;
+                            if value != "left" && value != "center" {
+                                return Err(Error::new(
+                                    value.span(),
+                                    "expected `left` or `center`",
+                                ));
+                            }
+                            accel = Some(value);
+                        }
+                        _ => return Err(Error::new(option.span(), "expected `reset` or `accel`")),
+                    }
+                    if !options.is_empty() {
+                        options.parse::<Token![,]>()?;
+                    }
                 }
-                Some(value)
-            } else {
-                None
-            };
+            }
             bindings.push(Binding {
                 gesture,
                 kind,
                 field,
                 message,
                 reset,
+                accel,
             });
             if !input.is_empty() {
                 input.parse::<Token![,]>()?;
@@ -207,6 +249,11 @@ pub(crate) fn expand(bindings: Bindings) -> Result<TokenStream> {
                 binding.kind.span(),
                 "click bindings must be `toggle` or `enum`; use `reset` for continuous values",
             ));
+        }
+        if let Some(accel) = &binding.accel {
+            if kind != "continuous" {
+                return Err(Error::new(accel.span(), "accel requires a continuous turn"));
+            }
         }
         if let Some(reset) = &binding.reset {
             if kind != "continuous" || !matches!(gesture.as_str(), "normal" | "shift") {
@@ -265,7 +312,12 @@ pub(crate) fn expand(bindings: Bindings) -> Result<TokenStream> {
         };
         let update = match binding.kind.to_string().as_str() {
             "continuous" => {
-                quote! { self.#field = crate::modes::widget::apply_accel(self.#field, turn); }
+                let accel_fn = if binding.accel.as_ref().is_some_and(|mode| mode == "center") {
+                    format_ident!("apply_accel_center")
+                } else {
+                    format_ident!("apply_accel")
+                };
+                quote! { self.#field = crate::modes::widget::#accel_fn(self.#field, turn); }
             }
             "toggle" => quote! { self.#field = self.#field.next(); },
             "enum" if is_click => quote! { self.#field = self.#field.next(); },
@@ -306,6 +358,14 @@ mod tests {
         assert!(error.to_string().contains(expected), "{error}");
     }
 
+    fn invalid_options(input: &str, expected: &str) {
+        let error = match syn::parse_str::<Bindings>(input) {
+            Ok(_) => panic!("expected invalid options"),
+            Err(error) => error,
+        };
+        assert!(error.to_string().contains(expected), "{error}");
+    }
+
     #[test]
     fn rejects_invalid_bindings() {
         invalid(
@@ -328,5 +388,38 @@ mod tests {
             "reserves",
         );
         invalid("shift => continuous gain: Msg::Gain { reset: 0.5 }, shift_click => toggle mode: Msg::Mode", "reserves");
+        invalid(
+            "normal => toggle mode: Msg::Mode { accel: center }",
+            "continuous",
+        );
+        invalid(
+            "shift => enum mode: Msg::Mode { accel: left }",
+            "continuous",
+        );
+        invalid(
+            "click => toggle mode: Msg::Mode { accel: center }",
+            "continuous",
+        );
+        invalid(
+            "normal => continuous gain: Msg::Gain { accel: center, reset: 1.1 }",
+            "between",
+        );
+        invalid("normal => continuous gain: Msg::Gain { reset: 0.5, accel: center }, pressed => enum mode: Msg::Mode", "reserves");
+        invalid_options(
+            "normal => continuous gain: Msg::Gain { accel: middle }",
+            "left",
+        );
+        invalid_options(
+            "normal => continuous gain: Msg::Gain { accel: left, accel: center }",
+            "duplicate",
+        );
+        invalid_options(
+            "normal => continuous gain: Msg::Gain { reset: 0.5, reset: 0.0 }",
+            "duplicate",
+        );
+        invalid_options(
+            "normal => continuous gain: Msg::Gain { invalid: left }",
+            "expected",
+        );
     }
 }

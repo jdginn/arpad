@@ -15,6 +15,8 @@ mod gesture;
 /// }
 /// ```
 ///
+/// Continuous turns use `apply_accel` by default. Specify `{ accel: left }` to
+/// select it explicitly or `{ accel: center }` to use `apply_accel_center`.
 /// A continuous normal or shift turn can specify `{ reset: 0.5 }`. The reset
 /// must be a floating-point literal in `0.0..=1.0` and reserves that layer's
 /// click and pressed turn. Conflicts within one invocation are rejected;

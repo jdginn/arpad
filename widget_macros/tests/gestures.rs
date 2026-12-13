@@ -41,6 +41,13 @@ mod modes {
             }
         }
 
+        pub fn apply_accel_center(value: f32, turn: EncoderTurn) -> f32 {
+            match turn {
+                EncoderTurn::Inc => (value + 0.1).min(1.0),
+                EncoderTurn::Dec => (value - 0.1).max(-1.0),
+            }
+        }
+
         pub trait Widget {
             type UpstreamMsg;
             type Snapshot;
@@ -170,9 +177,75 @@ impl Widget for ResetWidget {
     type Snapshot = ();
 
     gesture_bindings! {
-        normal => continuous normal_gain: Param::Gain { reset: 0.0 },
-        shift => continuous shift_gain: Param::Attack { reset: 1.0 },
+        normal => continuous normal_gain: Param::Gain { accel: center, reset: 0.0 },
+        shift => continuous shift_gain: Param::Attack { reset: 1.0, accel: left },
     }
+}
+
+struct AccelWidget {
+    default: f32,
+    left: f32,
+    center: f32,
+    shifted_center: f32,
+}
+
+impl Widget for AccelWidget {
+    type UpstreamMsg = Message;
+    type Snapshot = ();
+
+    gesture_bindings! {
+        normal => continuous default: Param::Gain,
+        pressed => continuous left: Param::Attack { accel: left },
+        shift => continuous center: Param::Gain { accel: center },
+        shift_pressed => continuous shifted_center: Param::Attack { accel: center },
+    }
+}
+
+#[test]
+fn continuous_turns_use_the_selected_acceleration() {
+    let mut widget = AccelWidget {
+        default: 0.0,
+        left: 0.0,
+        center: 0.0,
+        shifted_center: 0.0,
+    };
+    assert_eq!(
+        widget
+            .handle_encoder_turn_normal(EncoderTurn::Dec)
+            .unwrap()
+            .upstream_msgs,
+        vec![Message(Param::Gain(0.0))]
+    );
+    assert_eq!(
+        widget
+            .handle_encoder_turn_pressed(EncoderTurn::Dec)
+            .unwrap()
+            .upstream_msgs,
+        vec![Message(Param::Attack(0.0))]
+    );
+    assert_eq!(
+        widget
+            .handle_encoder_turn_shift(EncoderTurn::Dec)
+            .unwrap()
+            .upstream_msgs,
+        vec![Message(Param::Gain(-0.1))]
+    );
+    assert_eq!(
+        widget
+            .handle_encoder_turn_shift_pressed(EncoderTurn::Dec)
+            .unwrap()
+            .upstream_msgs,
+        vec![Message(Param::Attack(-0.1))]
+    );
+    assert_eq!(
+        (
+            widget.default,
+            widget.left,
+            widget.center,
+            widget.shifted_center
+        ),
+        (0.0, 0.0, -0.1, -0.1)
+    );
 }
 
 #[test]
