@@ -904,19 +904,19 @@ fn test_transition_to_reaperchannelstrip() {
         matches!(
             action,
             ModeAction::Transition(TransitionRequest::ToReaperChannelStrip {
-                offset: 1,
+                offset: 0,
                 selected_track_guid: _
             })
         ),
-        "Should transition to ReaperSends, got {:?}",
+        "Should transition to ReaperChannelStrip, got {:?}",
         action
     );
     let selected_track_guid = match action {
         ModeAction::Transition(TransitionRequest::ToReaperChannelStrip {
-            offset: 1,
+            offset: 0,
             selected_track_guid,
         }) => selected_track_guid,
-        _ => panic!("Expected transition to ReaperSends"),
+        _ => panic!("Expected transition to ReaperChannelstrip"),
     };
     assert_eq!(
         selected_track_guid, track_guid,
@@ -937,7 +937,7 @@ fn test_transition_to_reapervolpan() {
                 selected_track_guid: _
             })
         ),
-        "Should transition to ReaperSends, got {:?}",
+        "Should transition to ReaperVolPan, got {:?}",
         action
     );
     let selected_track_guid = match action {
@@ -945,7 +945,7 @@ fn test_transition_to_reapervolpan() {
             offset: 1,
             selected_track_guid,
         }) => selected_track_guid,
-        _ => panic!("Expected transition to ReaperSends"),
+        _ => panic!("Expected transition to ReaperVolPan"),
     };
     assert_eq!(
         selected_track_guid,
