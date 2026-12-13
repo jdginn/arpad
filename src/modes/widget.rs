@@ -526,7 +526,7 @@ impl WidgetView {
         }
     }
 
-    pub fn layer(self) -> Layer {
+    pub fn layer(&self) -> Layer {
         self.active_layer
     }
 
