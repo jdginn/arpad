@@ -1,8 +1,8 @@
 use std::time::Duration;
 
 use arpad_rust::modes::mode_manager::{Barrier, Mode};
-use arpad_rust::track::track;
-use arpad_rust::track::track::TrackMsg;
+use arpad_rust::track;
+use arpad_rust::track::TrackMsg;
 
 use crossbeam_channel::{Receiver, Sender, bounded};
 use uuid::Uuid;
