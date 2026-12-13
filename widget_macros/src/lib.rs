@@ -3,6 +3,7 @@ use quote::quote;
 use syn::{parse_macro_input, Data, DeriveInput, Fields, GenericArgument, PathArguments, Type};
 
 mod gesture;
+mod upstream;
 
 /// Generates widget gesture handlers from parameter bindings.
 ///
@@ -28,6 +29,35 @@ mod gesture;
 pub fn gesture_bindings(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as gesture::Bindings);
     match gesture::expand(input) {
+        Ok(tokens) => tokens.into(),
+        Err(error) => error.into_compile_error().into(),
+    }
+}
+
+/// Generates `Widget::handle_message_from_upstream` for `BoundParam` messages.
+///
+/// ```ignore
+/// upstream_bindings! {
+///     ring_index: hw_idx,
+///     state { CompMsg::CompRatio => ratio, }
+///     normal {
+///         ring => CompMsg::CompRatio,
+///         line1 => CompMsg::CompRatio,
+///         line2 => CompMsg::CompRatio { raw: true },
+///     }
+/// }
+/// ```
+///
+/// State always uses raw values. Rings use raw `f32` values and default to
+/// `FromLeft`; text defaults to the optional formatted value. Line 1 is
+/// ephemeral (two seconds by default), and line 2 is persistent; a `duration`
+/// option overrides either duration. After processing, the generated handler
+/// calls `Widget::handle_unbound_upstream` with the original message and
+/// accumulated outcome. See `upstream.rs` for full syntax and limitations.
+#[proc_macro]
+pub fn upstream_bindings(input: TokenStream) -> TokenStream {
+    let input = parse_macro_input!(input as upstream::Bindings);
+    match upstream::expand(input) {
         Ok(tokens) => tokens.into(),
         Err(error) => error.into_compile_error().into(),
     }

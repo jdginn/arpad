@@ -15,7 +15,7 @@ use crate::modes::widget::{
     Dirty, Disp, DisplayElement, EncoderTurn, Layer, Widget, WidgetView, WidgetViewBuilder,
     apply_accel, apply_accel_center, encoder_ring_msg,
 };
-use widget_macros::gesture_bindings;
+use widget_macros::{gesture_bindings, upstream_bindings};
 
 // Scribble strips:
 //
@@ -1373,59 +1373,48 @@ impl Widget for CompRatWidget {
         shift_pressed => continuous comp2_release: CompMsg::Comp2Release,
     }
 
-    fn handle_message_from_upstream(
+    upstream_bindings! {
+        ring_index: hw_idx,
+        state {
+            CompMsg::CompRatio => comp1_ratio,
+            CompMsg::CompRelease => comp1_release,
+            CompMsg::Comp2Ratio => comp2_ratio,
+            CompMsg::Comp2Release => comp2_release,
+        }
+        normal {
+            ring => CompMsg::CompRatio,
+            line1 => CompMsg::CompRatio,
+            line2 => CompMsg::CompRelease,
+        }
+        shift {
+            ring => CompMsg::Comp2Ratio,
+            line1 => CompMsg::Comp2Ratio,
+            line2 => CompMsg::Comp2Release,
+        }
+    }
+
+    fn handle_unbound_upstream(
         &mut self,
         view: &mut WidgetView,
-        msg: ChannelStripMsg,
+        msg: &ChannelStripMsg,
+        outcome: UpstreamOutcome,
     ) -> UpstreamOutcome {
         match msg {
             ChannelStripMsg::EnableComp1(_) => {
-                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal));
-                UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
+                view.set_active_layer(Layer::Normal);
+                outcome.dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             ChannelStripMsg::DisableComp1 => {
-                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Disabled));
-                UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
+                view.set_active_layer(Layer::Disabled);
+                outcome.dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
-            // TODO: need to do something about this but it gets a little tricky
             ChannelStripMsg::EnableComp2(_) => {
-                UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
+                outcome.dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             ChannelStripMsg::DisableComp2 => {
-                UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
+                outcome.dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
-            // ChannelStripMsg::CompFormatted(msg) => match msg {
-            //     CompMsgFormatted::CompRatio(formatted) => UpstreamOutcome::default()
-            //         .dirty(Dirty::LINE1)
-            //         .schedule_msgs(view.set_line1_ephemeral(
-            //             Disp::Normal,
-            //             &formatted,
-            //             EPHEMERAL_DURATION,
-            //         )),
-            //     CompMsgFormatted::CompRelease(formatted) => UpstreamOutcome::default()
-            //         .dirty(Dirty::LINE2)
-            //         .schedule_msgs(view.set_line2_ephemeral(
-            //             Disp::Normal,
-            //             &formatted,
-            //             EPHEMERAL_DURATION,
-            //         )),
-            //     CompMsgFormatted::Comp2Ratio(formatted) => UpstreamOutcome::default()
-            //         .dirty(Dirty::LINE1)
-            //         .schedule_msgs(view.set_line1_ephemeral(
-            //             Disp::Shift,
-            //             &formatted,
-            //             EPHEMERAL_DURATION,
-            //         )),
-            //     CompMsgFormatted::Comp2Release(formatted) => UpstreamOutcome::default()
-            //         .dirty(Dirty::LINE2)
-            //         .schedule_msgs(view.set_line2_ephemeral(
-            //             Disp::Shift,
-            //             &formatted,
-            //             EPHEMERAL_DURATION,
-            //         )),
-            //     _ => UpstreamOutcome::default(),
-            // },
-            _ => UpstreamOutcome::default(),
+            _ => outcome,
         }
     }
 }

@@ -8,6 +8,9 @@ use crate::modes::bound_param::{BoundParam, Formatted};
 use crate::modes::color::{BLACK, RgbColor};
 use crate::modes::timer_scheduler::SchedulerCmd;
 
+#[cfg(test)]
+mod upstream_tests;
+
 static WIDGET_COUNTER: Lazy<AtomicU64> = Lazy::new(|| AtomicU64::new(0));
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -377,6 +380,15 @@ pub trait Widget {
         UpstreamOutcome::default()
     }
 
+    fn handle_unbound_upstream(
+        &mut self,
+        _view: &mut WidgetView,
+        _msg: &Self::UpstreamMsg,
+        outcome: UpstreamOutcome,
+    ) -> UpstreamOutcome {
+        outcome
+    }
+
     fn on_click_disabled(
         &mut self,
         view: &mut WidgetView,
@@ -528,6 +540,55 @@ impl WidgetView {
 
     pub fn layer(&self) -> Layer {
         self.active_layer
+    }
+
+    pub fn press_state(&self) -> PressState {
+        self.press_state
+    }
+
+    /// Apply an upstream text update without changing the persistent label for
+    /// ephemeral updates. Persistent updates replace any current overlay.
+    pub fn apply_upstream_text(
+        &mut self,
+        outcome: UpstreamOutcome,
+        element: DisplayElement,
+        text: &str,
+        duration: Option<Duration>,
+    ) -> UpstreamOutcome {
+        let (display, dirty) = match element {
+            DisplayElement::Line1Normal => (Disp::Normal, Dirty::LINE1),
+            DisplayElement::Line1Shift => (Disp::Shift, Dirty::LINE1),
+            DisplayElement::Line2Normal => (Disp::Normal, Dirty::LINE2),
+            DisplayElement::Line2Shift => (Disp::Shift, Dirty::LINE2),
+            _ => panic!("upstream text requires a line display element"),
+        };
+        let scheduled = match (element, duration) {
+            (DisplayElement::Line1Normal | DisplayElement::Line1Shift, Some(duration)) => {
+                self.set_line1_ephemeral(display, text, duration)
+            }
+            (DisplayElement::Line2Normal | DisplayElement::Line2Shift, Some(duration)) => {
+                self.set_line2_ephemeral(display, text, duration)
+            }
+            (_, None) => {
+                match element {
+                    DisplayElement::Line1Normal => self.line1_normal_ephemeral = None,
+                    DisplayElement::Line1Shift => self.line1_shift_ephemeral = None,
+                    DisplayElement::Line2Normal => self.line2_normal_ephemeral = None,
+                    DisplayElement::Line2Shift => self.line2_shift_ephemeral = None,
+                    _ => unreachable!(),
+                }
+                if dirty.contains(Dirty::LINE1) {
+                    self.set_line1(display, text);
+                } else {
+                    self.set_line2(display, text);
+                }
+                vec![SchedulerCmd::Cancel {
+                    key: TimerKey { widget_id: self.widget_id, element },
+                }]
+            }
+            _ => unreachable!(),
+        };
+        outcome.dirty(dirty).schedule_msgs(scheduled)
     }
 
     pub fn set_line1(&mut self, display_state: Disp, txt: &str) {
