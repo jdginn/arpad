@@ -1,3 +1,127 @@
+//! Implementation and usage of `gesture_bindings!`.
+//!
+//! The macro generates standard `Widget` gesture methods inside an existing
+//! `impl Widget`. Define the struct, its
+//! fields, `new`, and any bespoke methods as ordinary Rust; the macro does not
+//! create the struct or initialize its fields.
+//!
+//! # Bindings
+//!
+//! Import `widget_macros::gesture_bindings` and write comma-separated bindings:
+//!
+//! ```ignore
+//! gesture => kind field: Message::Variant,
+//! ```
+//!
+//! `field` is an existing `self` field. `Message::Variant` is a path to a
+//! single-argument constructor accepting that field's value. Its result must
+//! implement `Into<Self::UpstreamMsg>`. The generated code passes the field
+//! by value, so the field types used here normally implement `Copy`.
+//!
+//! Each gesture can appear at most once in an invocation:
+//!
+//! | Gesture | Generated method |
+//! | --- | --- |
+//! | `normal` | `handle_encoder_turn_normal` |
+//! | `pressed` | `handle_encoder_turn_pressed` |
+//! | `shift` | `handle_encoder_turn_shift` |
+//! | `shift_pressed` | `handle_encoder_turn_shift_pressed` |
+//! | `click` | `on_click` |
+//! | `shift_click` | `on_shift_click` |
+//!
+//! Unspecified gestures are not generated and use the trait default unless
+//! implemented separately. Disabled-layer clicks are not supported by this
+//! macro and can be implemented with `on_click_disabled`.
+//!
+//! The declared kind determines how the field changes:
+//!
+//! | Kind | Turn | Click | Required field behavior |
+//! | --- | --- | --- | --- |
+//! | `continuous` | `apply_accel(field, turn)` | Not supported directly | `f32` value in the normal `0.0..=1.0` range |
+//! | `toggle` | `field.next()` | `field.next()` | `next()` returns the new value; turn direction is ignored |
+//! | `enum` | `field.step(turn)` | `field.next()` | Both methods return the new value |
+//!
+//! `continuous` uses `apply_accel`, not `apply_accel_center`; use a handwritten
+//! handler if different adjustment behavior is needed. A continuous click must
+//! use the reset option described below.
+//!
+//! For example, these bindings generate all four turn methods using existing
+//! fields and message constructors:
+//!
+//! ```ignore
+//! use widget_macros::gesture_bindings;
+//!
+//! struct CompRatWidget {
+//!     comp1_ratio: f32,
+//!     comp1_release: f32,
+//!     comp2_ratio: f32,
+//!     comp2_release: f32,
+//! }
+//!
+//! impl Widget for CompRatWidget {
+//!     type UpstreamMsg = ChannelStripMsg;
+//!     type Snapshot = ChannelStripSnapshot;
+//!
+//!     // Implement new and other widget behavior as usual.
+//!
+//!     gesture_bindings! {
+//!         normal        => continuous comp1_ratio: CompMsg::CompRatio,
+//!         pressed       => continuous comp1_release: CompMsg::CompRelease,
+//!         shift         => continuous comp2_ratio: CompMsg::Comp2Ratio,
+//!         shift_pressed => continuous comp2_release: CompMsg::Comp2Release,
+//!     }
+//! }
+//! ```
+//!
+//! Toggle and enum bindings work for turns and clicks. For example, assuming
+//! `bypass.next()` and `mode.step(turn)` return the updated values:
+//!
+//! ```ignore
+//! gesture_bindings! {
+//!     normal      => enum mode: Param::Mode,
+//!     click       => toggle bypass: Param::Bypass,
+//!     shift_click => enum other_mode: Param::OtherMode,
+//! }
+//! ```
+//!
+//! # Resetting a continuous parameter
+//!
+//! Add `{ reset: value }` to a `continuous` `normal` or `shift` binding to
+//! generate the corresponding click method. The value must be a floating-point
+//! literal between `0.0` and `1.0`, inclusive; constants and expressions are
+//! not accepted. The click writes that value to the same field and sends the
+//! same message constructor as the associated turn:
+//!
+//! ```ignore
+//! gesture_bindings! {
+//!     normal => continuous gain: Param::Gain { reset: 0.5 },
+//!     shift  => continuous sides_gain: Param::SidesGain { reset: 0.5 },
+//! }
+//! ```
+//!
+//! A normal reset reserves `click` and `pressed`; a shift reset reserves
+//! `shift_click` and `shift_pressed`. The macro rejects conflicts within the
+//! same invocation. Separate invocations or handwritten handlers can bypass
+//! the pressed-turn check, so callers must also enforce that rule themselves.
+//! Duplicate generated trait methods, including duplicate click methods, are
+//! rejected by Rust.
+//!
+//! # Generated behavior and escape hatches
+//!
+//! On each generated gesture, the handler updates its local field and returns
+//! `Some(DownstreamOutcome)` with exactly one upstream message. It does not
+//! update displays, set dirty flags, emit encoder-ring messages, schedule
+//! messages, or modify snapshots. In particular, turn feedback is expected
+//! from upstream, and this macro does not generate upstream message handling.
+//!
+//! For a bespoke gesture, omit that binding and implement the corresponding
+//! `Widget` method by hand alongside the macro invocation. Do not define a
+//! method both manually and through the macro. Bindings do not provide hooks
+//! for extending or overriding a generated handler.
+//!
+//! Expansion refers to `crate::modes::widget` for widget types and
+//! `apply_accel`, so it expects those items at that path in the consuming crate.
+
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
 use syn::ext::IdentExt;
