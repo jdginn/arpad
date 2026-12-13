@@ -145,6 +145,12 @@ impl Widget for LowFreqWidget {
     type UpstreamMsg = ChannelStripMsg;
     type Snapshot = ChannelStripSnapshot;
 
+    gesture_bindings! {
+        normal => continuous freq: Slick::Param::HPFreq,
+        shift => enum hpf_mode: Slick::Param::HPMode,
+        shift_pressed => enum hpf_mode: Slick::Param::HPMode,
+    }
+
     fn new(hw_idx: usize) -> (Self, WidgetView) {
         const DEFAULT_HP_MODE: Slick::HPMode = Slick::HPMode::Normal;
         (
@@ -177,6 +183,7 @@ impl Widget for LowFreqWidget {
         }
         None
     }
+
     fn on_click_disabled(
         &mut self,
         view: &mut WidgetView,
@@ -201,32 +208,6 @@ impl Widget for LowFreqWidget {
                     ..Default::default()
                 }),
         )
-    }
-
-    fn on_shift_click(
-        &mut self,
-        view: &mut WidgetView,
-    ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
-        let _ = view;
-        self.hpf_mode.next();
-        Some(DownstreamOutcome::default().upstream(Slick::Param::HPMode(self.hpf_mode).into()))
-    }
-
-    fn handle_encoder_turn_normal(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
-        self.freq = apply_accel(self.freq, turn);
-        Some(
-            DownstreamOutcome::default()
-                .upstream(Slick::Param::HPFreq(self.freq).into())
-                .downstream(encoder_ring_msg(self.hw_idx, self.freq, FromLeft)),
-        )
-    }
-
-    fn handle_encoder_turn_shift(
-        &mut self,
-        turn: EncoderTurn,
-    ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
-        self.hpf_mode.step(turn);
-        Some(DownstreamOutcome::default().upstream(Slick::Param::HPMode(self.hpf_mode).into()))
     }
 
     fn handle_message_from_upstream(
@@ -343,6 +324,14 @@ impl Widget for LowGainWidget {
                 .build(),
         )
     }
+
+    gesture_bindings! {
+        normal => continuous freq: Slick::Param::LOWFreq,
+        click => enum low_shape: Slick::Param::LOWShape,
+        shift => enum eq_type: Slick::Param::EQModel,
+        shift_click => enum low_bypass: Slick::Param::LOWBypass,
+    }
+
     fn handle_snapshot(
         &mut self,
         view: &mut WidgetView,
@@ -354,29 +343,6 @@ impl Widget for LowGainWidget {
             view.set_active_layer(Layer::Disabled);
         }
         None
-    }
-
-    fn on_click(&mut self, _view: &mut WidgetView) -> Option<DownstreamOutcome> {
-        self.low_shape = self.low_shape.next();
-        Some(DownstreamOutcome::default().upstream(Slick::Param::LOWShape(self.low_shape).into()))
-    }
-
-    fn on_shift_click(&mut self, _view: &mut WidgetView) -> Option<DownstreamOutcome> {
-        self.low_bypass = self.low_bypass.next();
-        Some(DownstreamOutcome::default().upstream(Slick::Param::LOWBypass(self.low_bypass).into()))
-    }
-
-    fn handle_encoder_turn_normal(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
-        self.freq = apply_accel(self.freq, turn);
-        Some(
-            DownstreamOutcome::default()
-                .upstream(Slick::Param::LOWFreq(self.freq).into())
-                .downstream(encoder_ring_msg(self.hw_idx, self.freq, FromLeft)),
-        )
-    }
-    fn handle_encoder_turn_shift(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
-        self.eq_type = self.eq_type.step(turn);
-        Some(DownstreamOutcome::default().upstream(Slick::Param::EQModel(self.eq_type).into()))
     }
 
     fn handle_message_from_upstream(
@@ -471,6 +437,13 @@ impl Widget for MidFreqWidget {
                 .build(),
         )
     }
+
+    gesture_bindings! {
+        normal => continuous freq: Slick::Param::MIDFreq {accel: center},
+        click => enum shape: Slick::Param::MIDShape,
+        shift => continuous out_stage_drive: Slick::Param::OUTDrive {reset: 0.0},
+    }
+
     fn handle_snapshot(
         &mut self,
         view: &mut WidgetView,
@@ -482,24 +455,6 @@ impl Widget for MidFreqWidget {
             UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Disabled));
         }
         None
-    }
-
-    fn on_click(&mut self, _view: &mut WidgetView) -> Option<DownstreamOutcome> {
-        self.shape = self.shape.next();
-        Some(
-            DownstreamOutcome::default()
-                .upstream(Slick::Param::MIDShape(self.shape).into())
-                .dirty(Dirty::LINE2),
-        )
-    }
-
-    fn handle_encoder_turn_normal(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
-        self.freq = apply_accel_center(self.freq, turn);
-        Some(
-            DownstreamOutcome::default()
-                .upstream(Slick::Param::MIDFreq(self.freq).into())
-                .downstream(encoder_ring_msg(self.hw_idx, self.freq, FromLeft)),
-        )
     }
 
     fn handle_message_from_upstream(
@@ -592,6 +547,14 @@ impl Widget for MidGainWidget {
                 .build(),
         )
     }
+
+    gesture_bindings! {
+        normal => continuous gain: Slick::Param::MIDGain,
+        click => enum mid_bypass: Slick::Param::MIDBypass,
+        shift => enum out_stage_type: Slick::Param::OUTStage,
+        shift_click => enum out_stage_type: Slick::Param::OUTStage,
+    }
+
     fn handle_snapshot(
         &mut self,
         view: &mut WidgetView,
@@ -603,33 +566,6 @@ impl Widget for MidGainWidget {
             UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Disabled));
         }
         None
-    }
-
-    fn on_click(
-        &mut self,
-        _view: &mut WidgetView,
-    ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
-        self.mid_bypass.next();
-        DownstreamOutcome::default()
-            .upstream(Slick::Param::MIDBypass(self.mid_bypass).into())
-            .into()
-    }
-
-    fn handle_encoder_turn_normal(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
-        self.gain = apply_accel(self.gain, turn);
-        Some(
-            DownstreamOutcome::default()
-                .upstream(Slick::Param::MIDGain(self.gain).into())
-                .downstream(encoder_ring_msg(self.hw_idx, self.gain, FromLeft)),
-        )
-    }
-
-    fn handle_encoder_turn_shift(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
-        self.out_stage_type.step(turn);
-        Some(
-            DownstreamOutcome::default()
-                .upstream(Slick::Param::OUTStage(self.out_stage_type).into()),
-        )
     }
 
     fn handle_message_from_upstream(
@@ -717,6 +653,13 @@ impl Widget for TiltFreqWidget {
         )
     }
 
+    gesture_bindings! {
+        normal => continuous freq: Slick::Param::TiltFreq {accel: center},
+        click => enum shape: Slick::Param::TiltType,
+        shift => enum eq_sat: Slick::Param::EQSat,
+        shift_pressed => enum eq_sat: Slick::Param::EQSat,
+    }
+
     fn handle_snapshot(
         &mut self,
         view: &mut WidgetView,
@@ -728,25 +671,6 @@ impl Widget for TiltFreqWidget {
             UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Disabled));
         }
         None
-    }
-
-    fn on_click(&mut self, _view: &mut WidgetView) -> Option<DownstreamOutcome> {
-        self.shape = self.shape.next();
-        Some(DownstreamOutcome::default().upstream(Slick::Param::TiltType(self.shape).into()))
-    }
-
-    fn on_shift_click(&mut self, _view: &mut WidgetView) -> Option<DownstreamOutcome> {
-        self.eq_sat = self.eq_sat.next();
-        Some(DownstreamOutcome::default().upstream(Slick::Param::EQSat(self.eq_sat).into()))
-    }
-
-    fn handle_encoder_turn_normal(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
-        self.freq = apply_accel_center(self.freq, turn);
-        Some(
-            DownstreamOutcome::default()
-                .upstream(Slick::Param::TiltFreq(self.freq).into())
-                .downstream(encoder_ring_msg(self.hw_idx, self.freq, FromCenter)),
-        )
     }
 
     fn handle_message_from_upstream(
@@ -831,6 +755,13 @@ impl Widget for TiltGainWidget {
                 .build(),
         )
     }
+
+    gesture_bindings! {
+        normal => continuous gain: Slick::Param::TiltGain,
+        click => enum bypass: Slick::Param::TiltBypass,
+        shift_click => enum bypass: Slick::Param::TiltBypass,
+    }
+
     fn handle_snapshot(
         &mut self,
         view: &mut WidgetView,
@@ -842,16 +773,6 @@ impl Widget for TiltGainWidget {
             UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Disabled));
         }
         None
-    }
-
-    fn handle_encoder_turn_normal(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
-        self.gain = apply_accel(self.gain, turn);
-        Some(
-            DownstreamOutcome::default()
-                .upstream(Slick::Param::TiltGain(self.gain).into())
-                .downstream(encoder_ring_msg(self.hw_idx, self.gain, FromCenter))
-                .dirty(Dirty::LINE1),
-        )
     }
 
     fn handle_message_from_upstream(
