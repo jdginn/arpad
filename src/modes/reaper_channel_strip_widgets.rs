@@ -101,8 +101,6 @@ use widget_macros::{gesture_bindings, upstream_bindings};
 //
 // IMPORTANT: widgets should NEVER access the upstream/downstream channels direcdtly
 
-const EPHEMERAL_DURATION: Duration = Duration::from_millis(2000);
-
 #[derive(Clone, Debug, Default)]
 pub struct ChannelStripSnapshot {
     pub eq_enabled: Option<bool>,
@@ -129,14 +127,11 @@ pub type ChannelStripWidget =
 pub type DownstreamOutcome = widget::DownstreamOutcome<ChannelStripMsg, ChannelStripSnapshot>;
 pub type UpstreamOutcome = widget::UpstreamOutcome;
 
-// FIXME: it seems like we could ignore most feedback on the handle_click, handle_encoder_turn paths
-// and trust handle_upstream to do all of it. This would simplify things significantly.
-//
-// TODO: in very many cases, we process Msg and MsgFormatted on the same widget elements. We could
-// probably combine these into a single config directive to majorly reduce boilerplate in the handle_upsream match arms.
-
 // TODO: I don't think this needs to be stored as a snapshot, since we should get the appropriate messages
 // from the DAW anyway.
+//
+// It's more complicated if we want to support multiple different EQs in the ChannelStrip, but choosing
+// only SlickEQ was an intentional choice.
 fn toggle_eq_on(
     snapshot: &ChannelStripSnapshot,
     view: &mut WidgetView,
