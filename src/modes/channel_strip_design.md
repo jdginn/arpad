@@ -99,7 +99,7 @@ Proposed SlickEQ-only
 | 5   | Tilt freq   |                                | EQ Sat          |               | Tilt shape  |                 |
 | 6   | Tilt gain   |                                |                 |               | bypass Tilt |                 |
 | 7   | High freq   |                                | LF filter freq  |               | band mode   | LF filter slope |
-| 8   | High gain   |                                |                 |               | bypass High |                 |
+| 8   | High gain   |                                |                 |               | bypass High | bypass LF       |
 | 10  | EQ pos      |                                | Comp order      |               | set EQ pos  | set comp order  |
 | 11  | Comp type   |                                | Comp2 type      |               | bypass Comp | bypass Comp2    |
 | 12  | Comp thresh | Comp attack                    | Comp2 thresh    | Comp2 attack  |             |                 |

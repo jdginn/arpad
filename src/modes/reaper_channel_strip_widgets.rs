@@ -436,7 +436,7 @@ impl Widget for TiltFreqWidget {
     gesture_bindings! {
         normal => continuous freq: Slick::Param::TiltFreq {accel: center},
         click => enum shape: Slick::Param::TiltType,
-        shift => enum eq_sat: Slick::Param::EQSat,
+        shift_click => enum eq_sat: Slick::Param::EQSat,
     }
 
     upstream_bindings! {
@@ -627,85 +627,39 @@ impl Widget for HiGainWidget {
     gesture_bindings! {
         normal => continuous gain: Slick::Param::HIGHGain {accel: center},
         click => enum bypass_high: Slick::Param::HIGHBypass,
+        shift_click => enum bypass_lpf: Slick::Param::LPBypass,
     }
 
-    fn on_click(&mut self, _view: &mut WidgetView) -> Option<DownstreamOutcome> {
-        self.bypass_high.next();
-        Some(
-            DownstreamOutcome::default()
-                .upstream(Slick::Param::HIGHBypass(self.bypass_high).into()),
-        )
+    upstream_bindings! {
+        ring_index: hw_idx,
+        state {
+           Slick::Param::HIGHGain => gain,
+           Slick::Param::HIGHBypass => bypass_high,
+           Slick::Param::LPBypass => bypass_lpf,
+        }
+        normal {
+            ring => Slick::Param::HIGHGain {mode: FromCenter},
+            line1 => Slick::Param::HIGHGain,
+            line2 => Slick::Param::HIGHBypass,
+        }
+        shift {
+            line2 => Slick::Param::LPBypass,
+        }
     }
 
-    fn on_shift_click(&mut self, _view: &mut WidgetView) -> Option<DownstreamOutcome> {
-        self.bypass_lpf = self.bypass_lpf.next();
-        Some(DownstreamOutcome::default().upstream(Slick::Param::LPBypass(self.bypass_lpf).into()))
-    }
-
-    fn handle_encoder_turn_normal(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
-        self.gain = apply_accel_center(self.gain, turn);
-        Some(DownstreamOutcome::default().upstream(Slick::Param::HIGHGain(self.gain).into()))
-    }
-
-    fn handle_message_from_upstream(
+    fn handle_unbound_upstream(
         &mut self,
         view: &mut WidgetView,
-        msg: ChannelStripMsg,
+        msg: &ChannelStripMsg,
+        outcome: UpstreamOutcome,
     ) -> UpstreamOutcome {
-        match msg {
-            ChannelStripMsg::EnableEq => {
-                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal));
-                UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
-            }
-            ChannelStripMsg::DisableEq => {
-                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Disabled));
-                UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
-            }
-            ChannelStripMsg::SlickEq(msg) => match msg.raw {
-                Slick::Param::HIGHGain(gain) => {
-                    self.gain = gain;
-                    UpstreamOutcome::default().downstream(encoder_ring_msg(
-                        self.hw_idx,
-                        self.gain,
-                        FromCenter,
-                    ))
-                }
-                Slick::Param::HIGHBypass(bypass) => {
-                    self.bypass_high = bypass;
-                    UpstreamOutcome::default()
-                }
-                Slick::Param::LPBypass(bypass) => {
-                    self.bypass_lpf = bypass;
-                    UpstreamOutcome::default()
-                }
-                _ => UpstreamOutcome::default(),
-            },
-            // ChannelStripMsg::SlickEqFormatted(msg) => match msg {
-            //     Slick::ParamFormatted::HIGHGain(formatted) => UpstreamOutcome::default()
-            //         .dirty(Dirty::LINE1)
-            //         .schedule_msgs(self.set_line1_ephemeral(
-            //             Disp::Normal,
-            //             &formatted,
-            //             EPHEMERAL_DURATION,
-            //         )),
-            //     Slick::ParamFormatted::LPFreq(formatted) => UpstreamOutcome::default()
-            //         .dirty(Dirty::LINE1)
-            //         .schedule_msgs(self.set_line1_ephemeral(
-            //             Disp::Shift,
-            //             &formatted,
-            //             EPHEMERAL_DURATION,
-            //         )),
-            //     _ => UpstreamOutcome::default(),
-            // },
-            _ => UpstreamOutcome::default(),
-        }
+        toggle_eq_on_upstream(view, msg, outcome)
     }
 }
 
 pub struct EqPosWidget {
     hw_idx: usize,
     eq_pos: EqPosition,
-    eq_in: EqBypass,
     comp_order: CompOrder,
 }
 
@@ -715,19 +669,16 @@ impl Widget for EqPosWidget {
 
     fn new(hw_idx: usize) -> (Self, WidgetView) {
         const DEFAULT_EQ_POS: EqPosition = EqPosition::First;
-        const DEFAULT_EQ_IN: EqBypass = EqBypass::IN;
         const DEFAULT_COMP_ORDER: CompOrder = CompOrder::C1toC2;
-        const DEFAULT_EQ_TYPE: EqType = EqType::Digital;
         (
             Self {
                 hw_idx,
                 eq_pos: DEFAULT_EQ_POS,
-                eq_in: DEFAULT_EQ_IN,
                 comp_order: DEFAULT_COMP_ORDER,
             },
             WidgetViewBuilder::new()
-                .line1_normal(DEFAULT_EQ_POS.as_str())
-                .line2_normal(DEFAULT_EQ_IN.as_str())
+                .line1_normal("EqPos")
+                .line2_normal(DEFAULT_EQ_POS.as_str())
                 .line1_shift("CmpOrdr")
                 .line2_shift(DEFAULT_COMP_ORDER.as_str())
                 .color_normal(color::BLACK)
@@ -737,51 +688,40 @@ impl Widget for EqPosWidget {
         )
     }
 
-    fn on_click(&mut self, view: &mut WidgetView) -> Option<DownstreamOutcome> {
-        self.eq_in.next();
-        view.set_line2(Disp::Normal, self.eq_in.as_str());
-        Some(match self.eq_in {
-            EqBypass::IN => DownstreamOutcome::default()
-                .upstream(ChannelStripMsg::EnableEq)
-                .dirty(Dirty::LINE2),
-            EqBypass::OUT => DownstreamOutcome::default()
-                .upstream(ChannelStripMsg::DisableEq)
-                .dirty(Dirty::LINE2),
-        })
-    }
-
+    // TODO: for this to really work, handle_encoder_turn needs to take &mut WidgetView
     fn handle_encoder_turn_normal(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
         self.eq_pos = self.eq_pos.step(turn);
-        // FIXME:
-        // self.set_line1(Disp::Normal, self.eq_pos.as_str());
-        Some(
-            DownstreamOutcome::default()
-                .upstream(ChannelStripMsg::EqPos(self.eq_pos))
-                .dirty(Dirty::LINE1 | Dirty::LINE2),
-        )
+        Some(DownstreamOutcome::default().dirty(Dirty::LINE2))
     }
-    fn handle_encoder_turn_pressed(
+
+    // TODO: for this to really work, handle_encoder_turn needs to take &mut WidgetView
+    fn handle_encoder_turn_shift(
         &mut self,
         turn: EncoderTurn,
     ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
         self.comp_order = self.comp_order.step(turn);
-        // FIXME:
-        // self.set_line2(Disp::Shift, self.comp_order.as_str());
+        Some(DownstreamOutcome::default().dirty(Dirty::LINE2))
+    }
+
+    fn on_click(&mut self, view: &mut WidgetView) -> Option<DownstreamOutcome> {
+        view.set_line2(Disp::Normal, self.eq_pos.as_str());
+        Some(
+            DownstreamOutcome::default()
+                .upstream(ChannelStripMsg::EqPos(self.eq_pos))
+                .dirty(Dirty::LINE2),
+        )
+    }
+
+    fn on_shift_click(
+        &mut self,
+        view: &mut WidgetView,
+    ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+        view.set_line2(Disp::Shift, self.comp_order.as_str());
         Some(
             DownstreamOutcome::default()
                 .upstream(ChannelStripMsg::CompOrder(self.comp_order))
                 .dirty(Dirty::LINE2),
         )
-    }
-
-    fn handle_message_from_upstream(
-        &mut self,
-        _view: &mut WidgetView,
-        msg: ChannelStripMsg,
-    ) -> UpstreamOutcome {
-        match msg {
-            _ => UpstreamOutcome::default(),
-        }
     }
 }
 
@@ -823,6 +763,7 @@ impl Widget for CompThreshWidget {
             WidgetViewBuilder::new()
                 .line1_disabled(DEFAULT_COMP1_TYPE.as_str())
                 .line2_disabled("EblCmp1")
+                // TODO: need to add line1_disabled_shift, line2_disabled_shift
                 .line1_normal("CompThr")
                 .line2_normal("20ms") //TODO:
                 .line1_shift("Cmp2Thr")
@@ -904,6 +845,7 @@ impl Widget for CompThreshWidget {
         )
     }
 
+    // TODO: this is probably wrong
     fn handle_message_from_upstream(
         &mut self,
         view: &mut WidgetView,
@@ -1148,6 +1090,7 @@ impl Widget for CompMkpWidget {
         )
     }
 
+    // TODO:
     fn handle_message_from_upstream(
         &mut self,
         view: &mut WidgetView,
@@ -1205,6 +1148,7 @@ impl Widget for CompMkpWidget {
     }
 }
 
+// TODO: this is also wrong
 pub struct CompTypeWidget {
     hw_idx: usize,
     comp1_type: CompType,
