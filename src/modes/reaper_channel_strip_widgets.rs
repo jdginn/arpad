@@ -15,6 +15,7 @@ use crate::modes::widget::{
     Dirty, Disp, DisplayElement, EncoderTurn, Layer, Widget, WidgetView, WidgetViewBuilder,
     apply_accel, apply_accel_center, encoder_ring_msg,
 };
+use widget_macros::gesture_bindings;
 
 // Scribble strips:
 //
@@ -1445,32 +1446,11 @@ impl Widget for CompRatWidget {
         None
     }
 
-    fn handle_encoder_turn_normal(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
-        self.comp1_ratio = apply_accel(self.comp1_ratio, turn);
-        Some(DownstreamOutcome::default().upstream(CompMsg::CompRatio(self.comp1_ratio).into()))
-    }
-    fn handle_encoder_turn_pressed(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
-        self.comp1_release = apply_accel(self.comp1_release, turn);
-        Some(
-            DownstreamOutcome::default()
-                .upstream(CompMsg::CompRelease(self.comp1_release).into())
-                .dirty(Dirty::LINE2),
-        )
-    }
-    fn handle_encoder_turn_shift(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
-        self.comp2_ratio = apply_accel(self.comp2_ratio, turn);
-        Some(DownstreamOutcome::default().upstream(CompMsg::Comp2Ratio(self.comp2_ratio).into()))
-    }
-    fn handle_encoder_turn_shift_pressed(
-        &mut self,
-        turn: EncoderTurn,
-    ) -> Option<DownstreamOutcome> {
-        self.comp2_release = apply_accel(self.comp2_release, turn);
-        Some(
-            DownstreamOutcome::default()
-                .upstream(CompMsg::Comp2Release(self.comp2_release).into())
-                .dirty(Dirty::LINE2),
-        )
+    gesture_bindings! {
+        normal        => continuous comp1_ratio: CompMsg::CompRatio,
+        pressed       => continuous comp1_release: CompMsg::CompRelease,
+        shift         => continuous comp2_ratio: CompMsg::Comp2Ratio,
+        shift_pressed => continuous comp2_release: CompMsg::Comp2Release,
     }
 
     fn handle_message_from_upstream(

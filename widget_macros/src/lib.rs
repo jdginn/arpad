@@ -2,6 +2,35 @@ use proc_macro::TokenStream;
 use quote::quote;
 use syn::{parse_macro_input, Data, DeriveInput, Fields, GenericArgument, PathArguments, Type};
 
+mod gesture;
+
+/// Generates widget gesture handlers from parameter bindings.
+///
+/// ```ignore
+/// gesture_bindings! {
+///     normal  => continuous gain: Param::Gain,
+///     shift   => enum mode: Param::Mode,
+///     pressed => continuous attack: Param::Attack,
+///     click   => toggle bypass: Param::Bypass,
+/// }
+/// ```
+///
+/// A continuous normal or shift turn can specify `{ reset: 0.5 }`. The reset
+/// must be a floating-point literal in `0.0..=1.0` and reserves that layer's
+/// click and pressed turn. Conflicts within one invocation are rejected;
+/// handwritten handlers or separate invocations must honor this rule too.
+/// Click bindings accept `toggle` or `enum`. Generated handlers update local
+/// state and send one upstream message; display and encoder-ring feedback
+/// are left to upstream handling.
+#[proc_macro]
+pub fn gesture_bindings(input: TokenStream) -> TokenStream {
+    let input = parse_macro_input!(input as gesture::Bindings);
+    match gesture::expand(input) {
+        Ok(tokens) => tokens.into(),
+        Err(error) => error.into_compile_error().into(),
+    }
+}
+
 #[proc_macro_derive(TryExtract, attributes(try_extract))]
 pub fn derive_try_extract(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);
