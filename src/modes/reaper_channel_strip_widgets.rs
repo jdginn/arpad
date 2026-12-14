@@ -765,7 +765,8 @@ impl Widget for CompThreshWidget {
             WidgetViewBuilder::new()
                 .line1_disabled(DEFAULT_COMP1_TYPE.as_str())
                 .line2_disabled("EblCmp1")
-                // TODO: need to add line1_disabled_shift, line2_disabled_shift
+                .line1_disabled_shift(DEFAULT_COMP2_TYPE.as_str())
+                .line2_disabled_shift("EblCmp2")
                 .line1_normal("CompThr")
                 .line2_normal("20ms") //TODO:
                 .line1_shift("Cmp2Thr")
@@ -784,6 +785,23 @@ impl Widget for CompThreshWidget {
                 .upstream(ChannelStripMsg::EnableComp1(self.comp1_type))
                 .snapshot(ChannelStripSnapshot {
                     comp1_enabled: Some(self.comp1_enabled),
+                    ..Default::default()
+                })
+                .dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR),
+        )
+    }
+
+    fn on_shift_click_disabled(
+        &mut self,
+        view: &mut WidgetView,
+    ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+        self.comp2_enabled = true;
+        UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Shift));
+        Some(
+            DownstreamOutcome::default()
+                .upstream(ChannelStripMsg::EnableComp2(self.comp2_type))
+                .snapshot(ChannelStripSnapshot {
+                    comp2_enabled: Some(self.comp2_enabled),
                     ..Default::default()
                 })
                 .dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR),
