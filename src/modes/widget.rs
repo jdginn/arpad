@@ -281,12 +281,20 @@ impl<W: Widget> WidgetDyn<W::UpstreamMsg, W::Snapshot> for WidgetBase<W> {
         match self.view.active_layer {
             Layer::Disabled => None,
             Layer::Normal => match self.view.press_state {
-                PressState::NotPressed => self.widget.handle_encoder_turn_normal(turn),
-                PressState::Pressed => self.widget.handle_encoder_turn_pressed(turn),
+                PressState::NotPressed => {
+                    self.widget.handle_encoder_turn_normal(&mut self.view, turn)
+                }
+                PressState::Pressed => self
+                    .widget
+                    .handle_encoder_turn_pressed(&mut self.view, turn),
             },
             Layer::Shift => match self.view.press_state {
-                PressState::NotPressed => self.widget.handle_encoder_turn_shift(turn),
-                PressState::Pressed => self.widget.handle_encoder_turn_shift_pressed(turn),
+                PressState::NotPressed => {
+                    self.widget.handle_encoder_turn_shift(&mut self.view, turn)
+                }
+                PressState::Pressed => self
+                    .widget
+                    .handle_encoder_turn_shift_pressed(&mut self.view, turn),
             },
         }
     }
@@ -405,6 +413,7 @@ pub trait Widget {
 
     fn handle_encoder_turn_normal(
         &mut self,
+        _view: &mut WidgetView,
         turn: EncoderTurn,
     ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
         let _ = turn;
@@ -413,6 +422,7 @@ pub trait Widget {
 
     fn handle_encoder_turn_shift(
         &mut self,
+        _view: &mut WidgetView,
         turn: EncoderTurn,
     ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
         let _ = turn;
@@ -421,6 +431,7 @@ pub trait Widget {
 
     fn handle_encoder_turn_pressed(
         &mut self,
+        _view: &mut WidgetView,
         turn: EncoderTurn,
     ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
         let _ = turn;
@@ -429,6 +440,7 @@ pub trait Widget {
 
     fn handle_encoder_turn_shift_pressed(
         &mut self,
+        _view: &mut WidgetView,
         turn: EncoderTurn,
     ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
         let _ = turn;

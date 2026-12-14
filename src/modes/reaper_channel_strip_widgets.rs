@@ -685,18 +685,23 @@ impl Widget for EqPosWidget {
         )
     }
 
-    // TODO: for this to really work, handle_encoder_turn needs to take &mut WidgetView
-    fn handle_encoder_turn_normal(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
+    fn handle_encoder_turn_normal(
+        &mut self,
+        view: &mut WidgetView,
+        turn: EncoderTurn,
+    ) -> Option<DownstreamOutcome> {
         self.eq_pos = self.eq_pos.step(turn);
+        view.set_line2(Disp::Normal, self.eq_pos.as_str());
         Some(DownstreamOutcome::default().dirty(Dirty::LINE2))
     }
 
-    // TODO: for this to really work, handle_encoder_turn needs to take &mut WidgetView
     fn handle_encoder_turn_shift(
         &mut self,
+        view: &mut WidgetView,
         turn: EncoderTurn,
     ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
         self.comp_order = self.comp_order.step(turn);
+        view.set_line2(Disp::Shift, self.comp_order.as_str());
         Some(DownstreamOutcome::default().dirty(Dirty::LINE2))
     }
 
@@ -811,12 +816,17 @@ impl Widget for CompThreshWidget {
         None
     }
 
-    fn handle_encoder_turn_normal(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
+    fn handle_encoder_turn_normal(
+        &mut self,
+        _: &mut WidgetView,
+        turn: EncoderTurn,
+    ) -> Option<DownstreamOutcome> {
         self.comp1_thresh = apply_accel(self.comp1_thresh, turn);
         Some(DownstreamOutcome::default().upstream(CompMsg::CompThresh(self.comp1_thresh).into()))
     }
     fn handle_encoder_turn_pressed(
         &mut self,
+        _: &mut WidgetView,
         turn: EncoderTurn,
     ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
         self.comp1_attack = apply_accel(self.comp1_attack, turn);
@@ -826,12 +836,17 @@ impl Widget for CompThreshWidget {
                 .dirty(Dirty::LINE2),
         )
     }
-    fn handle_encoder_turn_shift(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
+    fn handle_encoder_turn_shift(
+        &mut self,
+        _: &mut WidgetView,
+        turn: EncoderTurn,
+    ) -> Option<DownstreamOutcome> {
         self.comp2_thresh = apply_accel(self.comp2_thresh, turn);
         Some(DownstreamOutcome::default().upstream(CompMsg::Comp2Thresh(self.comp2_thresh).into()))
     }
     fn handle_encoder_turn_shift_pressed(
         &mut self,
+        _view: &mut WidgetView,
         turn: EncoderTurn,
     ) -> Option<DownstreamOutcome> {
         self.comp2_attack = apply_accel(self.comp2_attack, turn);
@@ -1059,11 +1074,19 @@ impl Widget for CompMkpWidget {
         None
     }
 
-    fn handle_encoder_turn_normal(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
+    fn handle_encoder_turn_normal(
+        &mut self,
+        _: &mut WidgetView,
+        turn: EncoderTurn,
+    ) -> Option<DownstreamOutcome> {
         self.comp1_makeup = apply_accel_center(self.comp1_makeup, turn);
         Some(DownstreamOutcome::default().upstream(CompMsg::CompMakeup(self.comp1_makeup).into()))
     }
-    fn handle_encoder_turn_pressed(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
+    fn handle_encoder_turn_pressed(
+        &mut self,
+        _: &mut WidgetView,
+        turn: EncoderTurn,
+    ) -> Option<DownstreamOutcome> {
         self.comp1_sidechain_freq = apply_accel(self.comp1_sidechain_freq, turn);
         Some(
             DownstreamOutcome::default()
@@ -1071,12 +1094,17 @@ impl Widget for CompMkpWidget {
                 .dirty(Dirty::LINE2),
         )
     }
-    fn handle_encoder_turn_shift(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
+    fn handle_encoder_turn_shift(
+        &mut self,
+        _: &mut WidgetView,
+        turn: EncoderTurn,
+    ) -> Option<DownstreamOutcome> {
         self.comp2_makeup = apply_accel_center(self.comp2_makeup, turn);
         Some(DownstreamOutcome::default().upstream(CompMsg::Comp2Makeup(self.comp2_makeup).into()))
     }
     fn handle_encoder_turn_shift_pressed(
         &mut self,
+        _: &mut WidgetView,
         turn: EncoderTurn,
     ) -> Option<DownstreamOutcome> {
         self.comp2_sidechain_freq = apply_accel(self.comp2_sidechain_freq, turn);
@@ -1238,7 +1266,11 @@ impl Widget for CompTypeWidget {
         })
     }
 
-    fn handle_encoder_turn_normal(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
+    fn handle_encoder_turn_normal(
+        &mut self,
+        _: &mut WidgetView,
+        turn: EncoderTurn,
+    ) -> Option<DownstreamOutcome> {
         self.comp1_type = self.comp1_type.step(turn);
         // FIXME:
         // self.set_line1(Disp::Normal, self.comp1_type.as_str());
@@ -1248,7 +1280,11 @@ impl Widget for CompTypeWidget {
                 .dirty(Dirty::LINE1),
         )
     }
-    fn handle_encoder_turn_shift(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
+    fn handle_encoder_turn_shift(
+        &mut self,
+        _: &mut WidgetView,
+        turn: EncoderTurn,
+    ) -> Option<DownstreamOutcome> {
         self.comp2_type = self.comp2_type.step(turn);
         // FIXME:
         // self.set_line1(Disp::Shift, self.comp2_type.as_str());
@@ -1328,7 +1364,11 @@ impl Widget for SatWidget {
                 .dirty(Dirty::LINE2),
         })
     }
-    fn handle_encoder_turn_normal(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
+    fn handle_encoder_turn_normal(
+        &mut self,
+        _: &mut WidgetView,
+        turn: EncoderTurn,
+    ) -> Option<DownstreamOutcome> {
         self.sat_drive = apply_accel_center(self.sat_drive, turn);
         Some(
             DownstreamOutcome::default()
@@ -1337,7 +1377,11 @@ impl Widget for SatWidget {
                 .dirty(Dirty::LINE1),
         )
     }
-    fn handle_encoder_turn_shift(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
+    fn handle_encoder_turn_shift(
+        &mut self,
+        _: &mut WidgetView,
+        turn: EncoderTurn,
+    ) -> Option<DownstreamOutcome> {
         self.sat_drive = apply_accel_center(self.sat_drive, turn);
         Some(
             DownstreamOutcome::default()
@@ -1348,6 +1392,7 @@ impl Widget for SatWidget {
     }
     fn handle_encoder_turn_pressed(
         &mut self,
+        _: &mut WidgetView,
         turn: EncoderTurn,
     ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
         self.sat_type = self.sat_type.step(turn);
@@ -1418,7 +1463,11 @@ impl Widget for GainWidget {
     }
 
     // TODO:
-    fn handle_encoder_turn_normal(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
+    fn handle_encoder_turn_normal(
+        &mut self,
+        _: &mut WidgetView,
+        turn: EncoderTurn,
+    ) -> Option<DownstreamOutcome> {
         self.gain = apply_accel_center(self.gain, turn);
         Some(
             DownstreamOutcome::default()
@@ -1427,7 +1476,11 @@ impl Widget for GainWidget {
                 .dirty(Dirty::LINE1),
         )
     }
-    fn handle_encoder_turn_shift(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
+    fn handle_encoder_turn_shift(
+        &mut self,
+        _: &mut WidgetView,
+        turn: EncoderTurn,
+    ) -> Option<DownstreamOutcome> {
         self.gain = apply_accel_center(self.gain, turn);
         Some(
             DownstreamOutcome::default()
@@ -1438,6 +1491,7 @@ impl Widget for GainWidget {
     }
     fn handle_encoder_turn_pressed(
         &mut self,
+        _: &mut WidgetView,
         turn: EncoderTurn,
     ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
         self.trim = apply_accel_center(self.trim, turn);
@@ -1449,6 +1503,7 @@ impl Widget for GainWidget {
     }
     fn handle_encoder_turn_shift_pressed(
         &mut self,
+        _: &mut WidgetView,
         turn: EncoderTurn,
     ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
         self.trim = apply_accel_center(self.trim, turn);

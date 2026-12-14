@@ -308,7 +308,7 @@ pub(crate) fn expand(bindings: Bindings) -> Result<TokenStream> {
         } else if binding.kind == "toggle" {
             quote! { _turn: crate::modes::widget::EncoderTurn }
         } else {
-            quote! { turn: crate::modes::widget::EncoderTurn }
+            quote! { _view: &mut WidgetView, turn: crate::modes::widget::EncoderTurn }
         };
         let update = match binding.kind.to_string().as_str() {
             "continuous" => {

@@ -287,7 +287,7 @@ fn compressor_widget_turns_from_upstream_state() {
     assert_eq!(view.line1_text(), "7:1");
     assert!(ring(&outcome).is_some());
     let turn = widget
-        .handle_encoder_turn_normal(EncoderTurn::Inc { accel: 1 })
+        .handle_encoder_turn_normal(&mut view, EncoderTurn::Inc { accel: 1 })
         .unwrap();
     assert!(matches!(
         turn.upstream_msgs.as_slice(),
