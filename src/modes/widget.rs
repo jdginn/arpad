@@ -61,16 +61,9 @@ bitflags::bitflags! {
     }
 }
 
-// Returned by Widget setters to indicate to the Widget impl what needs to go into the Outcome
-// Note that this is relevant for both UpstreamOutcome and DownstreamOutcome
-struct ViewEffect {
-    dirty: Dirty,
-    schedule: Vec<SchedulerCmd<SchedulableMsg, TimerKey>>,
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct TimerKey {
-    pub widget_id: WidgetId,
+    widget_id: WidgetId,
     pub element: DisplayElement,
 }
 
@@ -363,7 +356,7 @@ pub trait Widget {
 
     fn intercept_message_from_upstream(
         &mut self,
-        view: &mut WidgetView,
+        _view: &mut WidgetView,
         msg: &Self::UpstreamMsg,
     ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
         let _ = msg;
@@ -391,21 +384,21 @@ pub trait Widget {
 
     fn on_click_disabled(
         &mut self,
-        view: &mut WidgetView,
+        _view: &mut WidgetView,
     ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
         None
     }
 
     fn on_click(
         &mut self,
-        view: &mut WidgetView,
+        _view: &mut WidgetView,
     ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
         None
     }
 
     fn on_shift_click(
         &mut self,
-        view: &mut WidgetView,
+        _view: &mut WidgetView,
     ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
         None
     }
@@ -583,7 +576,10 @@ impl WidgetView {
                     self.set_line2(display, text);
                 }
                 vec![SchedulerCmd::Cancel {
-                    key: TimerKey { widget_id: self.widget_id, element },
+                    key: TimerKey {
+                        widget_id: self.widget_id,
+                        element,
+                    },
                 }]
             }
             _ => unreachable!(),
@@ -886,6 +882,12 @@ impl WidgetViewBuilder {
 
     pub fn build(self) -> WidgetView {
         self.view
+    }
+}
+
+impl Default for WidgetViewBuilder {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
