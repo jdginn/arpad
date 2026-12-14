@@ -1,19 +1,16 @@
-use std::time::Duration;
-
 use crate::midi::v1m::EncoderRingMode::{FromCenter, FromLeft};
-use crate::modes::bound_param::TryExtract;
 use crate::modes::color;
 use crate::modes::color::RgbColor;
 use crate::modes::reaper_channel_strip_router::{
-    BandMode, ChannelStripMsg, CompBypass, CompMsg, CompMsgFormatted, CompOrder, CompType,
-    EqBypass, EqPosition, EqType, GainMsg, GainMsgFormatted, SaturationBypass, SaturationMsg,
-    SaturationMsgFormatted, SaturationType, TrimMsg, TrimMsgFormatted,
+    ChannelStripMsg, CompBypass, CompMsg, CompMsgFormatted, CompOrder, CompType, EqBypass,
+    EqPosition, GainMsg, GainMsgFormatted, SaturationBypass, SaturationMsg, SaturationMsgFormatted,
+    SaturationType, TrimMsg, TrimMsgFormatted,
 };
 use crate::modes::reaper_fx::tdrvos_slick_eqge_vst as Slick;
 use crate::modes::widget;
 use crate::modes::widget::{
-    Dirty, Disp, DisplayElement, EncoderTurn, Layer, Widget, WidgetView, WidgetViewBuilder,
-    apply_accel, apply_accel_center, encoder_ring_msg,
+    Dirty, Disp, EncoderTurn, Layer, Widget, WidgetView, WidgetViewBuilder, apply_accel,
+    apply_accel_center, encoder_ring_msg,
 };
 use widget_macros::{gesture_bindings, upstream_bindings};
 

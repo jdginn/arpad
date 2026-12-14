@@ -86,7 +86,7 @@ pub(crate) use rotary_enum;
 // Bundle of user-facing enums that provide scribble strip labels
 #[derive(Debug, Clone, Copy)]
 enum FxUi {
-    Eq(EqType),
+    Eq,
     Comp(CompType),
     Saturation(SaturationType),
     Gain,
@@ -96,23 +96,6 @@ enum FxUi {
 
 // The following are UI representation of the channel strip concepts, which are mapped to actual FX parameters by the router.
 // By design, these do not need to have a 1:1 mapping to the internal logic.
-rotary_enum! {
-    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    pub enum BandMode {
-        Bell => "bell",
-        Shelf => "shelf",
-    }
-}
-
-rotary_enum! {
-    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    pub enum EqType {
-        Digital => "Digital",
-        SSL => "SSL",
-        Neve => "Neve",
-    }
-}
-
 rotary_enum! {
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum EqPosition {
@@ -283,54 +266,6 @@ impl From<RoutableMsg> for ChannelStripMsg {
             RoutableMsg::Trim(m) => ChannelStripMsg::Trim(m),
         }
     }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum EqMsg {
-    HpfFreq(f32),
-    HpfSlope(f32),
-    EqType(EqType),
-    LowFreq(f32),
-    LowQ(f32),
-    LowSlope(f32),
-    LowBandMode(BandMode),
-    LowGain(f32),
-    LmFreq(f32),
-    LmQ(f32),
-    LmGain(f32),
-    HmFreq(f32),
-    HmQ(f32),
-    HmGain(f32),
-    HighFreq(f32),
-    HighQ(f32),
-    HighSlope(f32),
-    HighBandMode(BandMode),
-    HighGain(f32),
-    HighSidesGain(f32),
-}
-
-#[derive(Debug, Clone)]
-pub enum EqMsgFormatted {
-    HpfFreq(String),
-    HpfSlope(String),
-    EqType(String),
-    LowFreq(String),
-    LowQ(String),
-    LowSlope(String),
-    LowBandMode(String),
-    LowGain(String),
-    LmFreq(String),
-    LmQ(String),
-    LmGain(String),
-    HmFreq(String),
-    HmQ(String),
-    HmGain(String),
-    HighFreq(String),
-    HighQ(String),
-    HighSlope(String),
-    HighBandMode(String),
-    HighGain(String),
-    HighSidesGain(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -543,7 +478,7 @@ impl RoutingRegistry {
             // },
             FxSpec {
                 id: FxId::TDRVOSSlickEQ_VST,
-                ui_type: FxUi::Eq(EqType::Neve),
+                ui_type: FxUi::Eq,
                 categories: &[FxCategory::Eq],
                 adapter: &tdrvos_slick_eqge_vst::Adapter {},
             },
@@ -935,7 +870,7 @@ impl ChannelStripRouter {
                                     self.routing_registry.by_fx_id.get(&instance.fx_id)
                                 {
                                     match spec.ui_type {
-                                        FxUi::Eq(eq_type) => {
+                                        FxUi::Eq => {
                                             msgs.push(ChannelStripMsg::EnableEq);
                                         }
                                         FxUi::Comp(comp_type) => {
