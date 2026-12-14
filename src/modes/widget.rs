@@ -19,9 +19,10 @@ struct WidgetId(usize);
 bitflags::bitflags! {
     #[derive(Clone, Copy, Debug, Default)]
     pub struct Disp: u8 {
-        const Disabled = 0b001;
-        const Normal = 0b010;
-        const Shift = 0b100;
+        const Disabled = 0b0001;
+        const DisabledShift = 0b0010;
+        const Normal = 0b0100;
+        const Shift = 0b1000;
         // Maybe add pressed later?
     }
 }
@@ -29,6 +30,7 @@ bitflags::bitflags! {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Layer {
     Disabled,
+    DisabledShift,
     Normal,
     Shift,
 }
@@ -240,6 +242,7 @@ impl<W: Widget> WidgetDyn<W::UpstreamMsg, W::Snapshot> for WidgetBase<W> {
         if !self.view.encoder_pressed {
             let outcome = match self.view.active_layer {
                 Layer::Disabled => self.widget.on_click_disabled(&mut self.view),
+                Layer::DisabledShift => self.widget.on_shift_click_disabled(&mut self.view),
                 Layer::Normal => {
                     if let Some(outcome) = self.widget.on_click(&mut self.view) {
                         Some(outcome)
@@ -280,6 +283,7 @@ impl<W: Widget> WidgetDyn<W::UpstreamMsg, W::Snapshot> for WidgetBase<W> {
     ) -> Option<DownstreamOutcome<W::UpstreamMsg, W::Snapshot>> {
         match self.view.active_layer {
             Layer::Disabled => None,
+            Layer::DisabledShift => None,
             Layer::Normal => match self.view.press_state {
                 PressState::NotPressed => {
                     self.widget.handle_encoder_turn_normal(&mut self.view, turn)
@@ -302,6 +306,7 @@ impl<W: Widget> WidgetDyn<W::UpstreamMsg, W::Snapshot> for WidgetBase<W> {
     fn handle_shift_press(&mut self) -> Option<DownstreamOutcome<W::UpstreamMsg, W::Snapshot>> {
         match self.view.active_layer {
             Layer::Disabled => None,
+            Layer::DisabledShift => None,
             Layer::Normal => {
                 self.view.active_layer = Layer::Shift;
                 Some(DownstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR))
@@ -313,6 +318,7 @@ impl<W: Widget> WidgetDyn<W::UpstreamMsg, W::Snapshot> for WidgetBase<W> {
     fn handle_shift_release(&mut self) -> Option<DownstreamOutcome<W::UpstreamMsg, W::Snapshot>> {
         match self.view.active_layer {
             Layer::Disabled => None,
+            Layer::DisabledShift => None,
             Layer::Normal => None,
             Layer::Shift => {
                 self.view.active_layer = Layer::Normal;
@@ -391,6 +397,13 @@ pub trait Widget {
     }
 
     fn on_click_disabled(
+        &mut self,
+        _view: &mut WidgetView,
+    ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+        None
+    }
+
+    fn on_shift_click_disabled(
         &mut self,
         _view: &mut WidgetView,
     ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
@@ -495,12 +508,15 @@ pub struct WidgetView {
     encoder_pressed: bool,
 
     line1_disabled: String,
+    line1_disabled_shift: String,
     line1_normal: String,
     line1_shift: String,
     line2_disabled: String,
+    line2_disabled_shift: String,
     line2_normal: String,
     line2_shift: String,
     color_disabled: RgbColor,
+    color_disabled_shift: RgbColor,
     color_normal: RgbColor,
     color_shift: RgbColor,
 
@@ -526,12 +542,15 @@ impl WidgetView {
             press_state: PressState::NotPressed,
             encoder_pressed: false,
             line1_disabled: String::new(),
+            line1_disabled_shift: String::new(),
             line1_normal: String::new(),
             line1_shift: String::new(),
             line2_disabled: String::new(),
+            line2_disabled_shift: String::new(),
             line2_normal: String::new(),
             line2_shift: String::new(),
             color_disabled: BLACK,
+            color_disabled_shift: BLACK,
             color_normal: BLACK,
             color_shift: BLACK,
             line1_normal_ephemeral: None,
@@ -603,6 +622,9 @@ impl WidgetView {
         if display_state.contains(Disp::Disabled) {
             self.line1_disabled = txt.to_string();
         }
+        if display_state.contains(Disp::DisabledShift) {
+            self.line1_disabled_shift = txt.to_string();
+        }
         if display_state.contains(Disp::Normal) {
             self.line1_normal = txt.to_string();
         }
@@ -613,6 +635,9 @@ impl WidgetView {
     pub fn set_line2(&mut self, display_state: Disp, txt: &str) {
         if display_state.contains(Disp::Disabled) {
             self.line2_disabled = txt.to_string();
+        }
+        if display_state.contains(Disp::DisabledShift) {
+            self.line2_disabled_shift = txt.to_string();
         }
         if display_state.contains(Disp::Normal) {
             self.line2_normal = txt.to_string();
@@ -713,6 +738,9 @@ impl WidgetView {
         if display_state.contains(Disp::Disabled) {
             self.color_disabled = color;
         }
+        if display_state.contains(Disp::DisabledShift) {
+            self.color_disabled_shift = color;
+        }
         if display_state.contains(Disp::Normal) {
             self.color_normal = color;
         }
@@ -725,6 +753,7 @@ impl WidgetView {
     fn line1_text(&self) -> String {
         match self.active_layer {
             Layer::Disabled => self.line1_disabled.clone(),
+            Layer::DisabledShift => self.line1_disabled_shift.clone(),
             Layer::Normal => {
                 if self.line1_normal_ephemeral.is_some() {
                     self.line1_normal_ephemeral.clone().unwrap()
@@ -745,6 +774,7 @@ impl WidgetView {
     fn line2_text(&self) -> String {
         match self.active_layer {
             Layer::Disabled => self.line2_disabled.clone(),
+            Layer::DisabledShift => self.line2_disabled_shift.clone(),
             Layer::Normal => {
                 if self.line2_normal_ephemeral.is_some() {
                     self.line2_normal_ephemeral.clone().unwrap()
@@ -765,6 +795,7 @@ impl WidgetView {
     fn color(&self) -> RgbColor {
         match self.active_layer {
             Layer::Disabled => self.color_disabled,
+            Layer::DisabledShift => self.color_disabled_shift,
             Layer::Normal => {
                 if let Some(color) = self.color_normal_ephemeral {
                     color
@@ -847,6 +878,11 @@ impl WidgetViewBuilder {
         self
     }
 
+    pub fn line1_disabled_shift(mut self, txt: &str) -> Self {
+        self.view.line1_disabled_shift = txt.to_string();
+        self
+    }
+
     pub fn line1_normal(mut self, txt: &str) -> Self {
         self.view.line1_normal = txt.to_string();
         self
@@ -862,6 +898,11 @@ impl WidgetViewBuilder {
         self
     }
 
+    pub fn line2_disabled_shift(mut self, txt: &str) -> Self {
+        self.view.line2_disabled_shift = txt.to_string();
+        self
+    }
+
     pub fn line2_normal(mut self, txt: &str) -> Self {
         self.view.line2_normal = txt.to_string();
         self
@@ -874,6 +915,11 @@ impl WidgetViewBuilder {
 
     pub fn color_disabled(mut self, color: RgbColor) -> Self {
         self.view.color_disabled = color;
+        self
+    }
+
+    pub fn color_disabled_shift(mut self, color: RgbColor) -> Self {
+        self.view.color_disabled_shift = color;
         self
     }
 
