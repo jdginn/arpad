@@ -90,6 +90,68 @@ Part of the reason a pure rust implementation works well in 2026 (we believe bet
 
 ## Code generation
 
+### FX widget layouts
+
+The `fx_layout` tool creates one editable YAML layout per FX from an FX dump.
+It only generates and validates layouts; the FX widget mode does not consume
+them yet.
+
+```bash
+cargo run -p reaper_fxgen --bin fx_layout -- generate /path/to/fx_dump.yaml --layout-dir fx-layouts
+cargo run -p reaper_fxgen --bin fx_layout -- validate /path/to/fx_dump.yaml --layout-dir fx-layouts
+```
+
+Add `--widgets 24` to `generate` to use 24 widgets instead of the default 16.
+Each page reserves its whole rightmost widget for `ReaperBypass` (normal
+click), `ReaperWet` (shift turn), and `ReaperDelta` (shift click). The two
+REAPER click controls are treated as toggles even if the source doesn't mark
+them as such. Missing or duplicate reserved names produce warnings and leave
+the affected slots empty.
+
+Other controls follow source order. Continuous and enum controls
+occupy turns; toggles get separate click widgets, without guessed pairings.
+Normal slots fill before shift slots; additional pages hold overflow. No
+parameters are silently dropped. Display compaction is handled by the widget
+display, not this tool.
+
+Each layout stores the source parameters and pages of assignments. Widget
+numbers are one-based; `param` is the source index and `name` is its source
+name, used to help detect accidental remapping. For example, an assignment
+may be edited to override its display label and continuous control behavior:
+
+```yaml
+widget: 1
+gesture: normal
+param: 0
+name: Makeup
+label: MakeUp
+ring: from_center
+accel: center
+```
+
+Gestures are `normal`, `click`, `shift`, and `shift_click`. `ring` accepts
+`from_left`, `from_center`, `point`, or `width`; `accel` accepts `left` or
+`center`. Both overrides apply only to continuous turns. Labels and overrides
+are optional. Enum and toggle assignments can also be moved to another turn or
+click; continuous clicks are not supported. The reserved REAPER controls must
+remain in their designated positions on every page.
+
+Generation creates missing files but **never overwrites existing layouts**.
+It validates preserved files and warns about changes to the source, unmapped
+parameters, duplicate names, and additional pages. Validation fails on
+invalid references, changed identities or kinds, incompatible assignments,
+and conflicting slots. When deliberately adopting a changed source, review
+the layout, update the `source_params` snapshot from the current dump, and
+update the assignments' indices and names as appropriate before validating.
+The tool does not update snapshots automatically.
+
+Layout files have stable, FX-specific filenames. Keep their directory separate
+from the Rust generator's output directory: the existing Rust generator clears
+that directory when it runs. The tool warns about layout files for FX no longer
+in the source and leaves them untouched.
+
+### OSC routes
+
 To generate osc_routes, run the following command:
 
 ```bash

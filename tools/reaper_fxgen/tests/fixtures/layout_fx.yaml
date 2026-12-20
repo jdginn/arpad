@@ -1,0 +1,121 @@
+- fx_name: 'AU: MJUCjr (Klanghelm)'
+  params:
+    - { name: Makeup, index: 0, min: 0.0, max: 1.0 }
+    - name: Timing
+      index: 1
+      min: 0.0
+      max: 2.0
+      step_size_normal: 1.0
+      presumed_enum_values:
+        - { index: 0, name: fast }
+        - { index: 1, name: slow }
+        - { index: 2, name: auto }
+    - name: VuMode
+      index: 2
+      min: 0.0
+      max: 1.0
+      presumed_enum_values:
+        - { index: 0, name: GR }
+        - { index: 1, name: VU }
+    - { name: Compress, index: 3, min: 0.0, max: 1.0 }
+    - { name: Bypass, index: 4, min: 0.0, max: 1.0, is_toggle: true }
+    - { name: ReaperBypass, index: 5, min: 0.0, max: 1.0 }
+    - { name: ReaperWet, index: 6, min: 0.0, max: 1.0 }
+    - { name: ReaperDelta, index: 7, min: 0.0, max: 1.0 }
+- fx_name: 'AU: TDR Molotok (Tokyo Dawn Labs)'
+  params:
+    - { name: SC Filter Freq, index: 0, min: 0.0, max: 1.0 }
+    - { name: SC Filter On, index: 1, min: 0.0, max: 1.0, is_toggle: true }
+    - { name: Attack, index: 2, min: 0.0, max: 1.0 }
+    - name: Mode
+      index: 3
+      min: 0.0
+      max: 10.0
+      presumed_enum_values:
+        - { index: 0, name: '0.0' }
+        - { index: 1, name: '0.1' }
+        - { index: 2, name: '0.2' }
+        - { index: 3, name: '0.3' }
+        - { index: 4, name: '0.4' }
+        - { index: 5, name: '0.5' }
+        - { index: 6, name: '0.6' }
+        - { index: 7, name: '0.7' }
+        - { index: 8, name: '0.8' }
+        - { index: 9, name: '0.9' }
+        - { index: 10, name: '1.0' }
+    - { name: Release, index: 4, min: 0.0, max: 1.0 }
+    - { name: Ratio, index: 5, min: 0.0, max: 1.0 }
+    - { name: Thresh., index: 6, min: 0.0, max: 1.0 }
+    - { name: Knee, index: 7, min: 0.0, max: 1.0 }
+    - { name: Makeup, index: 8, min: 0.0, max: 1.0 }
+    - { name: DryMix, index: 9, min: 0.0, max: 1.0 }
+    - { name: Output, index: 10, min: 0.0, max: 1.0 }
+    - { name: Stereo Mode, index: 11, min: 0.0, max: 1.0, is_toggle: true }
+    - name: Quality
+      index: 12
+      min: 0.0
+      max: 2.0
+      presumed_enum_values:
+        - { index: 0, name: Live }
+        - { index: 1, name: Eco }
+        - { index: 2, name: Precise }
+    - { name: Bypass, index: 13, min: 0.0, max: 1.0, is_toggle: true }
+    - { name: Sidechain Mode, index: 14, min: 0.0, max: 1.0, is_toggle: true }
+    - { name: Delta, index: 15, min: 0.0, max: 1.0, is_toggle: true }
+    - name: Meter Range
+      index: 16
+      min: 0.0
+      max: 8.0
+      presumed_enum_values:
+        - { index: 0, name: 2 dB }
+        - { index: 1, name: 3 dB }
+        - { index: 2, name: 4 dB }
+        - { index: 3, name: 6 dB }
+        - { index: 4, name: 9 dB }
+        - { index: 5, name: 12 dB }
+        - { index: 6, name: 18 dB }
+        - { index: 7, name: 24 dB }
+        - { index: 8, name: 32 dB }
+    - { name: Meter Mode, index: 17, min: 0.0, max: 1.0, is_toggle: true }
+    - { name: Meter Source, index: 18, min: 0.0, max: 1.0, is_toggle: true }
+    - { name: Meter Speed, index: 19, min: 0.0, max: 1.0, is_toggle: true }
+    - { name: ReaperBypass, index: 20, min: 0.0, max: 1.0 }
+    - { name: ReaperWet, index: 21, min: 0.0, max: 1.0 }
+    - { name: ReaperDelta, index: 22, min: 0.0, max: 1.0 }
+- fx_name: 'JS: 3-Band EQ'
+  params:
+    - { name: Low (dB), index: 0, min: -24.0, max: 24.0 }
+    - { name: Frequency (Hz), index: 1, min: 0.0, max: 22000.0 }
+    - { name: Mid (dB), index: 2, min: -24.0, max: 24.0 }
+    - { name: Frequency (Hz), index: 3, min: 0.0, max: 22000.0 }
+    - { name: High (dB), index: 4, min: -24.0, max: 24.0 }
+    - { name: Output (dB), index: 5, min: -24.0, max: 24.0 }
+    - { name: ReaperBypass, index: 6, min: 0.0, max: 1.0 }
+    - { name: ReaperWet, index: 7, min: 0.0, max: 1.0 }
+    - { name: ReaperDelta, index: 8, min: 0.0, max: 1.0 }
+- fx_name: 'JS: 1175 Compressor'
+  params:
+    - { name: Threshold (dB), index: 0, min: -60.0, max: 0.0, step_size_normal: 0.1 }
+    - name: Ratio
+      index: 1
+      min: 0.0
+      max: 9.0
+      step_size_normal: 1.0
+      presumed_enum_values:
+        - { index: 0, name: Blown Capacitor 4 (Deprecated) }
+        - { index: 1, name: Blown Capacitor 8 (Deprecated) }
+        - { index: 2, name: Blown Capacitor 12 (Deprecated) }
+        - { index: 3, name: Blown Capacitor 20 (Deprecated) }
+        - { index: 4, name: Blown Capacitor All (Deprecated) }
+        - { index: 5, name: '4' }
+        - { index: 6, name: '8' }
+        - { index: 7, name: '12' }
+        - { index: 8, name: '20' }
+        - { index: 9, name: All }
+    - { name: Gain (dB), index: 2, min: -20.0, max: 20.0, step_size_normal: 0.1 }
+    - { name: Attack (uS), index: 3, min: 20.0, max: 2000.0, step_size_normal: 10.0 }
+    - { name: Release (mS), index: 4, min: 20.0, max: 1000.0, step_size_normal: 1.0 }
+    - { name: Mix (%), index: 5, min: 0.0, max: 100.0, step_size_normal: 0.1 }
+    - { name: ReaperBypass, index: 6, min: 0.0, max: 1.0 }
+    - { name: ReaperWet, index: 7, min: 0.0, max: 1.0 }
+    - { name: ReaperDelta, index: 8, min: 0.0, max: 1.0 }
