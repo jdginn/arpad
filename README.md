@@ -127,10 +127,10 @@ and only changes the displayed name; by default the source parameter name is
 used. For example:
 
 ```yaml
+widget: 1
 param: Makeup
 name_override: MakeUp
 gesture: normal
-widget: 1
 ring: from_center
 accel: center
 ```

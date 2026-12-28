@@ -154,10 +154,11 @@ fn validate_edits_and_report_stale_and_unassigned_parameters() {
     first.ring = Some(Ring::FromCenter);
     first.accel = Some(Accel::Center);
     let encoded = serde_yaml::to_string(&layout).unwrap();
-    let param = encoded.find("- param:").unwrap();
+    let widget = encoded.find("- widget:").unwrap();
+    let param = encoded.find("  param:").unwrap();
     let name_override = encoded.find("name_override:").unwrap();
     let gesture = encoded.find("gesture:").unwrap();
-    assert!(param < name_override && name_override < gesture);
+    assert!(widget < param && param < name_override && name_override < gesture);
     assert!(layout::validate(&layout, &fx).errors.is_empty());
 
     layout.pages[0].assignments.remove(1);

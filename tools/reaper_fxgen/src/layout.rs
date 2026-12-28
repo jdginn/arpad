@@ -101,11 +101,11 @@ pub enum Accel {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Assignment {
+    pub widget: usize,
     pub param: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name_override: Option<String>,
     pub gesture: Gesture,
-    pub widget: usize,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ring: Option<Ring>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -136,10 +136,10 @@ pub struct Diagnostics {
 
 fn assignment(widget: usize, gesture: Gesture, param: &str) -> Assignment {
     Assignment {
+        widget,
         param: param.into(),
         name_override: None,
         gesture,
-        widget,
         ring: None,
         accel: None,
     }
