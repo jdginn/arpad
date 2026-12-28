@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use uuid::Uuid;
 
 use crate::modes::bound_param::{BoundParam, TryExtractImpl};
+use crate::modes::plugin_catalog::PluginCatalog;
 use crate::modes::reaper_fx::{FxId, tdrvos_slick_eqge_vst};
 use crate::modes::reaper_fx_adapters::{FxAdapterDyn, tdr_molotok::TdrMolotokAdapter};
 use crate::modes::widget::EncoderTurn;
@@ -399,6 +400,8 @@ enum FxCategory {
 #[derive(Debug, Clone, Copy)]
 pub enum TranslationErr {
     Dummy,
+    InvalidFxIndex(i32),
+    UnknownFxIndex(Uuid),
 }
 
 // ----
@@ -640,121 +643,6 @@ impl Slots {
         ]
         .into_iter()
     }
-
-    fn toggle_fx_id(&mut self, role: SlotRole, fx_id: FxId) -> Option<FxInstanceRef> {
-        let slot = self.get_mut(role);
-        for instance in &slot.owned_instances {
-            if instance.fx_id == fx_id {
-                slot.active_instance = Some(*instance);
-                return Some(*instance);
-            }
-        }
-        None
-    }
-}
-
-/// Container for the data we track about ALL FX on the track.
-struct PluginInfo {
-    name: String,
-    fx_idx: usize,
-    enabled: bool,
-}
-
-struct PluginCatalog {
-    by_guid: HashMap<Uuid, PluginInfo>,
-    guid_by_index: HashMap<i32, Uuid>,
-}
-
-impl PluginCatalog {
-    fn new() -> Self {
-        PluginCatalog {
-            by_guid: HashMap::new(),
-            guid_by_index: HashMap::new(),
-        }
-    }
-
-    fn update_plugin_state(&mut self, plugin_guid: Uuid, plugin_name: &str, fx_index: i32) {
-        let new_idx = fx_index as usize;
-
-        // If this plugin already existed at a different index, clear old reverse mapping first.
-        let old_idx = self.by_guid.get(&plugin_guid).map(|i| i.fx_idx);
-
-        if let Some(old_idx) = old_idx {
-            if old_idx != new_idx {
-                self.guid_by_index.remove(&(old_idx as i32));
-            }
-        } else {
-            // New plugin discovered. If target slot already occupied, shift all >= new_idx up by 1.
-            if self.guid_by_index.contains_key(&fx_index) {
-                let mut to_shift: Vec<(i32, Uuid)> = self
-                    .guid_by_index
-                    .iter()
-                    .filter_map(|(idx, guid)| (*idx >= fx_index).then_some((*idx, *guid)))
-                    .collect();
-
-                to_shift.sort_by_key(|(idx, _)| -*idx); // descending to avoid clobber
-
-                for (idx, guid) in to_shift {
-                    self.guid_by_index.remove(&idx);
-                    self.guid_by_index.insert(idx + 1, guid);
-
-                    if let Some(info) = self.by_guid.get_mut(&guid) {
-                        info.fx_idx = (idx + 1) as usize;
-                    }
-                }
-            }
-        }
-
-        self.by_guid
-            .entry(plugin_guid)
-            .and_modify(|info| {
-                info.name = plugin_name.to_string();
-                info.fx_idx = new_idx;
-                // keep existing enabled state unless you intend otherwise
-            })
-            .or_insert(PluginInfo {
-                name: plugin_name.to_string(),
-                fx_idx: new_idx,
-                enabled: true,
-            });
-
-        self.guid_by_index.insert(fx_index, plugin_guid);
-    }
-
-    fn delete_by_guid(&mut self, plugin_guid: Uuid) {
-        if let Some(info) = self.by_guid.remove(&plugin_guid) {
-            let removed_idx = info.fx_idx as i32;
-            self.guid_by_index.remove(&removed_idx);
-
-            // Shift all indices above removed down by 1.
-            let mut to_shift: Vec<(i32, Uuid)> = self
-                .guid_by_index
-                .iter()
-                .filter_map(|(idx, guid)| (*idx > removed_idx).then_some((*idx, *guid)))
-                .collect();
-
-            to_shift.sort_by_key(|(idx, _)| *idx); // ascending for downward shift
-
-            for (idx, guid) in to_shift {
-                self.guid_by_index.remove(&idx);
-                self.guid_by_index.insert(idx - 1, guid);
-
-                if let Some(p) = self.by_guid.get_mut(&guid) {
-                    p.fx_idx = (idx - 1) as usize;
-                }
-            }
-        }
-    }
-
-    fn get_fx_guid_from_index(&self, fx_index: i32) -> Option<Uuid> {
-        self.guid_by_index.get(&fx_index).copied()
-    }
-
-    fn get_index_from_fx_guid(&self, plugin_guid: Uuid) -> Option<i32> {
-        self.by_guid
-            .get(&plugin_guid)
-            .map(|info| info.fx_idx as i32)
-    }
 }
 
 /// Maps named, high-level channel strip concepts to their respective parameters
@@ -787,6 +675,14 @@ impl ChannelStripRouter {
         msg: track::DataMsg,
     ) -> Result<Vec<ChannelStripMsg>, TranslationErr> {
         match msg {
+            track::DataMsg::FXGuid(msg) => {
+                if msg.track_guid == self.track_guid {
+                    self.plugins
+                        .update_plugin_index(msg.fx_guid, msg.fx_index)
+                        .map_err(TranslationErr::InvalidFxIndex)?;
+                }
+                Ok(vec![])
+            }
             // This is our key message that alerts us of a new plugin
             track::DataMsg::FXName(msg) => {
                 if msg.track_guid != self.track_guid {
@@ -794,7 +690,8 @@ impl ChannelStripRouter {
                 }
                 let mut msgs = Vec::new();
                 self.plugins
-                    .update_plugin_state(msg.fx_guid, &msg.name, msg.fx_index);
+                    .update_plugin_state(msg.fx_guid, &msg.name, msg.fx_index)
+                    .map_err(TranslationErr::InvalidFxIndex)?;
 
                 if let Some(fx_id) = self.routing_registry.name_to_fx_id.get(&msg.name)
                     && let Some(applicable_roles) = self.routing_registry.fx_to_slots.get(fx_id)
@@ -806,6 +703,13 @@ impl ChannelStripRouter {
                         };
 
                         let slot = self.slots.get_mut(*role);
+                        if slot
+                            .owned_instances
+                            .iter()
+                            .any(|owned| owned.guid == instance.guid)
+                        {
+                            continue;
+                        }
                         // TODO: this just blindly assumes that the next valid FX we get is the
                         // one we activate. There is also no policy for purging any old owned FX.
                         // These assumptions are probably faulty and need to be revisited.
@@ -860,6 +764,9 @@ impl ChannelStripRouter {
                 if msg.track_guid != self.track_guid {
                     return Ok(vec![]); // not for us
                 }
+                self.plugins
+                    .update_plugin_index(msg.fx_guid, msg.fx_index)
+                    .map_err(TranslationErr::InvalidFxIndex)?;
                 let mut msgs = Vec::new();
                 if msg.enabled {
                     for slot in self.slots.iter_mut() {
@@ -937,14 +844,22 @@ impl ChannelStripRouter {
         }
     }
 
-    fn translate_slot(&self, msg: RoutableMsg, slot_role: SlotRole) -> Vec<track::TrackMsg> {
-        if let Some(active_instance) = &self.slots.get(slot_role).active_instance
-            && let Some(index) = self.plugins.get_index_from_fx_guid(active_instance.guid)
-            && let Some(spec) = self.routing_registry.by_fx_id.get(&active_instance.fx_id)
-        {
-            return spec.adapter.to_track_dyn(self.track_guid, index, msg);
+    fn translate_slot(
+        &self,
+        msg: RoutableMsg,
+        slot_role: SlotRole,
+    ) -> Result<Vec<track::TrackMsg>, TranslationErr> {
+        let Some(active_instance) = &self.slots.get(slot_role).active_instance else {
+            return Ok(vec![]);
+        };
+        let index = self
+            .plugins
+            .get_index_from_fx_guid(active_instance.guid)
+            .ok_or(TranslationErr::UnknownFxIndex(active_instance.guid))?;
+        if let Some(spec) = self.routing_registry.by_fx_id.get(&active_instance.fx_id) {
+            return Ok(spec.adapter.to_track_dyn(self.track_guid, index, msg));
         }
-        vec![]
+        Ok(vec![])
     }
 
     pub fn translate_message_from_downstream(
@@ -957,8 +872,19 @@ impl ChannelStripRouter {
                 let fx_id = FxId::TDRVOSSlickEQGE_VST;
                 // If we already have an owned instance of the requested eq_type, switch to that.
                 let old_fx_guid = self.slots.eq.active_instance.map(|inst| inst.guid);
-                match self.slots.toggle_fx_id(SlotRole::Eq, fx_id) {
+                match self
+                    .slots
+                    .get(SlotRole::Eq)
+                    .owned_instances
+                    .iter()
+                    .copied()
+                    .find(|instance| instance.fx_id == fx_id)
+                {
                     Some(new_instance) => {
+                        let new_index = self
+                            .plugins
+                            .get_index_from_fx_guid(new_instance.guid)
+                            .ok_or(TranslationErr::UnknownFxIndex(new_instance.guid))?;
                         // Disable the previously active plugin if there was one
                         if let Some(old_fx_guid) = old_fx_guid {
                             msgs.push(
@@ -967,9 +893,9 @@ impl ChannelStripRouter {
                                     fx_index: self
                                         .plugins
                                         .get_index_from_fx_guid(old_fx_guid)
-                                        .unwrap(),
+                                        .ok_or(TranslationErr::UnknownFxIndex(old_fx_guid))?,
                                     enabled: false,
-                                    fx_guid: self.slots.eq.active_instance.unwrap().guid,
+                                    fx_guid: old_fx_guid,
                                 }
                                 .into(),
                             );
@@ -978,15 +904,13 @@ impl ChannelStripRouter {
                         msgs.push(
                             track::FXEnabled {
                                 track_guid: self.track_guid,
-                                fx_index: self
-                                    .plugins
-                                    .get_index_from_fx_guid(new_instance.guid)
-                                    .unwrap(),
+                                fx_index: new_index,
                                 enabled: true,
-                                fx_guid: self.slots.eq.active_instance.unwrap().guid,
+                                fx_guid: new_instance.guid,
                             }
                             .into(),
                         );
+                        self.slots.eq.active_instance = Some(new_instance);
                     }
                     // If we don't have an owned instance of the requested eq_type, instantiate a new one.
                     None => {
@@ -1012,7 +936,10 @@ impl ChannelStripRouter {
                         // .into(),
                         track::FXEnabled {
                             track_guid: self.track_guid,
-                            fx_index: self.plugins.get_index_from_fx_guid(instance.guid).unwrap(),
+                            fx_index: self
+                                .plugins
+                                .get_index_from_fx_guid(instance.guid)
+                                .ok_or(TranslationErr::UnknownFxIndex(instance.guid))?,
                             enabled: false,
                             fx_guid: instance.guid,
                         }
@@ -1055,7 +982,10 @@ impl ChannelStripRouter {
                         // .into(),
                         track::FXEnabled {
                             track_guid: self.track_guid,
-                            fx_index: self.plugins.get_index_from_fx_guid(instance.guid).unwrap(),
+                            fx_index: self
+                                .plugins
+                                .get_index_from_fx_guid(instance.guid)
+                                .ok_or(TranslationErr::UnknownFxIndex(instance.guid))?,
                             enabled: false,
                             fx_guid: instance.guid,
                         }
@@ -1089,23 +1019,68 @@ impl ChannelStripRouter {
         if let Ok(rmsg) = RoutableMsg::try_from(msg) {
             match rmsg {
                 RoutableMsg::SlickEq(_) => {
-                    msgs.extend(self.translate_slot(rmsg, SlotRole::Eq));
+                    msgs.extend(self.translate_slot(rmsg, SlotRole::Eq)?);
                 }
                 RoutableMsg::Comp(_) => {
-                    msgs.extend(self.translate_slot(rmsg.clone(), SlotRole::Comp1));
-                    msgs.extend(self.translate_slot(rmsg, SlotRole::Comp2));
+                    msgs.extend(self.translate_slot(rmsg.clone(), SlotRole::Comp1)?);
+                    msgs.extend(self.translate_slot(rmsg, SlotRole::Comp2)?);
                 }
                 RoutableMsg::Saturation(_) => {
-                    msgs.extend(self.translate_slot(rmsg, SlotRole::Saturation));
+                    msgs.extend(self.translate_slot(rmsg, SlotRole::Saturation)?);
                 }
                 RoutableMsg::Gain(_) => {
-                    msgs.extend(self.translate_slot(rmsg, SlotRole::Gain));
+                    msgs.extend(self.translate_slot(rmsg, SlotRole::Gain)?);
                 }
                 RoutableMsg::Trim(_) => {
-                    msgs.extend(self.translate_slot(rmsg, SlotRole::Trim));
+                    msgs.extend(self.translate_slot(rmsg, SlotRole::Trim)?);
                 }
             }
         }
         Ok(msgs)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unresolved_plugin_index_blocks_parameter_writes_until_fresh_report() {
+        let track_guid = Uuid::new_v4();
+        let selected = Uuid::new_v4();
+        let other = Uuid::new_v4();
+        let mut router = ChannelStripRouter::new(track_guid);
+        let fx_name = tdrvos_slick_eqge_vst::FX_NAME.to_owned();
+        let report = |fx_guid, fx_index, name| {
+            track::DataMsg::FXName(track::FXName {
+                track_guid,
+                fx_index,
+                name,
+                fx_guid,
+            })
+        };
+        let message = || ChannelStripMsg::from(tdrvos_slick_eqge_vst::Param::LOWGain(0.5));
+
+        router
+            .translate_message_from_upstream(report(selected, 0, fx_name.clone()))
+            .unwrap();
+        router
+            .translate_message_from_upstream(track::DataMsg::FXGuid(track::FXGuid {
+                track_guid,
+                fx_index: 0,
+                fx_guid: other,
+            }))
+            .unwrap();
+        assert!(matches!(
+            router.translate_message_from_downstream(message()),
+            Err(TranslationErr::UnknownFxIndex(guid)) if guid == selected
+        ));
+        router
+            .translate_message_from_upstream(report(selected, 1, fx_name))
+            .unwrap();
+        let result = router.translate_message_from_downstream(message()).unwrap();
+        assert!(
+            matches!(&result[..], [track::TrackMsg::FXParamValue(value)] if value.fx_index == 1)
+        );
     }
 }

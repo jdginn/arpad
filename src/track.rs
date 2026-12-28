@@ -375,6 +375,7 @@ pub struct TrackData {
     pub pan: f32,
     pub sends: Vec<SendData>,
     pub fx: Vec<FXData>,
+    unplaced_fx: HashMap<Uuid, FXData>,
 }
 
 impl TrackData {
@@ -392,6 +393,7 @@ impl TrackData {
             pan: 0.0,
             sends: Vec::new(),
             fx: Vec::new(),
+            unplaced_fx: HashMap::new(),
         }
     }
 
@@ -414,6 +416,9 @@ impl TrackData {
     }
 
     fn get_fx_data(&mut self, fx_index: i32) -> Option<&mut FXData> {
+        if fx_index < 0 {
+            return None;
+        }
         // Ensure the fx vector is large enough
         while self.fx.len() <= fx_index as usize {
             self.fx.push(FXData {
@@ -428,9 +433,64 @@ impl TrackData {
         self.fx.get_mut(fx_index as usize)
     }
 
-    fn delete(&mut self, fx_guid: Uuid) -> Result<(), String> {
+    fn unplace_fx_range(&mut self, start: usize, end: usize) {
+        for index in start..end.min(self.fx.len()) {
+            let placeholder = FXData {
+                track_guid: self.track_guid,
+                fx_index: index as i32,
+                guid: Uuid::nil(),
+                name: String::new(),
+                enabled: false,
+                params: Vec::new(),
+            };
+            let fx = std::mem::replace(&mut self.fx[index], placeholder);
+            if !fx.guid.is_nil() {
+                self.unplaced_fx.insert(fx.guid, fx);
+            }
+        }
+    }
+
+    fn observe_fx(&mut self, fx_index: i32, guid: Uuid) -> Option<&mut FXData> {
+        if fx_index < 0 || guid.is_nil() {
+            return None;
+        }
+        let target = fx_index as usize;
+        self.get_fx_data(fx_index)?;
+        if self.fx[target].guid == guid {
+            return self.fx.get_mut(target);
+        }
+
+        let old_index = self.fx.iter().position(|fx| fx.guid == guid);
+        if let Some(old) = old_index {
+            self.unplace_fx_range(old.min(target), old.max(target) + 1);
+        } else if !self.fx[target].guid.is_nil() {
+            self.unplace_fx_range(target, self.fx.len());
+        }
+        if let Some(mut incoming) = self.unplaced_fx.remove(&guid) {
+            incoming.fx_index = fx_index;
+            self.fx[target] = incoming;
+        } else {
+            self.fx[target].guid = guid;
+        }
+        self.fx.get_mut(target)
+    }
+
+    fn delete_fx(&mut self, fx_guid: Uuid) -> Result<(), String> {
         if let Some(pos) = self.fx.iter().position(|fx| fx.guid == fx_guid) {
+            if !self.unplaced_fx.is_empty() {
+                self.unplace_fx_range(pos + 1, self.fx.len());
+                self.fx.truncate(pos);
+                return Ok(());
+            }
             self.fx.remove(pos);
+            for (index, fx) in self.fx.iter_mut().enumerate().skip(pos) {
+                fx.fx_index = index as i32;
+            }
+            Ok(())
+        } else if self.unplaced_fx.remove(&fx_guid).is_some() {
+            while self.fx.last().is_some_and(|fx| fx.guid.is_nil()) {
+                self.fx.pop();
+            }
             Ok(())
         } else {
             Err(format!("FX with GUID {} not found", fx_guid))
@@ -592,6 +652,9 @@ impl TrackManager {
         }
         for track in &tracks {
             for (fx_index, fx) in track.fx.iter().enumerate() {
+                if fx.guid.is_nil() {
+                    continue;
+                }
                 self.to_downstream
                     .send(
                         FXGuid {
@@ -745,6 +808,9 @@ impl TrackManager {
                     .unwrap();
             }
             for (fx_index, fx) in track.fx.iter().enumerate() {
+                if fx.guid.is_nil() {
+                    continue;
+                }
                 self.to_downstream
                     .send(TrackMsg::FXGuid(FXGuid {
                         track_guid: fx.track_guid,
@@ -970,7 +1036,7 @@ impl TrackManager {
             DataMsg::FXGuid(msg) => {
                 if let Some(fx) = self
                     .get_or_create_track(msg.track_guid)
-                    .get_fx_data(msg.fx_index)
+                    .observe_fx(msg.fx_index, msg.fx_guid)
                 {
                     fx.guid = msg.fx_guid;
                     println!(
@@ -982,7 +1048,7 @@ impl TrackManager {
             DataMsg::FXName(msg) => {
                 if let Some(fx) = self
                     .get_or_create_track(msg.track_guid)
-                    .get_fx_data(msg.fx_index)
+                    .observe_fx(msg.fx_index, msg.fx_guid)
                 {
                     fx.name = msg.name.clone();
                     println!(
@@ -995,7 +1061,7 @@ impl TrackManager {
             DataMsg::FXEnabled(msg) => {
                 if let Some(fx) = self
                     .get_or_create_track(msg.track_guid)
-                    .get_fx_data(msg.fx_index)
+                    .observe_fx(msg.fx_index, msg.fx_guid)
                 {
                     fx.enabled = msg.enabled;
                     println!(
@@ -1005,16 +1071,9 @@ impl TrackManager {
                 }
             }
             DataMsg::FXDeleted(msg) => {
-                // FIXME: this is potentially slow? Does it matter?
                 for track in self.tracks.values_mut() {
-                    for fx in track.fx.iter() {
-                        if fx.guid == msg.fx_guid {
-                            println!(
-                                "Deleting FX with GUID {} from track {}",
-                                msg.fx_guid, track.track_guid
-                            );
-                            break;
-                        }
+                    if track.delete_fx(msg.fx_guid).is_ok() {
+                        break;
                     }
                 }
             }
@@ -1039,6 +1098,7 @@ impl TrackManager {
                 {
                     if let Some(param) = fx.get_param_data(msg.param_index) {
                         param.value = msg.value;
+                        param.formatted_value = msg.formatted_value;
                     }
                 }
             }

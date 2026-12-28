@@ -335,3 +335,283 @@ fn test_track_manager_query_nonexistent_track() {
         result
     );
 }
+
+#[test]
+fn fx_deletion_and_formatted_values_are_reflected_in_replay() {
+    let (upstream_tx, _upstream_rx, downstream_tx, downstream_rx) = setup_track_manager();
+    let track_guid = Uuid::new_v4();
+    let first = Uuid::new_v4();
+    let second = Uuid::new_v4();
+    let updates: Vec<TrackMsg> = vec![
+        track::FXGuid {
+            track_guid,
+            fx_index: 0,
+            fx_guid: first,
+        }
+        .into(),
+        track::FXName {
+            track_guid,
+            fx_index: 0,
+            fx_guid: first,
+            name: "First".into(),
+        }
+        .into(),
+        track::FXGuid {
+            track_guid,
+            fx_index: 1,
+            fx_guid: second,
+        }
+        .into(),
+        track::FXName {
+            track_guid,
+            fx_index: 1,
+            fx_guid: second,
+            name: "Second".into(),
+        }
+        .into(),
+        track::FXParamValue {
+            track_guid,
+            fx_index: 1,
+            param_index: 0,
+            value: 0.75,
+            formatted_value: Some("-3 dB".into()),
+        }
+        .into(),
+        track::FXDeleted { fx_guid: first }.into(),
+    ];
+    for update in updates {
+        upstream_tx.send(update).unwrap();
+        downstream_rx.recv_timeout(Duration::from_secs(1)).unwrap();
+    }
+
+    downstream_tx
+        .send(track::TrackQuery { guid: track_guid }.into())
+        .unwrap();
+    let TrackMsg::TrackData(snapshot) = downstream_rx.recv_timeout(Duration::from_secs(1)).unwrap()
+    else {
+        panic!("expected track snapshot");
+    };
+    assert_eq!(snapshot.fx.len(), 1);
+    assert_eq!(snapshot.fx[0].guid, second);
+    assert_eq!(snapshot.fx[0].fx_index, 0);
+    assert_eq!(
+        snapshot.fx[0].params[0].formatted_value.as_deref(),
+        Some("-3 dB")
+    );
+
+    let mut replayed = None;
+    loop {
+        match downstream_rx.recv_timeout(Duration::from_secs(1)).unwrap() {
+            TrackMsg::FXParamValue(value) => replayed = Some(value),
+            TrackMsg::Selected(_) => break,
+            _ => {}
+        }
+    }
+    let replayed = replayed.expect("expected replayed parameter");
+    assert_eq!(replayed.fx_index, 0);
+    assert_eq!(replayed.value, 0.75);
+    assert_eq!(replayed.formatted_value.as_deref(), Some("-3 dB"));
+}
+
+#[test]
+fn fx_reordering_preserves_instance_state_for_query_all() {
+    let (upstream_tx, _upstream_rx, downstream_tx, downstream_rx) = setup_track_manager();
+    let track_guid = Uuid::new_v4();
+    let a = Uuid::new_v4();
+    let b = Uuid::new_v4();
+    let updates: Vec<TrackMsg> = vec![
+        track::FXName {
+            track_guid,
+            fx_index: 0,
+            fx_guid: a,
+            name: "A".into(),
+        }
+        .into(),
+        track::FXParamValue {
+            track_guid,
+            fx_index: 0,
+            param_index: 0,
+            value: 0.1,
+            formatted_value: Some("A value".into()),
+        }
+        .into(),
+        track::FXName {
+            track_guid,
+            fx_index: 1,
+            fx_guid: b,
+            name: "B".into(),
+        }
+        .into(),
+        track::FXParamValue {
+            track_guid,
+            fx_index: 1,
+            param_index: 0,
+            value: 0.9,
+            formatted_value: Some("B value".into()),
+        }
+        .into(),
+        track::FXName {
+            track_guid,
+            fx_index: 1,
+            fx_guid: a,
+            name: "A".into(),
+        }
+        .into(),
+        track::FXName {
+            track_guid,
+            fx_index: 0,
+            fx_guid: b,
+            name: "B".into(),
+        }
+        .into(),
+    ];
+    for update in updates {
+        upstream_tx.send(update).unwrap();
+        downstream_rx.recv_timeout(Duration::from_secs(1)).unwrap();
+    }
+
+    downstream_tx.send(TrackMsg::QueryAll).unwrap();
+    let mut names = Vec::new();
+    let mut values = Vec::new();
+    while let Ok(message) = downstream_rx.recv_timeout(Duration::from_millis(100)) {
+        match message {
+            TrackMsg::FXName(name) => names.push((name.fx_index, name.fx_guid, name.name)),
+            TrackMsg::FXParamValue(value) => values.push((value.fx_index, value.formatted_value)),
+            _ => {}
+        }
+    }
+    assert_eq!(names, vec![(0, b, "B".into()), (1, a, "A".into())]);
+    assert_eq!(
+        values,
+        vec![(0, Some("B value".into())), (1, Some("A value".into()))]
+    );
+}
+
+#[test]
+fn repeated_chain_reports_preserve_fx_state_when_last_moves_to_first() {
+    let (upstream_tx, _upstream_rx, downstream_tx, downstream_rx) = setup_track_manager();
+    let track_guid = Uuid::new_v4();
+    let dc = Uuid::new_v4();
+    let mjuc = Uuid::new_v4();
+    let nova = Uuid::new_v4();
+    for chain in [
+        vec![(dc, "DC1A3")],
+        vec![(dc, "DC1A3"), (mjuc, "MJUCjr")],
+        vec![(dc, "DC1A3"), (mjuc, "MJUCjr"), (nova, "Nova")],
+        vec![(nova, "Nova"), (dc, "DC1A3"), (mjuc, "MJUCjr")],
+    ] {
+        for (index, (guid, name)) in chain.into_iter().enumerate() {
+            let fx_index = index as i32;
+            let reports: Vec<TrackMsg> = vec![
+                track::FXGuid {
+                    track_guid,
+                    fx_index,
+                    fx_guid: guid,
+                }
+                .into(),
+                track::FXName {
+                    track_guid,
+                    fx_index,
+                    fx_guid: guid,
+                    name: name.into(),
+                }
+                .into(),
+                track::FXEnabled {
+                    track_guid,
+                    fx_index,
+                    fx_guid: guid,
+                    enabled: true,
+                }
+                .into(),
+            ];
+            for report in reports {
+                upstream_tx.send(report).unwrap();
+                downstream_rx.recv_timeout(Duration::from_secs(1)).unwrap();
+            }
+        }
+    }
+
+    downstream_tx
+        .send(track::TrackQuery { guid: track_guid }.into())
+        .unwrap();
+    let TrackMsg::TrackData(snapshot) = downstream_rx.recv_timeout(Duration::from_secs(1)).unwrap()
+    else {
+        panic!("expected track snapshot");
+    };
+    assert_eq!(
+        snapshot
+            .fx
+            .iter()
+            .map(|fx| (fx.fx_index, fx.guid, fx.name.as_str(), fx.enabled))
+            .collect::<Vec<_>>(),
+        vec![
+            (0, nova, "Nova", true),
+            (1, dc, "DC1A3", true),
+            (2, mjuc, "MJUCjr", true)
+        ]
+    );
+    while !matches!(
+        downstream_rx.recv_timeout(Duration::from_secs(1)).unwrap(),
+        TrackMsg::Selected(_)
+    ) {}
+
+    for (chain, deleted) in [
+        (vec![(nova, "Nova"), (mjuc, "MJUCjr")], dc),
+        (vec![(mjuc, "MJUCjr")], nova),
+    ] {
+        for (index, (guid, name)) in chain.iter().enumerate() {
+            let fx_index = index as i32;
+            let reports: Vec<TrackMsg> = vec![
+                track::FXGuid {
+                    track_guid,
+                    fx_index,
+                    fx_guid: *guid,
+                }
+                .into(),
+                track::FXName {
+                    track_guid,
+                    fx_index,
+                    fx_guid: *guid,
+                    name: (*name).into(),
+                }
+                .into(),
+                track::FXEnabled {
+                    track_guid,
+                    fx_index,
+                    fx_guid: *guid,
+                    enabled: true,
+                }
+                .into(),
+            ];
+            for report in reports {
+                upstream_tx.send(report).unwrap();
+                downstream_rx.recv_timeout(Duration::from_secs(1)).unwrap();
+            }
+        }
+        upstream_tx
+            .send(track::FXDeleted { fx_guid: deleted }.into())
+            .unwrap();
+        downstream_rx.recv_timeout(Duration::from_secs(1)).unwrap();
+
+        downstream_tx
+            .send(track::TrackQuery { guid: track_guid }.into())
+            .unwrap();
+        let TrackMsg::TrackData(snapshot) =
+            downstream_rx.recv_timeout(Duration::from_secs(1)).unwrap()
+        else {
+            panic!("expected track snapshot");
+        };
+        assert_eq!(
+            snapshot
+                .fx
+                .iter()
+                .map(|fx| (fx.guid, fx.name.as_str()))
+                .collect::<Vec<_>>(),
+            chain
+        );
+        while !matches!(
+            downstream_rx.recv_timeout(Duration::from_secs(1)).unwrap(),
+            TrackMsg::Selected(_)
+        ) {}
+    }
+}

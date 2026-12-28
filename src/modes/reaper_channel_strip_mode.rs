@@ -281,10 +281,14 @@ impl ChannelStripMode {
                 .routers
                 .entry(self.selected_track_guid)
                 .or_insert(ChannelStripRouter::new(self.selected_track_guid))
-                .translate_message_from_downstream(m)
-                .unwrap();
-            for tm in translated_messages {
-                io.send_to_reaper(tm);
+                .translate_message_from_downstream(m);
+            match translated_messages {
+                Ok(messages) => {
+                    for tm in messages {
+                        io.send_to_reaper(tm);
+                    }
+                }
+                Err(error) => eprintln!("channel strip routing failed: {error:?}"),
             }
         }
         for m in outcome.scheduled_msgs {
@@ -430,18 +434,23 @@ impl ModeHandler for ChannelStripMode {
                         // Each message from upstream may cause one or more ChannelStripMsgs
                         //
                         // ChannelStripMsgs are handled by the widgets themselves
-                        if let Ok(translated_msgs) = router.translate_message_from_upstream(msg) {
-                            for translated_msg in translated_msgs {
-                                let outcomes = self
-                                    .widgets
-                                    .iter_mut()
-                                    .map(|w| w.handle_message_from_upstream(translated_msg.clone()))
-                                    .collect::<Vec<_>>();
-                                outcomes.iter().for_each(|outcome| {
-                                    self.apply_upstream_outcome(outcome.clone(), io)
-                                });
+                        match router.translate_message_from_upstream(msg) {
+                            Ok(translated_msgs) => {
+                                for translated_msg in translated_msgs {
+                                    let outcomes = self
+                                        .widgets
+                                        .iter_mut()
+                                        .map(|w| {
+                                            w.handle_message_from_upstream(translated_msg.clone())
+                                        })
+                                        .collect::<Vec<_>>();
+                                    outcomes.iter().for_each(|outcome| {
+                                        self.apply_upstream_outcome(outcome.clone(), io)
+                                    });
+                                }
                             }
-                        };
+                            Err(error) => eprintln!("channel strip routing failed: {error:?}"),
+                        }
                         // Ignore unhandled payloads (e.g., Selected, SendIndex, etc.)
                         ModeAction::None
                     }
