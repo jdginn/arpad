@@ -31,6 +31,29 @@ use arpad_rust::track;
 use crate::shared::Shared;
 use crate::traits::{Bind, Query, Set};
 
+fn fx_delete_gate(
+    reaper: Shared<Reaper>,
+    sender: crossbeam_channel::Sender<track::TrackMsg>,
+) -> ContextGateBuilder<context_kind::Fx> {
+    ContextGateBuilder::<context_kind::Fx>::new()
+        .add_key_route("/fx/{fx_guid}/delete")
+        .with_initialization_callback(move |ctx, _| {
+            let sender = sender.clone();
+            reaper.with_mut(|reaper| {
+                reaper.fx_delete(ctx.fx_guid).bind(move |_| {
+                    if let Err(error) = sender.send(
+                        track::FXDeleted {
+                            fx_guid: ctx.fx_guid,
+                        }
+                        .into(),
+                    ) {
+                        eprintln!("failed to forward FX deletion: {error}");
+                    }
+                });
+            });
+        })
+}
+
 #[derive(Parser)]
 struct Cli {
     #[clap(short, long, default_value = "0.0.0.0:9091")]
@@ -214,6 +237,10 @@ fn main() {
     };
 
     let mut router = OscGatedRouterBuilder::new(dispatcher)
+        .add_layer(Box::new(fx_delete_gate(
+            reaper.clone(),
+            from_reaper_tx.clone(),
+        )))
         .add_layer({
             let reaper = reaper.clone();
             let a_send = from_reaper_tx.clone();
@@ -798,5 +825,41 @@ fn main() {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use uuid::Uuid;
+
+    #[test]
+    fn fx_delete_osc_notification_reaches_track_manager() {
+        let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let reaper = Shared::new(Reaper::new(Arc::new(socket)));
+        let (sender, receiver) = bounded(4);
+        let dispatcher_reaper = reaper.clone();
+        let dispatcher = move |msg| {
+            dispatcher_reaper.with_mut(|reaper| {
+                dispatch_osc(
+                    reaper,
+                    msg,
+                    |msg| panic!("unhandled: {msg:?}"),
+                    |msg, error| panic!("invalid {msg:?}: {error:?}"),
+                );
+            });
+        };
+        let mut router = OscGatedRouterBuilder::new(dispatcher)
+            .add_layer(Box::new(fx_delete_gate(reaper, sender)))
+            .build()
+            .unwrap();
+        let guid = Uuid::new_v4();
+        router.dispatch_osc(OscPacket::Message(OscMessage {
+            addr: format!("/fx/{guid}/delete"),
+            args: vec![],
+        }));
+        assert!(
+            matches!(receiver.try_recv(), Ok(track::TrackMsg::FXDeleted(msg)) if msg.fx_guid == guid)
+        );
     }
 }
