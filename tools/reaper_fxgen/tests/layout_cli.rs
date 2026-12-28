@@ -25,8 +25,10 @@ impl TestDir {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_fx_layout"));
         cmd.arg(command)
             .arg(source_path)
-            .arg("--layout-dir")
-            .arg(self.0.join("layouts"));
+            .arg("--generated-dir")
+            .arg(self.0.join("generated"))
+            .arg("--custom-dir")
+            .arg(self.0.join("custom"));
         if let Some(widgets) = widgets {
             cmd.arg("--widgets").arg(widgets.to_string());
         }
@@ -41,7 +43,7 @@ impl Drop for TestDir {
 }
 
 #[test]
-fn cli_preserves_edited_layouts_and_warns_on_source_changes() {
+fn cli_refreshes_generated_layouts_and_validates_custom_overrides() {
     let dir = TestDir::new();
     let source = include_str!("fixtures/layout_fx.yaml");
     let fx: Vec<Fx> = serde_yaml::from_str(source).unwrap();
@@ -51,11 +53,16 @@ fn cli_preserves_edited_layouts_and_warns_on_source_changes() {
         "{}",
         String::from_utf8_lossy(&initial.stderr)
     );
-    let path = dir.0.join("layouts").join(layout::filename(&fx[0].fx_name));
+    let path = dir
+        .0
+        .join("generated")
+        .join(layout::filename(&fx[0].fx_name));
     let mut saved: Layout = serde_yaml::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
-    saved.pages[0].assignments[0].label = Some("My edit".into());
+    saved.pages[0].assignments[0].name_override = Some("My edit".into());
     let edited = serde_yaml::to_string(&saved).unwrap();
-    fs::write(&path, &edited).unwrap();
+    let custom_path = dir.0.join("custom").join(layout::filename(&fx[0].fx_name));
+    fs::create_dir_all(custom_path.parent().unwrap()).unwrap();
+    fs::write(&custom_path, &edited).unwrap();
 
     let changed = source.replace("step_size_normal: 1.0", "step_size_normal: 0.5");
     let regenerated = dir.run("generate", &changed, Some(24));
@@ -66,15 +73,16 @@ fn cli_preserves_edited_layouts_and_warns_on_source_changes() {
     );
     let diagnostics = String::from_utf8_lossy(&regenerated.stderr);
     assert!(diagnostics.contains("source parameters changed"));
-    assert!(diagnostics.contains("existing layout uses 16 widgets"));
-    assert_eq!(fs::read_to_string(&path).unwrap(), edited);
+    assert_eq!(fs::read_to_string(&custom_path).unwrap(), edited);
+    let generated: Layout = serde_yaml::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(generated.widget_count, 24);
     assert!(dir.run("validate", &changed, None).status.success());
 
     let invalid = changed.replacen("name: Makeup, index: 0", "name: Different, index: 0", 1);
     let validation = dir.run("validate", &invalid, None);
     assert!(!validation.status.success());
-    assert!(String::from_utf8_lossy(&validation.stderr).contains("changed identity"));
-    assert_eq!(fs::read_to_string(&path).unwrap(), edited);
+    assert!(String::from_utf8_lossy(&validation.stderr).contains("missing from source"));
+    assert_eq!(fs::read_to_string(&custom_path).unwrap(), edited);
 }
 
 #[test]
@@ -91,15 +99,21 @@ fn cli_warns_for_removed_fx_and_rejects_duplicate_source_names() {
     let output = dir.run("generate", duplicate, Some(16));
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("duplicate FX name"));
+
+    let colliding = "- fx_name: 'AU: Test'\n  params: []\n- fx_name: 'AU Test'\n  params: []\n";
+    let output = dir.run("generate", colliding, Some(16));
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("same layout filename"));
 }
 
 #[test]
-fn malformed_existing_layout_is_reported_without_replacement() {
+fn malformed_custom_layout_is_reported_without_replacement() {
     let dir = TestDir::new();
     let source = include_str!("fixtures/layout_fx.yaml");
     let fx: Vec<Fx> = serde_yaml::from_str(source).unwrap();
     assert!(dir.run("generate", source, Some(16)).status.success());
-    let path = dir.0.join("layouts").join(layout::filename(&fx[0].fx_name));
+    let path = dir.0.join("custom").join(layout::filename(&fx[0].fx_name));
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
     let malformed = "not a valid layout";
     fs::write(&path, malformed).unwrap();
     let result = dir.run("generate", source, Some(16));

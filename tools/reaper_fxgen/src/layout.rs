@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 
 const REAPER_CONTROLS: [(&str, Gesture); 3] = [
     ("ReaperBypass", Gesture::Click),
@@ -103,10 +103,9 @@ pub enum Accel {
 pub struct Assignment {
     pub widget: usize,
     pub gesture: Gesture,
-    pub param: i32,
-    pub name: String,
+    pub param: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub label: Option<String>,
+    pub name_override: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ring: Option<Ring>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -135,24 +134,19 @@ pub struct Diagnostics {
     pub errors: Vec<String>,
 }
 
-fn assignment(widget: usize, gesture: Gesture, param: i32, name: &str) -> Assignment {
+fn assignment(widget: usize, gesture: Gesture, param: &str) -> Assignment {
     Assignment {
         widget,
         gesture,
-        param,
-        name: name.into(),
-        label: None,
+        param: param.into(),
+        name_override: None,
         ring: None,
         accel: None,
     }
 }
 
-fn param_indices(
-    params: &[Param],
-    diagnostics: &mut Diagnostics,
-    source: &str,
-) -> HashMap<i32, Param> {
-    let mut by_index = HashMap::new();
+fn validate_param_indices(params: &[Param], diagnostics: &mut Diagnostics, source: &str) {
+    let mut indices = HashSet::new();
     for param in params {
         if param.index < 0 {
             diagnostics.errors.push(format!(
@@ -160,14 +154,25 @@ fn param_indices(
                 param.index
             ));
         }
-        if by_index.insert(param.index, param.clone()).is_some() {
+        if !indices.insert(param.index) {
             diagnostics.errors.push(format!(
                 "{source}: duplicate parameter index {}",
                 param.index
             ));
         }
     }
-    by_index
+}
+
+fn validate_param_names(params: &[Param], diagnostics: &mut Diagnostics, source: &str) {
+    let mut names = HashSet::new();
+    for param in params {
+        if !names.insert(&param.name) {
+            diagnostics.errors.push(format!(
+                "{source}: duplicate parameter name {:?}",
+                param.name
+            ));
+        }
+    }
 }
 
 fn reaper_params(
@@ -198,7 +203,8 @@ pub fn generate(fx: &Fx, widget_count: usize) -> Result<(Layout, Diagnostics), D
             .errors
             .push("widget count must be at least 2".into());
     }
-    param_indices(&fx.params, &mut diagnostics, "source");
+    validate_param_indices(&fx.params, &mut diagnostics, "source");
+    validate_param_names(&fx.params, &mut diagnostics, "source");
     if !diagnostics.errors.is_empty() {
         return Err(diagnostics);
     }
@@ -233,20 +239,19 @@ pub fn generate(fx: &Fx, widget_count: usize) -> Result<(Layout, Diagnostics), D
         pages[position / page_capacity].assignments.push(assignment(
             in_page % slots_per_layer + 1,
             gesture,
-            param.index,
             &param.name,
         ));
     }
     for page in &mut pages {
-        for (name, gesture, param) in &reaper {
+        for (name, gesture, _) in &reaper {
             page.assignments
-                .push(assignment(widget_count, *gesture, *param, name));
+                .push(assignment(widget_count, *gesture, name));
         }
     }
     let source_params = fx.params.clone();
     Ok((
         Layout {
-            version: 1,
+            version: 2,
             fx_name: fx.fx_name.clone(),
             widget_count,
             source_params,
@@ -258,7 +263,7 @@ pub fn generate(fx: &Fx, widget_count: usize) -> Result<(Layout, Diagnostics), D
 
 pub fn validate(layout: &Layout, fx: &Fx) -> Diagnostics {
     let mut diagnostics = Diagnostics::default();
-    if layout.version != 1 {
+    if layout.version != 2 {
         diagnostics
             .errors
             .push(format!("unsupported layout version {}", layout.version));
@@ -279,26 +284,18 @@ pub fn validate(layout: &Layout, fx: &Fx) -> Diagnostics {
             .errors
             .push("layout must contain at least one page".into());
     }
-    let current = param_indices(&fx.params, &mut diagnostics, "source");
-    let original = param_indices(
+    validate_param_indices(&fx.params, &mut diagnostics, "source");
+    validate_param_indices(
         &layout.source_params,
         &mut diagnostics,
         "layout source snapshot",
     );
-    let mut names: HashMap<&str, Vec<i32>> = HashMap::new();
-    for param in &fx.params {
-        if !is_reaper(&param.name) {
-            names.entry(&param.name).or_default().push(param.index);
-        }
-    }
-    let mut duplicates: Vec<_> = names
-        .into_iter()
-        .filter(|(_, indices)| indices.len() > 1)
-        .collect();
-    duplicates.sort_by_key(|(name, _)| *name);
-    for (name, indices) in duplicates {
-        diagnostics.warnings.push(format!("duplicate parameter name {name:?} at indices {indices:?}; identify parameters by index"));
-    }
+    validate_param_names(&fx.params, &mut diagnostics, "source");
+    validate_param_names(
+        &layout.source_params,
+        &mut diagnostics,
+        "layout source snapshot",
+    );
     let reaper = reaper_params(&fx.params, &mut diagnostics);
     if layout.source_params != fx.params {
         diagnostics.warnings.push(
@@ -321,29 +318,27 @@ pub fn validate(layout: &Layout, fx: &Fx) -> Diagnostics {
                     binding.gesture
                 ));
             }
-            let Some(param) = current.get(&binding.param) else {
+            let Some(param) = fx.params.iter().find(|param| param.name == binding.param) else {
                 diagnostics.errors.push(format!(
-                    "{prefix}: parameter index {} is missing from source",
+                    "{prefix}: parameter {:?} is missing from source",
                     binding.param
                 ));
                 continue;
             };
-            let Some(old) = original.get(&binding.param) else {
+            let Some(old) = layout
+                .source_params
+                .iter()
+                .find(|param| param.name == binding.param)
+            else {
                 diagnostics.errors.push(format!(
-                    "{prefix}: parameter index {} is missing from the layout source snapshot",
+                    "{prefix}: parameter {:?} is missing from the layout source snapshot",
                     binding.param
                 ));
                 continue;
             };
-            if binding.name != old.name {
-                diagnostics.errors.push(format!(
-                    "{prefix}: assignment name {:?} does not match parameter {} ({:?})",
-                    binding.name, binding.param, old.name
-                ));
-            }
             if param.name != old.name || kind(param) != kind(old) {
                 diagnostics.errors.push(format!(
-                    "{prefix}: parameter index {} changed identity or kind ({:?} -> {:?})",
+                    "{prefix}: parameter {:?} changed identity or kind ({:?} -> {:?})",
                     binding.param, old.name, param.name
                 ));
             }
@@ -380,24 +375,32 @@ pub fn validate(layout: &Layout, fx: &Fx) -> Diagnostics {
                     "{prefix}: ring and accel overrides require a continuous turn"
                 ));
             }
-            if binding.label.as_ref().is_some_and(|label| label.is_empty()) {
+            if binding
+                .name_override
+                .as_ref()
+                .is_some_and(|name| name.is_empty())
+            {
                 diagnostics
                     .warnings
-                    .push(format!("{prefix}: empty label for {}", param.name));
+                    .push(format!("{prefix}: empty name override for {}", param.name));
             }
-            used.insert(param.index);
+            used.insert(param.name.as_str());
         }
         for (name, gesture, index) in &reaper {
             if !page.assignments.iter().any(|binding| {
                 binding.widget == layout.widget_count
                     && binding.gesture == *gesture
-                    && binding.param == *index
+                    && binding.param == *name
             }) {
                 let message = format!(
                     "page {}: {name} is not assigned to its reserved slot",
                     page_index + 1
                 );
-                if original.get(index).is_some_and(|param| param.name == *name) {
+                if layout
+                    .source_params
+                    .iter()
+                    .any(|param| param.index == *index && param.name == *name)
+                {
                     diagnostics.errors.push(message);
                 } else {
                     diagnostics.warnings.push(message);
@@ -406,7 +409,7 @@ pub fn validate(layout: &Layout, fx: &Fx) -> Diagnostics {
         }
     }
     for param in &fx.params {
-        if !is_reaper(&param.name) && !used.contains(&param.index) {
+        if !is_reaper(&param.name) && !used.contains(param.name.as_str()) {
             diagnostics.warnings.push(format!(
                 "unassigned parameter {} ({})",
                 param.index, param.name
@@ -431,7 +434,7 @@ pub fn validate(layout: &Layout, fx: &Fx) -> Diagnostics {
     diagnostics
 }
 
-/// A readable name and stable identifier; callers must reject collisions.
+/// A readable filename derived from the FX name; callers must reject collisions.
 pub fn filename(fx_name: &str) -> String {
     let mut slug = String::new();
     for ch in fx_name.chars() {
@@ -444,9 +447,5 @@ pub fn filename(fx_name: &str) -> String {
             slug.push('_');
         }
     }
-    let mut id = 14_695_981_039_346_656_037u64;
-    for byte in fx_name.as_bytes() {
-        id = (id ^ u64::from(*byte)).wrapping_mul(1_099_511_628_211);
-    }
-    format!("fx_{}_{id:016x}.yaml", slug.trim_end_matches('_'))
+    format!("fx_{}.yaml", slug.trim_end_matches('_'))
 }

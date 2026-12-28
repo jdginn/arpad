@@ -9,7 +9,13 @@ fn assigned(layout: &Layout, page: usize, widget: usize, gesture: Gesture) -> Op
         .assignments
         .iter()
         .find(|item| item.widget == widget && item.gesture == gesture)
-        .map(|item| item.param)
+        .and_then(|item| {
+            layout
+                .source_params
+                .iter()
+                .find(|param| param.name == item.param)
+                .map(|param| param.index)
+        })
 }
 
 #[test]
@@ -18,6 +24,8 @@ fn default_layout_keeps_source_order_and_reserved_controls() {
     let (layout, diagnostics) = layout::generate(fx, 16).unwrap();
     assert!(diagnostics.errors.is_empty());
     assert_eq!(layout.pages.len(), 1);
+    assert_eq!(layout.pages[0].assignments[0].param, "Makeup");
+    assert_eq!(layout.pages[0].assignments[0].name_override, None);
     for (widget, gesture, param) in [
         (1, Gesture::Normal, 0),
         (2, Gesture::Normal, 1),
@@ -84,7 +92,12 @@ fn page_capacity_boundaries_preserve_every_parameter() {
                 .pages
                 .iter()
                 .flat_map(|page| &page.assignments)
-                .filter(|a| a.param >= 100)
+                .filter(|a| {
+                    layout
+                        .source_params
+                        .iter()
+                        .any(|param| param.name == a.param && param.index >= 100)
+                })
                 .count(),
             count as usize,
         );
@@ -106,28 +119,16 @@ fn source_order_is_preserved_even_if_indices_are_unsorted() {
 }
 
 #[test]
-fn absent_and_ambiguous_reaper_parameters_are_not_guessed() {
+fn absent_reaper_parameters_leave_the_reserved_slot_empty() {
     let mut fx = effects().remove(0);
     fx.params.retain(|p| p.name != "ReaperWet");
-    let mut duplicate = fx
-        .params
-        .iter()
-        .find(|p| p.name == "ReaperDelta")
-        .unwrap()
-        .clone();
-    duplicate.index = 99;
-    fx.params.push(duplicate);
     let (layout, diagnostics) = layout::generate(&fx, 16).unwrap();
     assert!(diagnostics
         .warnings
         .iter()
         .any(|w| w.contains("ReaperWet: missing")));
-    assert!(diagnostics
-        .warnings
-        .iter()
-        .any(|w| w.contains("ReaperDelta: ambiguous")));
     assert_eq!(assigned(&layout, 0, 16, Gesture::Shift), None);
-    assert_eq!(assigned(&layout, 0, 16, Gesture::ShiftClick), None);
+    assert_eq!(assigned(&layout, 0, 16, Gesture::ShiftClick), Some(7));
     assert!(layout::validate(&layout, &fx).errors.is_empty());
 }
 
@@ -149,7 +150,7 @@ fn validate_edits_and_report_stale_and_unassigned_parameters() {
     let mut fx = effects().remove(0);
     let (mut layout, _) = layout::generate(&fx, 16).unwrap();
     let first = &mut layout.pages[0].assignments[0];
-    first.label = Some("Custom".into());
+    first.name_override = Some("Custom".into());
     first.ring = Some(Ring::FromCenter);
     first.accel = Some(Accel::Center);
     assert!(layout::validate(&layout, &fx).errors.is_empty());
@@ -168,7 +169,7 @@ fn validate_edits_and_report_stale_and_unassigned_parameters() {
     assert!(layout::validate(&layout, &fx)
         .errors
         .iter()
-        .any(|e| e.contains("changed identity")));
+        .any(|e| e.contains("missing from source")));
     fx.params.remove(0);
     assert!(layout::validate(&layout, &fx)
         .errors
@@ -209,7 +210,7 @@ fn existing_reserved_control_cannot_be_removed_from_a_page() {
     let (mut layout, _) = layout::generate(fx, 16).unwrap();
     layout.pages[0]
         .assignments
-        .retain(|a| a.name != "ReaperWet");
+        .retain(|a| a.param != "ReaperWet");
     assert!(layout::validate(&layout, fx)
         .errors
         .iter()
@@ -245,9 +246,8 @@ fn new_parameters_warn_until_the_snapshot_and_layout_are_reviewed() {
         .push(reaper_fxgen::layout::Assignment {
             widget: 6,
             gesture: Gesture::Normal,
-            param: 100,
-            name: added.name.clone(),
-            label: None,
+            param: added.name.clone(),
+            name_override: None,
             ring: None,
             accel: None,
         });
@@ -258,14 +258,29 @@ fn new_parameters_warn_until_the_snapshot_and_layout_are_reviewed() {
 }
 
 #[test]
-fn duplicate_parameter_names_and_indices_are_reported() {
-    let mut fx = effects().remove(2);
-    let (layout, _) = layout::generate(&fx, 16).unwrap();
+fn duplicate_parameter_names_and_indices_are_errors() {
+    let mut fx = effects().remove(0);
+    fx.params[1].name = fx.params[0].name.clone();
+    assert!(layout::generate(&fx, 16)
+        .unwrap_err()
+        .errors
+        .iter()
+        .any(|e| e.contains("duplicate parameter name")));
+    let source_fx = effects().remove(0);
+    let (layout, _) = layout::generate(&source_fx, 16).unwrap();
     let diagnostics = layout::validate(&layout, &fx);
     assert!(diagnostics
-        .warnings
+        .errors
         .iter()
-        .any(|w| w.contains("duplicate parameter name")));
+        .any(|e| e.contains("duplicate parameter name")));
+    let mut invalid_snapshot = layout.clone();
+    invalid_snapshot.source_params[1].name = invalid_snapshot.source_params[0].name.clone();
+    assert!(layout::validate(&invalid_snapshot, &source_fx)
+        .errors
+        .iter()
+        .any(|e| e.contains("layout source snapshot: duplicate parameter name")));
+
+    let mut fx = effects().remove(0);
     fx.params[1].index = fx.params[0].index;
     assert!(layout::generate(&fx, 16)
         .unwrap_err()
@@ -286,9 +301,9 @@ fn warns_about_deprecated_enum_choices_without_removing_them() {
 }
 
 #[test]
-fn filenames_distinguish_fx_names_without_normalization() {
+fn filenames_are_slugged_and_collisions_are_detectable() {
+    assert_eq!(layout::filename("AU: Test"), "fx_au_test.yaml");
     assert_ne!(layout::filename("AU: Test"), layout::filename("VST: Test"));
-    assert_ne!(layout::filename("Test A"), layout::filename("Test-A"));
-    assert_eq!(layout::filename("A"), layout::filename("A"));
+    assert_eq!(layout::filename("Test A"), layout::filename("Test-A"));
     assert!(layout::filename(&"long plugin name".repeat(100)).len() < 100);
 }

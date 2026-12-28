@@ -1,8 +1,8 @@
 use clap::{Parser, Subcommand};
 use reaper_fxgen::layout::{self, Diagnostics, Fx, Layout};
 use std::collections::{HashMap, HashSet};
-use std::fs::{self, OpenOptions};
-use std::io::{self, Write};
+use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
 #[derive(Parser)]
@@ -14,19 +14,23 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Create layouts for FX that do not already have one.
+    /// Refresh generated layouts and validate generated and custom layouts.
     Generate {
         source: PathBuf,
         #[arg(long)]
-        layout_dir: PathBuf,
+        generated_dir: PathBuf,
+        #[arg(long)]
+        custom_dir: PathBuf,
         #[arg(long, default_value_t = 16)]
         widgets: usize,
     },
-    /// Check existing layouts against the source FX dump.
+    /// Check generated and custom layouts against the source FX dump.
     Validate {
         source: PathBuf,
         #[arg(long)]
-        layout_dir: PathBuf,
+        generated_dir: PathBuf,
+        #[arg(long)]
+        custom_dir: PathBuf,
     },
 }
 
@@ -56,6 +60,15 @@ fn read_source(path: &Path) -> Result<Vec<Fx>, String> {
                 fx.fx_name
             ));
         }
+        let mut param_names = HashSet::new();
+        for param in &fx.params {
+            if !param_names.insert(&param.name) {
+                return Err(format!(
+                    "{}: duplicate parameter name {:?}",
+                    fx.fx_name, param.name
+                ));
+            }
+        }
     }
     Ok(effects)
 }
@@ -65,34 +78,29 @@ fn read_layout(path: &Path) -> Result<Layout, String> {
     serde_yaml::from_str(&data).map_err(|error| format!("{}: {error}", path.display()))
 }
 
-fn write_new(path: &Path, layout: &Layout) -> Result<(), String> {
+fn write_generated(path: &Path, layout: &Layout) -> Result<(), String> {
     let data = serde_yaml::to_string(layout).map_err(|error| error.to_string())?;
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(path)
-        .map_err(|error| format!("{}: {error}", path.display()))?;
-    if let Err(error) = file.write_all(data.as_bytes()) {
-        return Err(format!(
-            "{}: write failed: {error}; the newly created file may be incomplete",
-            path.display()
-        ));
+    match fs::symlink_metadata(path) {
+        Ok(metadata) if !metadata.file_type().is_file() => {
+            return Err(format!(
+                "{} is not a regular file; refusing to replace it",
+                path.display()
+            ));
+        }
+        Ok(_) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(format!("{}: {error}", path.display())),
     }
-    Ok(())
+    fs::write(path, data).map_err(|error| format!("{}: {error}", path.display()))
 }
 
-fn run(source: &Path, directory: &Path, widgets: Option<usize>) -> Result<bool, String> {
-    let effects = read_source(source)?;
-    if let Some(count) = widgets {
-        if count < 2 {
-            return Err("widget count must be at least 2".into());
+fn validate_directory(effects: &[Fx], directory: &Path, required: bool) -> Result<bool, String> {
+    if !directory.is_dir() {
+        if !required && !directory.exists() {
+            return Ok(true);
         }
-        fs::create_dir_all(directory)
-            .map_err(|error| format!("{}: {error}", directory.display()))?;
-    } else if !directory.is_dir() {
         return Err(format!("{} is not a layout directory", directory.display()));
     }
-    let mut ok = true;
     let expected: HashSet<_> = effects
         .iter()
         .map(|fx| layout::filename(&fx.fx_name))
@@ -110,59 +118,26 @@ fn run(source: &Path, directory: &Path, widgets: Option<usize>) -> Result<bool, 
             }
         }
     }
+
+    let mut ok = true;
     for fx in effects {
         let path = directory.join(layout::filename(&fx.fx_name));
         match fs::symlink_metadata(&path) {
             Ok(_) => match read_layout(&path) {
-                Ok(existing) => {
-                    if let Some(count) = widgets {
-                        if existing.widget_count != count {
-                            eprintln!("warning: {}: existing layout uses {} widgets, requested {count}; preserved", fx.fx_name, existing.widget_count);
-                        }
-                    }
-                    ok &= report(&fx.fx_name, layout::validate(&existing, &fx));
-                }
+                Ok(existing) => ok &= report(&fx.fx_name, layout::validate(&existing, fx)),
                 Err(error) => {
                     eprintln!("error: {}: {error}", fx.fx_name);
                     ok = false;
                 }
             },
+            Err(error) if error.kind() == io::ErrorKind::NotFound && !required => {}
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                if let Some(count) = widgets {
-                    match layout::generate(&fx, count) {
-                        Ok((generated, diagnostics)) => {
-                            let mut checked = layout::validate(&generated, &fx);
-                            checked.warnings.extend(diagnostics.warnings);
-                            checked.errors.extend(diagnostics.errors);
-                            checked.warnings.sort();
-                            checked.warnings.dedup();
-                            if report(&fx.fx_name, checked) {
-                                match write_new(&path, &generated) {
-                                    Ok(()) => {
-                                        println!("created {} ({})", path.display(), fx.fx_name)
-                                    }
-                                    Err(error) => {
-                                        eprintln!("error: {}: {error}", fx.fx_name);
-                                        ok = false;
-                                    }
-                                }
-                            } else {
-                                ok = false;
-                            }
-                        }
-                        Err(diagnostics) => {
-                            report(&fx.fx_name, diagnostics);
-                            ok = false;
-                        }
-                    }
-                } else {
-                    eprintln!(
-                        "error: {}: layout {} is missing",
-                        fx.fx_name,
-                        path.display()
-                    );
-                    ok = false;
-                }
+                eprintln!(
+                    "error: {}: layout {} is missing",
+                    fx.fx_name,
+                    path.display()
+                );
+                ok = false;
             }
             Err(error) => {
                 eprintln!("error: {}: {}: {error}", fx.fx_name, path.display());
@@ -173,14 +148,77 @@ fn run(source: &Path, directory: &Path, widgets: Option<usize>) -> Result<bool, 
     Ok(ok)
 }
 
+fn same_directory(first: &Path, second: &Path) -> bool {
+    let first = fs::canonicalize(first).unwrap_or_else(|_| first.to_path_buf());
+    let second = fs::canonicalize(second).unwrap_or_else(|_| second.to_path_buf());
+    first == second
+}
+
+fn run(
+    source: &Path,
+    generated_dir: &Path,
+    custom_dir: &Path,
+    widgets: Option<usize>,
+) -> Result<bool, String> {
+    let effects = read_source(source)?;
+    if let Some(count) = widgets {
+        if count < 2 {
+            return Err("widget count must be at least 2".into());
+        }
+        fs::create_dir_all(generated_dir)
+            .map_err(|error| format!("{}: {error}", generated_dir.display()))?;
+    }
+    if same_directory(generated_dir, custom_dir) {
+        return Err("generated and custom layout directories must be different".into());
+    }
+    let mut generation_ok = true;
+    if let Some(count) = widgets {
+        for fx in &effects {
+            match layout::generate(fx, count) {
+                Ok((generated, diagnostics)) => {
+                    let mut checked = layout::validate(&generated, fx);
+                    checked.warnings.extend(diagnostics.warnings);
+                    checked.errors.extend(diagnostics.errors);
+                    checked.warnings.sort();
+                    checked.warnings.dedup();
+                    let path = generated_dir.join(layout::filename(&fx.fx_name));
+                    if report(&fx.fx_name, checked) {
+                        match write_generated(&path, &generated) {
+                            Ok(()) => println!("generated {} ({})", path.display(), fx.fx_name),
+                            Err(error) => {
+                                eprintln!("error: {}: {error}", fx.fx_name);
+                                generation_ok = false;
+                            }
+                        }
+                    } else {
+                        generation_ok = false;
+                    }
+                }
+                Err(diagnostics) => {
+                    report(&fx.fx_name, diagnostics);
+                    generation_ok = false;
+                }
+            }
+        }
+    }
+    let generated_ok = validate_directory(&effects, generated_dir, true)?;
+    let custom_ok = validate_directory(&effects, custom_dir, false)?;
+    Ok(generation_ok && generated_ok && custom_ok)
+}
+
 fn main() {
     let result = match Cli::parse().command {
         Command::Generate {
             source,
-            layout_dir,
+            generated_dir,
+            custom_dir,
             widgets,
-        } => run(&source, &layout_dir, Some(widgets)),
-        Command::Validate { source, layout_dir } => run(&source, &layout_dir, None),
+        } => run(&source, &generated_dir, &custom_dir, Some(widgets)),
+        Command::Validate {
+            source,
+            generated_dir,
+            custom_dir,
+        } => run(&source, &generated_dir, &custom_dir, None),
     };
     match result {
         Ok(true) => {}
