@@ -2,7 +2,7 @@ use crate::midi::v1m;
 use crate::modes::color::RgbColor;
 use crate::modes::plugin_catalog::PluginCatalog;
 use crate::modes::widget::{
-    DownstreamOutcome, EncoderTurn, SchedulableMsg, UpstreamOutcome, WidgetDyn,
+    DownstreamOutcome, EncoderRing, EncoderTurn, SchedulableMsg, UpstreamOutcome, WidgetDyn,
 };
 use crate::track;
 
@@ -101,6 +101,7 @@ pub trait PluginWidget {
     fn line1_text(&self) -> String;
     fn line2_text(&self) -> String;
     fn color(&self) -> RgbColor;
+    fn ring(&self) -> Option<EncoderRing>;
 }
 
 /// The plugin-specific implementation owns decoding and fans typed feedback out.
@@ -122,7 +123,6 @@ pub trait PluginWidgetBank {
     fn offset(&self) -> usize;
     fn hardware_widget_count(&self) -> usize;
     /// Ring state for every physical slot, including blanks. Redraw after banking.
-    /// A layer or press change invalidates that widget's ring until it emits a new value.
     fn ring_messages(&self) -> Vec<v1m::DownstreamMsg>;
     /// Number of bankable logical slots, including gaps and excluding the pinned widget.
     fn len(&self) -> usize;
@@ -137,27 +137,19 @@ trait TypedPluginWidget<M>: PluginWidget {
     fn handle_typed_snapshot(&mut self, snapshot: &()) -> Option<PluginWidgetOutcome>;
     fn handle_typed_scheduled_msg(&mut self, msg: SchedulableMsg) -> Option<PluginWidgetOutcome>;
     fn set_position(&mut self, position: Option<usize>);
-    fn ring(&self) -> Option<v1m::EncoderRingMsg>;
 }
 
 struct TypedPluginWidgetAdapter<M> {
     widget: Box<dyn WidgetDyn<M, ()>>,
     encode_edit: fn(M) -> ParamEdit,
     position: Option<usize>,
-    ring: Option<v1m::EncoderRingMsg>,
 }
 
 impl<M> TypedPluginWidgetAdapter<M> {
     fn map_downstream(&mut self, messages: &mut Vec<v1m::DownstreamMsg>) {
-        messages.retain_mut(|msg| {
-            if let v1m::DownstreamMsg::EncoderRingLED(ring) = msg {
-                self.ring = Some(*ring);
-                if let Some(position) = self.position {
-                    ring.idx = position as i32;
-                }
-            }
-            self.position.is_some()
-        });
+        if self.position.is_none() {
+            messages.clear();
+        }
     }
 
     fn map_outcome(&mut self, mut outcome: DownstreamOutcome<M, ()>) -> PluginWidgetOutcome {
@@ -178,7 +170,6 @@ impl<M> TypedPluginWidgetAdapter<M> {
 
 impl<M: 'static> PluginWidget for TypedPluginWidgetAdapter<M> {
     fn handle_encoder_click(&mut self) -> Option<PluginWidgetOutcome> {
-        self.ring = None;
         let outcome = self.widget.handle_encoder_click()?;
         Some(self.map_outcome(outcome))
     }
@@ -189,13 +180,11 @@ impl<M: 'static> PluginWidget for TypedPluginWidgetAdapter<M> {
     }
 
     fn handle_shift_press(&mut self) -> Option<PluginWidgetOutcome> {
-        self.ring = None;
         let outcome = self.widget.handle_shift_press()?;
         Some(self.map_outcome(outcome))
     }
 
     fn handle_shift_release(&mut self) -> Option<PluginWidgetOutcome> {
-        self.ring = None;
         let outcome = self.widget.handle_shift_release()?;
         Some(self.map_outcome(outcome))
     }
@@ -210,6 +199,10 @@ impl<M: 'static> PluginWidget for TypedPluginWidgetAdapter<M> {
 
     fn color(&self) -> RgbColor {
         self.widget.color()
+    }
+
+    fn ring(&self) -> Option<EncoderRing> {
+        self.widget.ring()
     }
 }
 
@@ -233,10 +226,6 @@ impl<M: 'static> TypedPluginWidget<M> for TypedPluginWidgetAdapter<M> {
     fn set_position(&mut self, position: Option<usize>) {
         self.position = position;
     }
-
-    fn ring(&self) -> Option<v1m::EncoderRingMsg> {
-        self.ring
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -250,8 +239,7 @@ pub enum BankError {
 /// Generated code adds logical slots through `push` and `push_empty`. The pinned widget occupies
 /// the rightmost physical slot; reserved columns must not be added to the bankable slots. After
 /// banking, the caller must redraw the text, colors, and `ring_messages()` for all physical slots.
-/// Widget downstream messages must be local to the widget: hidden output is suppressed, and
-/// encoder ring indices are remapped to the physical position.
+/// Widget downstream messages must be local to the widget: hidden output is suppressed.
 pub struct TypedPluginWidgetBank<M> {
     decode_feedback: fn(&track::FXParamValue) -> Option<M>,
     encode_edit: fn(M) -> ParamEdit,
@@ -291,7 +279,6 @@ impl<M: Clone + 'static> TypedPluginWidgetBank<M> {
             widget: Box::new(widget),
             encode_edit: self.encode_edit,
             position,
-            ring: None,
         })));
     }
 
@@ -310,7 +297,6 @@ impl<M: Clone + 'static> TypedPluginWidgetBank<M> {
             widget: Box::new(widget),
             encode_edit: self.encode_edit,
             position: Some(self.hardware_widget_count - 1),
-            ring: None,
         }));
         Ok(())
     }
@@ -423,16 +409,17 @@ impl<M: Clone + 'static> PluginWidgetBank for TypedPluginWidgetBank<M> {
                         .get(self.offset + index)
                         .and_then(Option::as_ref)
                 };
-                let mut ring =
-                    widget
-                        .and_then(|widget| widget.ring())
-                        .unwrap_or(v1m::EncoderRingMsg {
+                widget
+                    .and_then(|widget| widget.ring())
+                    .map(|ring| ring.to_msg(index))
+                    .unwrap_or_else(|| {
+                        v1m::EncoderRingMsg {
                             idx: index as i32,
                             mode: v1m::EncoderRingMode::Point,
                             val: 0,
-                        });
-                ring.idx = index as i32;
-                ring.into()
+                        }
+                        .into()
+                    })
             })
             .collect()
     }
@@ -485,6 +472,7 @@ mod tests {
         messages: Rc<RefCell<Vec<Option<String>>>>,
         label: &'static str,
         ring: u8,
+        has_ring: bool,
         shifted: bool,
     }
 
@@ -493,45 +481,22 @@ mod tests {
             &mut self,
             _msg: SchedulableMsg,
         ) -> Option<DownstreamOutcome<TestMsg, ()>> {
-            Some(
-                DownstreamOutcome::default().downstream(
-                    v1m::EncoderRingMsg {
-                        idx: 123,
-                        mode: v1m::EncoderRingMode::FromLeft,
-                        val: self.ring,
-                    }
-                    .into(),
-                ),
-            )
+            Some(DownstreamOutcome::default().dirty(Dirty::RING))
         }
 
         fn handle_message_from_upstream(&mut self, msg: TestMsg) -> UpstreamOutcome {
             if let TestMsg::Feedback { formatted, .. } = msg {
                 self.messages.borrow_mut().push(formatted);
+                self.has_ring = true;
             }
-            UpstreamOutcome::default().dirty(Dirty::LINE1).downstream(
-                v1m::EncoderRingMsg {
-                    idx: 123,
-                    mode: v1m::EncoderRingMode::FromLeft,
-                    val: self.ring,
-                }
-                .into(),
-            )
+            UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::RING)
         }
 
         fn handle_snapshot(&mut self, _snapshot: &()) -> Option<DownstreamOutcome<TestMsg, ()>> {
             Some(
                 DownstreamOutcome::default()
                     .dirty(Dirty::LINE2)
-                    .snapshot(())
-                    .downstream(
-                        v1m::EncoderRingMsg {
-                            idx: 123,
-                            mode: v1m::EncoderRingMode::FromLeft,
-                            val: self.ring,
-                        }
-                        .into(),
-                    ),
+                    .snapshot(()),
             )
         }
 
@@ -547,15 +512,7 @@ mod tests {
                 DownstreamOutcome::default()
                     .upstream(TestMsg::Edit(0.75))
                     .dirty(Dirty::LINE1)
-                    .snapshot(())
-                    .downstream(
-                        v1m::EncoderRingMsg {
-                            idx: 123,
-                            mode: v1m::EncoderRingMode::FromLeft,
-                            val: self.ring,
-                        }
-                        .into(),
-                    ),
+                    .snapshot(()),
             )
         }
 
@@ -584,6 +541,13 @@ mod tests {
         fn color(&self) -> RgbColor {
             BLACK
         }
+
+        fn ring(&self) -> Option<EncoderRing> {
+            self.has_ring.then_some(EncoderRing {
+                value: f32::from(self.ring) / 11.0,
+                mode: v1m::EncoderRingMode::FromLeft,
+            })
+        }
     }
 
     fn feedback(param_index: i32) -> track::FXParamValue {
@@ -602,12 +566,14 @@ mod tests {
             messages: messages.clone(),
             label: "first",
             ring: 1,
+            has_ring: false,
             shifted: false,
         });
         bank.push(MockWidget {
             messages,
             label: "second",
             ring: 2,
+            has_ring: false,
             shifted: false,
         });
         bank
@@ -622,6 +588,7 @@ mod tests {
             messages: messages.clone(),
             label,
             ring,
+            has_ring: false,
             shifted: false,
         }
     }
@@ -664,11 +631,11 @@ mod tests {
         let outcomes = bank.handle_message_from_upstream(&feedback(4));
         assert_eq!(outcomes.len(), 5);
         assert_eq!(messages.borrow().len(), 5);
-        assert_eq!(rings(&outcomes[0].downstream_msgs), vec![(0, 1)]);
-        assert_eq!(rings(&outcomes[1].downstream_msgs), vec![(2, 3)]);
-        assert!(outcomes[2].downstream_msgs.is_empty());
-        assert!(outcomes[3].downstream_msgs.is_empty());
-        assert_eq!(rings(&outcomes[4].downstream_msgs), vec![(3, 9)]);
+        assert!(
+            outcomes
+                .iter()
+                .all(|outcome| outcome.downstream_msgs.is_empty())
+        );
         assert_eq!(
             rings(&bank.ring_messages()),
             vec![(0, 1), (1, 0), (2, 3), (3, 9)]
@@ -689,12 +656,12 @@ mod tests {
             .unwrap()
             .handle_encoder_turn(EncoderTurn::Inc { accel: 1 })
             .unwrap();
-        assert_eq!(rings(&turn.downstream_msgs), vec![(0, 4)]);
+        assert!(turn.downstream_msgs.is_empty());
         let snapshots = bank.handle_snapshot(&());
         assert_eq!(snapshots.len(), 5);
         assert!(snapshots[0].downstream_msgs.is_empty());
-        assert_eq!(rings(&snapshots[2].downstream_msgs), vec![(0, 4)]);
-        assert_eq!(rings(&snapshots[4].downstream_msgs), vec![(3, 9)]);
+        assert!(snapshots[2].downstream_msgs.is_empty());
+        assert!(snapshots[4].downstream_msgs.is_empty());
 
         let mut view = crate::modes::widget::WidgetViewBuilder::new().build();
         let commands = view.set_line1_ephemeral(
@@ -708,12 +675,12 @@ mod tests {
         let scheduled = bank.handle_scheduled_msg(msg);
         assert_eq!(scheduled.len(), 5);
         assert!(scheduled[0].downstream_msgs.is_empty());
-        assert_eq!(rings(&scheduled[2].downstream_msgs), vec![(0, 4)]);
-        assert_eq!(rings(&scheduled[4].downstream_msgs), vec![(3, 9)]);
+        assert!(scheduled[2].dirty.contains(Dirty::RING));
+        assert!(scheduled[4].dirty.contains(Dirty::RING));
         assert!(!bank.bank_next());
         let outcomes = bank.handle_message_from_upstream(&feedback(4));
         assert!(outcomes[0].downstream_msgs.is_empty());
-        assert_eq!(rings(&outcomes[2].downstream_msgs), vec![(0, 4)]);
+        assert!(outcomes[2].downstream_msgs.is_empty());
         assert!(bank.bank_previous());
         assert_eq!(bank.offset(), 0);
         assert_eq!(
@@ -739,7 +706,7 @@ mod tests {
     }
 
     #[test]
-    fn shift_is_synchronized_for_hidden_widgets_and_invalidates_rings() {
+    fn shift_is_synchronized_for_hidden_widgets_and_preserves_rings() {
         let messages = Rc::new(RefCell::new(Vec::new()));
         let mut bank = TypedPluginWidgetBank::new(2, decode_feedback, encode_edit).unwrap();
         bank.push(mock_widget(&messages, "first", 1));
@@ -748,14 +715,13 @@ mod tests {
             .unwrap();
         bank.handle_message_from_upstream(&feedback(4));
         assert_eq!(bank.handle_shift_press().len(), 3);
-        assert_eq!(rings(&bank.ring_messages()), vec![(0, 0), (1, 0)]);
+        assert_eq!(rings(&bank.ring_messages()), vec![(0, 1), (1, 9)]);
         assert!(bank.bank_next());
         assert_eq!(bank.at_index(0).unwrap().line1_text(), "second shift");
         assert_eq!(bank.at_index(1).unwrap().line1_text(), "pinned shift");
-        bank.handle_message_from_upstream(&feedback(4));
         assert_eq!(rings(&bank.ring_messages()), vec![(0, 2), (1, 9)]);
         assert_eq!(bank.handle_shift_release().len(), 3);
-        assert_eq!(rings(&bank.ring_messages()), vec![(0, 0), (1, 0)]);
+        assert_eq!(rings(&bank.ring_messages()), vec![(0, 2), (1, 9)]);
         assert!(bank.bank_previous());
         assert_eq!(bank.at_index(0).unwrap().line1_text(), "first");
     }

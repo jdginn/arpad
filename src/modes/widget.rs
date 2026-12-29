@@ -3,7 +3,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use crate::midi::v1m;
-use crate::midi::v1m::EncoderRingMode::FromLeft;
 use crate::modes::bound_param::{BoundParam, Formatted};
 use crate::modes::color::{BLACK, RgbColor};
 use crate::modes::timer_scheduler::SchedulerCmd;
@@ -60,6 +59,7 @@ bitflags::bitflags! {
         const LINE1 = 0b001;
         const LINE2 = 0b010;
         const COLOR = 0b100;
+        const RING = 0b1000;
     }
 }
 
@@ -194,6 +194,19 @@ pub trait WidgetDyn<M, S> {
     fn line1_text(&self) -> String;
     fn line2_text(&self) -> String;
     fn color(&self) -> RgbColor;
+    fn ring(&self) -> Option<EncoderRing>;
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct EncoderRing {
+    pub value: f32,
+    pub mode: v1m::EncoderRingMode,
+}
+
+impl EncoderRing {
+    pub fn to_msg(self, hw_idx: usize) -> v1m::DownstreamMsg {
+        encoder_ring_msg(hw_idx, self.value, self.mode)
+    }
 }
 
 pub struct WidgetBase<W: Widget> {
@@ -249,7 +262,10 @@ impl<W: Widget> WidgetDyn<W::UpstreamMsg, W::Snapshot> for WidgetBase<W> {
                     } else {
                         self.view.press_state = PressState::Pressed;
                         //FIXME:
-                        Some(DownstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2))
+                        Some(
+                            DownstreamOutcome::default()
+                                .dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::RING),
+                        )
                     }
                 }
                 Layer::Shift => {
@@ -257,7 +273,10 @@ impl<W: Widget> WidgetDyn<W::UpstreamMsg, W::Snapshot> for WidgetBase<W> {
                         Some(outcome)
                     } else {
                         self.view.press_state = PressState::Pressed;
-                        Some(DownstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2))
+                        Some(
+                            DownstreamOutcome::default()
+                                .dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::RING),
+                        )
                     }
                 }
             };
@@ -267,7 +286,10 @@ impl<W: Widget> WidgetDyn<W::UpstreamMsg, W::Snapshot> for WidgetBase<W> {
             let outcome = {
                 if self.view.press_state == PressState::Pressed {
                     self.view.press_state = PressState::NotPressed;
-                    Some(DownstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2))
+                    Some(
+                        DownstreamOutcome::default()
+                            .dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::RING),
+                    )
                 } else {
                     None
                 }
@@ -309,7 +331,10 @@ impl<W: Widget> WidgetDyn<W::UpstreamMsg, W::Snapshot> for WidgetBase<W> {
             Layer::DisabledShift => None,
             Layer::Normal => {
                 self.view.active_layer = Layer::Shift;
-                Some(DownstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR))
+                Some(
+                    DownstreamOutcome::default()
+                        .dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR | Dirty::RING),
+                )
             }
             Layer::Shift => None,
         }
@@ -322,7 +347,10 @@ impl<W: Widget> WidgetDyn<W::UpstreamMsg, W::Snapshot> for WidgetBase<W> {
             Layer::Normal => None,
             Layer::Shift => {
                 self.view.active_layer = Layer::Normal;
-                Some(DownstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR))
+                Some(
+                    DownstreamOutcome::default()
+                        .dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR | Dirty::RING),
+                )
             }
         }
     }
@@ -336,6 +364,9 @@ impl<W: Widget> WidgetDyn<W::UpstreamMsg, W::Snapshot> for WidgetBase<W> {
     fn color(&self) -> RgbColor {
         self.view.color()
     }
+    fn ring(&self) -> Option<EncoderRing> {
+        self.view.ring()
+    }
 }
 
 pub trait Widget {
@@ -347,15 +378,7 @@ pub trait Widget {
         Self: Sized;
 
     fn init(&self) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
-        Some(
-            DownstreamOutcome::default()
-                .downstream(v1m::DownstreamMsg::EncoderRingLED(v1m::EncoderRingMsg {
-                    idx: 0, // FIXME: this needs to come from the impl
-                    mode: FromLeft,
-                    val: 0,
-                }))
-                .dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR),
-        )
+        Some(DownstreamOutcome::default().dirty(Dirty::all()))
     }
 
     fn handle_snapshot(
@@ -519,6 +542,10 @@ pub struct WidgetView {
     color_disabled_shift: RgbColor,
     color_normal: RgbColor,
     color_shift: RgbColor,
+    ring_normal: Option<EncoderRing>,
+    ring_shift: Option<EncoderRing>,
+    ring_normal_pressed: Option<EncoderRing>,
+    ring_shift_pressed: Option<EncoderRing>,
 
     line1_normal_ephemeral: Option<String>,
     line2_normal_ephemeral: Option<String>,
@@ -553,6 +580,10 @@ impl WidgetView {
             color_disabled_shift: BLACK,
             color_normal: BLACK,
             color_shift: BLACK,
+            ring_normal: None,
+            ring_shift: None,
+            ring_normal_pressed: None,
+            ring_shift_pressed: None,
             line1_normal_ephemeral: None,
             line2_normal_ephemeral: None,
             line1_shift_ephemeral: None,
@@ -568,6 +599,27 @@ impl WidgetView {
 
     pub fn press_state(&self) -> PressState {
         self.press_state
+    }
+
+    pub fn set_ring(&mut self, layer: Layer, press: PressState, ring: EncoderRing) -> Dirty {
+        match (layer, press) {
+            (Layer::Normal, PressState::NotPressed) => self.ring_normal = Some(ring),
+            (Layer::Normal, PressState::Pressed) => self.ring_normal_pressed = Some(ring),
+            (Layer::Shift, PressState::NotPressed) => self.ring_shift = Some(ring),
+            (Layer::Shift, PressState::Pressed) => self.ring_shift_pressed = Some(ring),
+            _ => panic!("ring updates require the normal or shift layer"),
+        }
+        Dirty::RING
+    }
+
+    pub fn ring(&self) -> Option<EncoderRing> {
+        match (self.active_layer, self.press_state) {
+            (Layer::Normal, PressState::NotPressed) => self.ring_normal,
+            (Layer::Normal, PressState::Pressed) => self.ring_normal_pressed.or(self.ring_normal),
+            (Layer::Shift, PressState::NotPressed) => self.ring_shift,
+            (Layer::Shift, PressState::Pressed) => self.ring_shift_pressed.or(self.ring_shift),
+            _ => None,
+        }
     }
 
     /// Apply an upstream text update without changing the persistent label for
@@ -728,7 +780,7 @@ impl WidgetView {
     pub fn set_active_layer(&mut self, layer: Layer) -> Dirty {
         if self.active_layer != layer {
             self.active_layer = layer;
-            Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR
+            Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR | Dirty::RING
         } else {
             Dirty::NONE
         }

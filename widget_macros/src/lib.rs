@@ -38,7 +38,6 @@ pub fn gesture_bindings(input: TokenStream) -> TokenStream {
 ///
 /// ```ignore
 /// upstream_bindings! {
-///     ring_index: hw_idx,
 ///     state { CompMsg::CompRatio => ratio, }
 ///     normal {
 ///         ring => CompMsg::CompRatio,

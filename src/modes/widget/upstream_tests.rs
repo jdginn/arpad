@@ -42,7 +42,6 @@ impl TryExtractImpl<OtherParam> for Message {
 }
 
 struct TestWidget {
-    hw_idx: usize,
     ratio: f32,
     release: f32,
     shift: f32,
@@ -54,10 +53,9 @@ impl Widget for TestWidget {
     type UpstreamMsg = Message;
     type Snapshot = ();
 
-    fn new(hw_idx: usize) -> (Self, WidgetView) {
+    fn new(_hw_idx: usize) -> (Self, WidgetView) {
         (
             Self {
-                hw_idx,
                 ratio: 0.0,
                 release: 0.0,
                 shift: 0.0,
@@ -75,7 +73,6 @@ impl Widget for TestWidget {
     }
 
     upstream_bindings! {
-        ring_index: hw_idx,
         state {
             Param::Ratio => ratio,
             Param::Release => release,
@@ -130,14 +127,6 @@ fn message(param: Param, formatted: Option<&str>) -> Message {
     ))
 }
 
-fn ring(outcome: &UpstreamOutcome) -> Option<v1m::EncoderRingMsg> {
-    match outcome.downstream_msgs.as_slice() {
-        [v1m::DownstreamMsg::EncoderRingLED(msg)] => Some(*msg),
-        [] => None,
-        other => panic!("unexpected downstream messages: {other:?}"),
-    }
-}
-
 #[test]
 fn formatted_routes_update_multiple_displays_and_raw_state() {
     let (mut widget, mut view) = TestWidget::new(4);
@@ -158,8 +147,8 @@ fn formatted_routes_update_multiple_displays_and_raw_state() {
         outcome.scheduled_msgs[1],
         SchedulerCmd::Schedule { delay, .. } if delay == Duration::from_secs(3)
     ));
-    let ring_msg = ring(&outcome).unwrap();
-    assert_eq!(ring_msg.idx, 4);
+    let ring_msg = view.ring().unwrap();
+    assert!(outcome.dirty.contains(Dirty::RING));
     assert!(matches!(ring_msg.mode, v1m::EncoderRingMode::FromLeft));
     view.set_active_layer(Layer::Shift);
     assert_eq!(view.line1_text(), "7:1");
@@ -171,7 +160,8 @@ fn formatted_routes_update_multiple_displays_and_raw_state() {
     assert_eq!(no_format_view.line1_text(), "normal label");
     assert_eq!(no_format_view.line2_text(), "normal persistent");
     assert!(outcome.scheduled_msgs.is_empty());
-    assert!(ring(&outcome).is_some());
+    assert!(outcome.dirty.contains(Dirty::RING));
+    assert!(no_format_view.ring().is_some());
 }
 
 #[test]
@@ -211,31 +201,121 @@ fn persistent_text_replaces_ephemeral_and_raw_does_not_require_formatting() {
 }
 
 #[test]
-fn ring_respects_active_layer_and_pressed_overrides() {
-    let (mut widget, mut view) = TestWidget::new(3);
-    let outcome = widget.handle_message_from_upstream(&mut view, message(Param::Shift(0.5), None));
-    assert!(ring(&outcome).is_none());
-    view.press_state = PressState::Pressed;
-    assert!(
-        ring(&widget.handle_message_from_upstream(&mut view, message(Param::Ratio(0.5), None)))
-            .is_none()
-    );
-    let output = widget.handle_message_from_upstream(&mut view, message(Param::Release(0.5), None));
+fn ring_preserves_inactive_layers_and_pressed_overrides() {
+    let mut widget: WidgetBase<TestWidget> = TestWidget::new(3).into();
+    widget.handle_message_from_upstream(message(Param::Ratio(0.2), None));
+    widget.handle_message_from_upstream(message(Param::Shift(0.5), None));
+    widget.handle_message_from_upstream(message(Param::Release(0.7), None));
     assert!(matches!(
-        ring(&output).unwrap().mode,
-        v1m::EncoderRingMode::Point
+        widget.ring(),
+        Some(EncoderRing {
+            value: 0.2,
+            mode: v1m::EncoderRingMode::FromLeft
+        })
     ));
-    view.set_active_layer(Layer::Shift);
-    let output = widget.handle_message_from_upstream(&mut view, message(Param::Shift(0.5), None));
+    let press = widget.handle_encoder_click().unwrap();
+    assert!(press.dirty.contains(Dirty::RING));
     assert!(matches!(
-        ring(&output).unwrap().mode,
-        v1m::EncoderRingMode::FromCenter
+        widget.ring(),
+        Some(EncoderRing {
+            value: 0.7,
+            mode: v1m::EncoderRingMode::Point
+        })
     ));
-    view.set_active_layer(Layer::Disabled);
     assert!(
-        ring(&widget.handle_message_from_upstream(&mut view, message(Param::Shift(0.5), None)))
-            .is_none()
+        widget
+            .handle_encoder_click()
+            .unwrap()
+            .dirty
+            .contains(Dirty::RING)
     );
+    assert_eq!(widget.ring().unwrap().value, 0.2);
+    assert!(
+        widget
+            .handle_shift_press()
+            .unwrap()
+            .dirty
+            .contains(Dirty::RING)
+    );
+    assert!(matches!(
+        widget.ring(),
+        Some(EncoderRing {
+            value: 0.5,
+            mode: v1m::EncoderRingMode::FromCenter
+        })
+    ));
+    widget.handle_encoder_click();
+    assert_eq!(widget.ring().unwrap().value, 0.5);
+    widget.handle_encoder_click();
+    assert!(
+        widget
+            .handle_shift_release()
+            .unwrap()
+            .dirty
+            .contains(Dirty::RING)
+    );
+    assert_eq!(widget.ring().unwrap().value, 0.2);
+    assert!(
+        widget
+            .view
+            .set_active_layer(Layer::Disabled)
+            .contains(Dirty::RING)
+    );
+    assert!(widget.ring().is_none());
+}
+
+#[test]
+fn bank_redraw_uses_ring_state_across_banking_and_shift() {
+    use crate::modes::plugin_widget_bank::{ParamEdit, PluginWidgetBank, TypedPluginWidgetBank};
+    use crate::track;
+
+    fn decode(msg: &track::FXParamValue) -> Option<Message> {
+        let param = match msg.param_index {
+            0 => Param::Ratio(msg.value),
+            1 => Param::Shift(msg.value),
+            2 => Param::Release(msg.value),
+            _ => return None,
+        };
+        Some(message(param, None))
+    }
+
+    fn encode(_: Message) -> ParamEdit {
+        panic!("this test only sends feedback")
+    }
+
+    fn values(bank: &dyn PluginWidgetBank) -> Vec<(i32, u8)> {
+        bank.ring_messages()
+            .into_iter()
+            .map(|msg| match msg {
+                v1m::DownstreamMsg::EncoderRingLED(ring) => (ring.idx, ring.val),
+                _ => panic!("expected ring output"),
+            })
+            .collect()
+    }
+
+    let mut bank = TypedPluginWidgetBank::new(2, decode, encode).unwrap();
+    bank.push(WidgetBase::<TestWidget>::from(TestWidget::new(10)));
+    bank.push(WidgetBase::<TestWidget>::from(TestWidget::new(11)));
+    for (param_index, value) in [(0, 0.2), (1, 0.5), (2, 0.7)] {
+        bank.handle_message_from_upstream(&track::FXParamValue {
+            track_guid: uuid::Uuid::nil(),
+            fx_index: 0,
+            param_index,
+            value,
+            formatted_value: None,
+        });
+    }
+    assert_eq!(values(&bank), vec![(0, 2), (1, 0)]);
+    bank.handle_shift_press();
+    assert_eq!(values(&bank), vec![(0, 8), (1, 0)]);
+    assert!(bank.bank_next());
+    assert_eq!(values(&bank), vec![(0, 8), (1, 0)]);
+    bank.handle_shift_release();
+    assert_eq!(values(&bank), vec![(0, 2), (1, 0)]);
+    bank.at_index(0).unwrap().handle_encoder_click();
+    assert_eq!(values(&bank), vec![(0, 8), (1, 0)]);
+    assert!(bank.bank_previous());
+    assert_eq!(values(&bank), vec![(0, 2), (1, 0)]);
 }
 
 #[test]
@@ -285,7 +365,8 @@ fn compressor_widget_turns_from_upstream_state() {
         )),
     );
     assert_eq!(view.line1_text(), "7:1");
-    assert!(ring(&outcome).is_some());
+    assert!(outcome.dirty.contains(Dirty::RING));
+    assert!(view.ring().is_some());
     let turn = widget
         .handle_encoder_turn_normal(&mut view, EncoderTurn::Inc { accel: 1 })
         .unwrap();

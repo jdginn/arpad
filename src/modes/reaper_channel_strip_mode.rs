@@ -327,6 +327,54 @@ impl ModeHandler for ChannelStripMode {
                     println!("Outcome: {:?}", outcome);
                     outcomes.push(outcome)
                 }
+
+                #[cfg(test)]
+                mod tests {
+                    use super::*;
+                    use crate::modes::bound_param::BoundParam;
+                    use crate::modes::reaper_channel_strip_router::{CompMsg, CompType};
+
+                    #[derive(Default)]
+                    struct TestIo(Vec<v1m::DownstreamMsg>);
+
+                    impl ToV1m for TestIo {
+                        fn send_to_v1m(&mut self, msg: v1m::DownstreamMsg) {
+                            self.0.push(msg);
+                        }
+                    }
+
+                    impl DownstreamIo for TestIo {
+                        fn send_to_reaper(&self, _: track::TrackMsg) {}
+                    }
+
+                    #[test]
+                    fn ring_redraw_maps_logical_widgets_across_the_gap_and_offset() {
+                        let mut mode = ChannelStripMode::new(4, 8, Uuid::new_v4());
+                        let widget = mode.widgets.at_index(11);
+                        widget.handle_message_from_upstream(ChannelStripMsg::Comp(
+                            BoundParam::raw_only(CompMsg::CompRatio(0.7)),
+                        ));
+                        let outcome = widget.handle_message_from_upstream(
+                            ChannelStripMsg::EnableComp1(CompType::Digital),
+                        );
+                        assert!(outcome.dirty.contains(Dirty::RING));
+                        mode.dirty = Dirty::RING;
+                        let mut io = TestIo::default();
+                        mode.on_tick(&mut io);
+                        let rings: Vec<_> = io
+                            .0
+                            .iter()
+                            .map(|message| match message {
+                                v1m::DownstreamMsg::EncoderRingLED(ring) => (ring.idx, ring.val),
+                                other => panic!("unexpected output {other:?}"),
+                            })
+                            .collect();
+                        assert_eq!(rings, vec![(0, 0), (1, 0), (2, 0), (3, 8)]);
+                        mode.timer_cmd_tx
+                            .send(timer_scheduler::SchedulerCmd::Shutdown)
+                            .unwrap();
+                    }
+                }
             }
             for outcome in outcomes {
                 self.apply_downstream_outcome(outcome, io);
@@ -393,6 +441,29 @@ impl ModeHandler for ChannelStripMode {
                 );
             }
             io.send_to_v1m(v1m::DownstreamMsg::TopScribbleStripBatch(msgs));
+        }
+        if self.dirty.intersects(Dirty::RING) {
+            for physical in 0..self.num_channels {
+                let logical = self.channel_offset + physical;
+                let ring = if logical == 8 {
+                    None
+                } else {
+                    let widget_index = if logical > 8 { logical - 1 } else { logical };
+                    self.widgets
+                        .iter()
+                        .nth(widget_index)
+                        .and_then(|widget| widget.ring())
+                };
+                io.send_to_v1m(match ring {
+                    Some(ring) => ring.to_msg(physical),
+                    None => v1m::EncoderRingMsg {
+                        idx: physical as i32,
+                        mode: v1m::EncoderRingMode::Point,
+                        val: 0,
+                    }
+                    .into(),
+                });
+            }
         }
         self.dirty = Dirty::default();
         ModeAction::None
