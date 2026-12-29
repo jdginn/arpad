@@ -514,8 +514,8 @@ fn write_param_enums_for_toggle(code: &mut String, param: &FxParam) {
         writeln!(code, "impl {} {{", enum_name).unwrap();
         writeln!(code, "pub fn to_raw(self) -> f32 {{").unwrap();
         writeln!(code, "    match self {{").unwrap();
-        writeln!(code, "        Self::{} => {}f32,", true_repr, param.min).unwrap();
-        writeln!(code, "        Self::{} => {}f32,", false_repr, param.max).unwrap();
+        writeln!(code, "        Self::{} => {}f32,", true_repr, param.max).unwrap();
+        writeln!(code, "        Self::{} => {}f32,", false_repr, param.min).unwrap();
         writeln!(code, "    }}").unwrap();
         writeln!(code, "}}").unwrap();
 
