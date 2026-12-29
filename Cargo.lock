@@ -95,6 +95,7 @@ version = "0.1.0"
 dependencies = [
  "assert2",
  "bimap",
+ "bitflags 2.9.1",
  "clap",
  "coalescible_derive",
  "crossbeam-channel",
@@ -107,8 +108,10 @@ dependencies = [
  "regex",
  "reqwest",
  "rosc",
+ "rotary_enum_derive",
  "serde_json",
  "uuid",
+ "widget_macros",
 ]
 
 [[package]]
@@ -1327,6 +1330,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "rotary_enum_derive"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.101",
+]
+
+[[package]]
 name = "rustc_version"
 version = "0.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2063,6 +2075,15 @@ checksum = "33b6dd2ef9186f1f2072e409e99cd22a975331a6b3591b12c764e0e55c60d5d2"
 dependencies = [
  "js-sys",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "widget_macros"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.101",
 ]
 
 [[package]]

@@ -31,6 +31,8 @@ pub enum TrackMsg {
     FXGuid(FXGuid),
     FXName(FXName),
     FXEnabled(FXEnabled),
+    FXDeleted(FXDeleted),
+    InstantiateFX(InstantiateFX),
     FXParamName(FXParamName),
     FXParamValue(FXParamValue),
     FXParamMin(FXParamMin),
@@ -58,7 +60,9 @@ pub enum DataMsg {
     SendPan(SendPan),
     FXGuid(FXGuid),
     FXName(FXName),
+    InstantiateFX(InstantiateFX),
     FXEnabled(FXEnabled),
+    FXDeleted(FXDeleted),
     FXParamName(FXParamName),
     FXParamValue(FXParamValue),
     FXParamMin(FXParamMin),
@@ -87,11 +91,13 @@ impl TryFrom<TrackMsg> for DataMsg {
             TrackMsg::FXGuid(x) => Ok(DataMsg::FXGuid(x)),
             TrackMsg::FXName(x) => Ok(DataMsg::FXName(x)),
             TrackMsg::FXEnabled(x) => Ok(DataMsg::FXEnabled(x)),
+            TrackMsg::FXDeleted(x) => Ok(DataMsg::FXDeleted(x)),
             TrackMsg::FXParamName(x) => Ok(DataMsg::FXParamName(x)),
             TrackMsg::FXParamValue(x) => Ok(DataMsg::FXParamValue(x)),
             TrackMsg::FXParamMin(x) => Ok(DataMsg::FXParamMin(x)),
             TrackMsg::FXParamMax(x) => Ok(DataMsg::FXParamMax(x)),
             TrackMsg::TrackData(x) => Ok(DataMsg::TrackData(x)),
+            TrackMsg::InstantiateFX(x) => Ok(DataMsg::InstantiateFX(x)),
 
             other @ (TrackMsg::Barrier(_)
             | TrackMsg::Query(_)
@@ -231,6 +237,13 @@ pub struct FXName {
     pub fx_index: i32,
     #[data]
     pub name: String,
+    #[data]
+    pub fx_guid: Uuid,
+}
+
+#[derive(Clone, Debug)]
+pub struct FXDeleted {
+    pub fx_guid: Uuid,
 }
 
 #[derive(Copy, Clone, Debug, Coalescible)]
@@ -238,7 +251,7 @@ pub struct FXGuid {
     pub track_guid: Uuid,
     pub fx_index: i32,
     #[data]
-    pub guid: Uuid,
+    pub fx_guid: Uuid,
 }
 
 #[derive(Copy, Clone, Debug, Coalescible)]
@@ -247,6 +260,16 @@ pub struct FXEnabled {
     pub fx_index: i32,
     #[data]
     pub enabled: bool,
+    #[data]
+    pub fx_guid: Uuid,
+}
+
+#[derive(Clone, Debug, Coalescible)]
+pub struct InstantiateFX {
+    pub track_guid: Uuid,
+    pub fx_index: i32,
+    #[data]
+    pub fx_name: String,
 }
 
 #[derive(Clone, Debug, Coalescible)]
@@ -258,13 +281,15 @@ pub struct FXParamName {
     pub name: String,
 }
 
-#[derive(Copy, Clone, Debug, Coalescible)]
+#[derive(Clone, Debug, Coalescible)]
 pub struct FXParamValue {
     pub track_guid: Uuid,
     pub fx_index: i32,
     pub param_index: i32,
     #[data]
     pub value: f32,
+    #[data]
+    pub formatted_value: Option<String>,
 }
 
 #[derive(Copy, Clone, Debug, Coalescible)]
@@ -317,6 +342,7 @@ impl FXData {
             self.params.push(FXParamData {
                 param_index: self.params.len() as i32,
                 value: 0.0,
+                formatted_value: None,
                 min: 0.0,
                 max: 1.0,
             });
@@ -329,6 +355,7 @@ impl FXData {
 pub struct FXParamData {
     pub param_index: i32,
     pub value: f32,
+    pub formatted_value: Option<String>,
     pub min: f32,
     pub max: f32,
 }
@@ -348,6 +375,7 @@ pub struct TrackData {
     pub pan: f32,
     pub sends: Vec<SendData>,
     pub fx: Vec<FXData>,
+    unplaced_fx: HashMap<Uuid, FXData>,
 }
 
 impl TrackData {
@@ -365,6 +393,7 @@ impl TrackData {
             pan: 0.0,
             sends: Vec::new(),
             fx: Vec::new(),
+            unplaced_fx: HashMap::new(),
         }
     }
 
@@ -387,6 +416,9 @@ impl TrackData {
     }
 
     fn get_fx_data(&mut self, fx_index: i32) -> Option<&mut FXData> {
+        if fx_index < 0 {
+            return None;
+        }
         // Ensure the fx vector is large enough
         while self.fx.len() <= fx_index as usize {
             self.fx.push(FXData {
@@ -399,6 +431,70 @@ impl TrackData {
             });
         }
         self.fx.get_mut(fx_index as usize)
+    }
+
+    fn unplace_fx_range(&mut self, start: usize, end: usize) {
+        for index in start..end.min(self.fx.len()) {
+            let placeholder = FXData {
+                track_guid: self.track_guid,
+                fx_index: index as i32,
+                guid: Uuid::nil(),
+                name: String::new(),
+                enabled: false,
+                params: Vec::new(),
+            };
+            let fx = std::mem::replace(&mut self.fx[index], placeholder);
+            if !fx.guid.is_nil() {
+                self.unplaced_fx.insert(fx.guid, fx);
+            }
+        }
+    }
+
+    fn observe_fx(&mut self, fx_index: i32, guid: Uuid) -> Option<&mut FXData> {
+        if fx_index < 0 || guid.is_nil() {
+            return None;
+        }
+        let target = fx_index as usize;
+        self.get_fx_data(fx_index)?;
+        if self.fx[target].guid == guid {
+            return self.fx.get_mut(target);
+        }
+
+        let old_index = self.fx.iter().position(|fx| fx.guid == guid);
+        if let Some(old) = old_index {
+            self.unplace_fx_range(old.min(target), old.max(target) + 1);
+        } else if !self.fx[target].guid.is_nil() {
+            self.unplace_fx_range(target, self.fx.len());
+        }
+        if let Some(mut incoming) = self.unplaced_fx.remove(&guid) {
+            incoming.fx_index = fx_index;
+            self.fx[target] = incoming;
+        } else {
+            self.fx[target].guid = guid;
+        }
+        self.fx.get_mut(target)
+    }
+
+    fn delete_fx(&mut self, fx_guid: Uuid) -> Result<(), String> {
+        if let Some(pos) = self.fx.iter().position(|fx| fx.guid == fx_guid) {
+            if !self.unplaced_fx.is_empty() {
+                self.unplace_fx_range(pos + 1, self.fx.len());
+                self.fx.truncate(pos);
+                return Ok(());
+            }
+            self.fx.remove(pos);
+            for (index, fx) in self.fx.iter_mut().enumerate().skip(pos) {
+                fx.fx_index = index as i32;
+            }
+            Ok(())
+        } else if self.unplaced_fx.remove(&fx_guid).is_some() {
+            while self.fx.last().is_some_and(|fx| fx.guid.is_nil()) {
+                self.fx.pop();
+            }
+            Ok(())
+        } else {
+            Err(format!("FX with GUID {} not found", fx_guid))
+        }
     }
 }
 
@@ -431,6 +527,40 @@ impl TrackManager {
                 .unwrap();
         }
         for track in &tracks {
+            for (send_index, send) in track.sends.iter().enumerate() {
+                self.to_downstream
+                    .send(
+                        SendIndex {
+                            track_guid: send.track_guid,
+                            send_index: send_index as i32,
+                            send_guid: send.target_guid,
+                        }
+                        .into(),
+                    )
+                    .unwrap();
+                self.to_downstream
+                    .send(
+                        SendLevel {
+                            track_guid: send.track_guid,
+                            send_index: send_index as i32,
+                            level: send.level,
+                        }
+                        .into(),
+                    )
+                    .unwrap();
+                self.to_downstream
+                    .send(
+                        SendPan {
+                            track_guid: send.track_guid,
+                            send_index: send_index as i32,
+                            pan: send.pan,
+                        }
+                        .into(),
+                    )
+                    .unwrap();
+            }
+        }
+        for track in &tracks {
             self.to_downstream
                 .send(
                     Volume {
@@ -458,6 +588,19 @@ impl TrackManager {
                     Name {
                         track_guid: track.track_guid,
                         name: track.name.clone(),
+                    }
+                    .into(),
+                )
+                .unwrap();
+        }
+        for track in &tracks {
+            self.to_downstream
+                .send(
+                    RgbColor {
+                        track_guid: track.track_guid,
+                        r: track.color.r,
+                        g: track.color.g,
+                        b: track.color.b,
                     }
                     .into(),
                 )
@@ -508,47 +651,16 @@ impl TrackManager {
                 .unwrap();
         }
         for track in &tracks {
-            for (send_index, send) in track.sends.iter().enumerate() {
-                self.to_downstream
-                    .send(
-                        SendIndex {
-                            track_guid: send.track_guid,
-                            send_index: send_index as i32,
-                            send_guid: send.target_guid,
-                        }
-                        .into(),
-                    )
-                    .unwrap();
-                self.to_downstream
-                    .send(
-                        SendLevel {
-                            track_guid: send.track_guid,
-                            send_index: send_index as i32,
-                            level: send.level,
-                        }
-                        .into(),
-                    )
-                    .unwrap();
-                self.to_downstream
-                    .send(
-                        SendPan {
-                            track_guid: send.track_guid,
-                            send_index: send_index as i32,
-                            pan: send.pan,
-                        }
-                        .into(),
-                    )
-                    .unwrap();
-            }
-        }
-        for track in &tracks {
             for (fx_index, fx) in track.fx.iter().enumerate() {
+                if fx.guid.is_nil() {
+                    continue;
+                }
                 self.to_downstream
                     .send(
                         FXGuid {
                             track_guid: fx.track_guid,
                             fx_index: fx_index as i32,
-                            guid: fx.guid,
+                            fx_guid: fx.guid,
                         }
                         .into(),
                     )
@@ -559,6 +671,7 @@ impl TrackManager {
                             track_guid: fx.track_guid,
                             fx_index: fx_index as i32,
                             name: fx.name.clone(),
+                            fx_guid: fx.guid,
                         }
                         .into(),
                     )
@@ -569,6 +682,7 @@ impl TrackManager {
                             track_guid: fx.track_guid,
                             fx_index: fx_index as i32,
                             enabled: fx.enabled,
+                            fx_guid: fx.guid,
                         }
                         .into(),
                     )
@@ -592,6 +706,7 @@ impl TrackManager {
                                 fx_index: fx_index as i32,
                                 param_index: param_index as i32,
                                 value: param.value,
+                                formatted_value: param.formatted_value.clone(),
                             }
                             .into(),
                         )
@@ -693,11 +808,14 @@ impl TrackManager {
                     .unwrap();
             }
             for (fx_index, fx) in track.fx.iter().enumerate() {
+                if fx.guid.is_nil() {
+                    continue;
+                }
                 self.to_downstream
                     .send(TrackMsg::FXGuid(FXGuid {
                         track_guid: fx.track_guid,
                         fx_index: fx_index as i32,
-                        guid: fx.guid,
+                        fx_guid: fx.guid,
                     }))
                     .unwrap();
                 self.to_downstream
@@ -705,6 +823,7 @@ impl TrackManager {
                         track_guid: fx.track_guid,
                         fx_index: fx_index as i32,
                         name: fx.name.clone(),
+                        fx_guid: fx.guid,
                     }))
                     .unwrap();
                 self.to_downstream
@@ -712,6 +831,7 @@ impl TrackManager {
                         track_guid: fx.track_guid,
                         fx_index: fx_index as i32,
                         enabled: fx.enabled,
+                        fx_guid: fx.guid,
                     }))
                     .unwrap();
                 for (param_index, param) in fx.params.iter().enumerate() {
@@ -729,6 +849,7 @@ impl TrackManager {
                             fx_index: fx_index as i32,
                             param_index: param_index as i32,
                             value: param.value,
+                            formatted_value: param.formatted_value.clone(),
                         }))
                         .unwrap();
                     self.to_downstream
@@ -780,7 +901,6 @@ impl TrackManager {
                             Ok(msg) => {
                                 match DataMsg::try_from(msg.clone()){
                                     Ok(data_msg) =>  {
-                                        println!("Track manager: message from upstream: {:?}", data_msg);
                                         manager.handle_track_data_msg(data_msg.clone());
                                         // Forward message after we process it
                                         manager.to_downstream.send(msg).unwrap();
@@ -790,7 +910,6 @@ impl TrackManager {
                                         manager.to_downstream.send(TrackMsg::Barrier(barrier_msg)).unwrap();
                                     }
                                     Err(TrackMsg::ResetAll) => {
-                                        println!("Track manager: received ResetAll from upstream");
                                         manager.reset();
                                         // Forward message after we process it
                                         manager.to_downstream.send(msg).unwrap();
@@ -917,19 +1036,19 @@ impl TrackManager {
             DataMsg::FXGuid(msg) => {
                 if let Some(fx) = self
                     .get_or_create_track(msg.track_guid)
-                    .get_fx_data(msg.fx_index)
+                    .observe_fx(msg.fx_index, msg.fx_guid)
                 {
-                    fx.guid = msg.guid;
+                    fx.guid = msg.fx_guid;
                     println!(
                         "Track {} FX {} GUID set to {}",
-                        msg.track_guid, msg.fx_index, msg.guid
+                        msg.track_guid, msg.fx_index, msg.fx_guid
                     );
                 }
             }
             DataMsg::FXName(msg) => {
                 if let Some(fx) = self
                     .get_or_create_track(msg.track_guid)
-                    .get_fx_data(msg.fx_index)
+                    .observe_fx(msg.fx_index, msg.fx_guid)
                 {
                     fx.name = msg.name.clone();
                     println!(
@@ -938,16 +1057,24 @@ impl TrackManager {
                     );
                 }
             }
+            DataMsg::InstantiateFX(_) => {}
             DataMsg::FXEnabled(msg) => {
                 if let Some(fx) = self
                     .get_or_create_track(msg.track_guid)
-                    .get_fx_data(msg.fx_index)
+                    .observe_fx(msg.fx_index, msg.fx_guid)
                 {
                     fx.enabled = msg.enabled;
                     println!(
                         "Track {} FX {} enabled set to {}",
                         msg.track_guid, msg.fx_index, msg.enabled
                     );
+                }
+            }
+            DataMsg::FXDeleted(msg) => {
+                for track in self.tracks.values_mut() {
+                    if track.delete_fx(msg.fx_guid).is_ok() {
+                        break;
+                    }
                 }
             }
             DataMsg::FXParamName(msg) => {
@@ -971,10 +1098,7 @@ impl TrackManager {
                 {
                     if let Some(param) = fx.get_param_data(msg.param_index) {
                         param.value = msg.value;
-                        println!(
-                            "Track {} FX {} Param {} value set to {}",
-                            msg.track_guid, msg.fx_index, msg.param_index, msg.value
-                        );
+                        param.formatted_value = msg.formatted_value;
                     }
                 }
             }
@@ -985,10 +1109,6 @@ impl TrackManager {
                 {
                     if let Some(param) = fx.get_param_data(msg.param_index) {
                         param.min = msg.min;
-                        println!(
-                            "Track {} FX {} Param {} min set to {}",
-                            msg.track_guid, msg.fx_index, msg.param_index, msg.min
-                        );
                     }
                 }
             }

@@ -8,7 +8,7 @@ use arpad_rust::midi::v1m;
 use arpad_rust::midi::v1m::{ChannelFaderMsg, DownstreamMsg, UpstreamMsg};
 use arpad_rust::modes::mode_manager::{IoDirect, ModeAction, ModeHandler, TransitionRequest};
 use arpad_rust::modes::reaper_track_sends_mode::ReaperTrackSendsMode;
-use arpad_rust::track::track::{self as track, TrackMsg};
+use arpad_rust::track::{self as track, TrackMsg};
 
 // EPSILON constant for floating-point threshold testing
 const EPSILON: f32 = 0.01;
@@ -531,7 +531,7 @@ fn test_send_state_reflects_latest_value_when_moved() {
     assert_downstream_encoder_ring_led_msg!(
         &to_v1m_rx,
         send_idx_1,
-        v1m::map_to_encoder_ring(pan_1)
+        v1m::map_to_encoder_ring_from_center(pan_1)
     );
 
     // Remap to different channel - old mapping should be cleared
@@ -562,7 +562,7 @@ fn test_send_state_reflects_latest_value_when_moved() {
     assert_downstream_encoder_ring_led_msg!(
         &to_v1m_rx,
         send_idx_2,
-        v1m::map_to_encoder_ring(pan_1)
+        v1m::map_to_encoder_ring_from_center(pan_1)
     );
 
     // Verify the send can be found via find_hw_channel
@@ -605,7 +605,7 @@ fn test_send_state_reflects_latest_value_when_moved() {
     assert_downstream_encoder_ring_led_msg!(
         &to_v1m_rx,
         send_idx_2,
-        v1m::map_to_encoder_ring(pan_2)
+        v1m::map_to_encoder_ring_from_center(pan_2)
     );
 }
 
@@ -665,7 +665,7 @@ fn test_send_state_reflects_latest_value_new_send_replaces_old_send_at_index() {
     assert_downstream_encoder_ring_led_msg!(
         &to_v1m_rx,
         send_idx_1,
-        v1m::map_to_encoder_ring(pan_1)
+        v1m::map_to_encoder_ring_from_center(pan_1)
     );
 
     // Map new send to this index
@@ -734,7 +734,7 @@ fn test_send_state_reflects_latest_value_new_send_replaces_old_send_at_index() {
     assert_downstream_encoder_ring_led_msg!(
         &to_v1m_rx,
         send_idx_1,
-        v1m::map_to_encoder_ring(pan_2)
+        v1m::map_to_encoder_ring_from_center(pan_2)
     );
 }
 
@@ -904,19 +904,19 @@ fn test_transition_to_reaperchannelstrip() {
         matches!(
             action,
             ModeAction::Transition(TransitionRequest::ToReaperChannelStrip {
-                offset: 1,
+                offset: 0,
                 selected_track_guid: _
             })
         ),
-        "Should transition to ReaperSends, got {:?}",
+        "Should transition to ReaperChannelStrip, got {:?}",
         action
     );
     let selected_track_guid = match action {
         ModeAction::Transition(TransitionRequest::ToReaperChannelStrip {
-            offset: 1,
+            offset: 0,
             selected_track_guid,
         }) => selected_track_guid,
-        _ => panic!("Expected transition to ReaperSends"),
+        _ => panic!("Expected transition to ReaperChannelstrip"),
     };
     assert_eq!(
         selected_track_guid, track_guid,
@@ -937,7 +937,7 @@ fn test_transition_to_reapervolpan() {
                 selected_track_guid: _
             })
         ),
-        "Should transition to ReaperSends, got {:?}",
+        "Should transition to ReaperVolPan, got {:?}",
         action
     );
     let selected_track_guid = match action {
@@ -945,7 +945,7 @@ fn test_transition_to_reapervolpan() {
             offset: 1,
             selected_track_guid,
         }) => selected_track_guid,
-        _ => panic!("Expected transition to ReaperSends"),
+        _ => panic!("Expected transition to ReaperVolPan"),
     };
     assert_eq!(
         selected_track_guid,

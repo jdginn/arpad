@@ -1,9 +1,69 @@
-use std::sync::Mutex;
-
+use std::collections::HashMap;
 use uuid::Uuid;
 
-use crate::modes::generated_fx_param as fx;
-use crate::track::track;
+use crate::modes::bound_param::{BoundParam, TryExtractImpl};
+use crate::modes::plugin_catalog::PluginCatalog;
+use crate::modes::reaper_fx::{FxId, tdrvos_slick_eqge_vst};
+use crate::modes::reaper_fx_adapters::{FxAdapterDyn, tdr_molotok::TdrMolotokAdapter};
+use crate::modes::widget::EncoderTurn;
+use crate::track;
+
+use derive_enum_from::EnumFrom;
+use widget_macros::TryExtract;
+
+/// Autogenerates stubs for rotating through the enum in a circular fashion appropriate for using an encoder
+macro_rules! rotary_enum {
+    (
+        $(#[$meta:meta])*
+        $vis:vis enum $Name:ident {
+            $($Variant:ident => $label:expr),+ $(,)?
+        }
+    ) => {
+        $(#[$meta])*
+        $vis enum $Name { $($Variant),+ }
+
+        impl $Name {
+            const ALL: &'static [Self] = &[$(Self::$Variant),+];
+
+            pub fn next(self) -> Self {
+                let i = Self::ALL.iter().position(|v| *v == self).unwrap();
+                Self::ALL[(i + 1) % Self::ALL.len()]
+            }
+
+            pub fn prev(self) -> Self {
+                let i = Self::ALL.iter().position(|v| *v == self).unwrap();
+                Self::ALL[(i + Self::ALL.len() - 1) % Self::ALL.len()]
+            }
+
+            pub fn step(self, dir: EncoderTurn) -> Self {
+                match dir {
+                    EncoderTurn::Inc {..} => self.next(),
+                    EncoderTurn::Dec {..} => self.prev(),
+                }
+            }
+
+            pub fn as_str(self) -> &'static str {
+                match self {
+                    $(Self::$Variant => $label),+
+                }
+            }
+        }
+    }
+}
+
+macro_rules! impl_from_for_channel_strip_msg {
+    ($($MsgTy:ty => $Variant:ident),+ $(,)?) => {
+        $(
+            impl From<$MsgTy> for ChannelStripMsg {
+                fn from(param: $MsgTy) -> Self {
+                    Self::$Variant(BoundParam::raw_only(param))
+                }
+            }
+        )+
+    };
+}
+
+pub(crate) use rotary_enum;
 
 // | #  | Normal      | Pressed                          | Shift            | Shift+Pressed  | Click          | Shift+Click     |
 // |----|-------------|----------------------------------|------------------|----------------|--------------- |-----------------|
@@ -24,55 +84,119 @@ use crate::track::track;
 // | 15 | Saturation  |                                  | Saturation type  |                | bypass Sat     |                 |
 // | 16 | Gain        | Interface gain (only if armed)   | Trim             |                |                |                 |
 
+// Bundle of user-facing enums that provide scribble strip labels
 #[derive(Debug, Clone, Copy)]
-pub enum BandMode {
-    Bell,
-    Shelf,
+enum FxUi {
+    Eq,
+    Comp(CompType),
+    Saturation(SaturationType),
+    Gain,
+    Trim,
+    InterfaceGain,
 }
 
-#[derive(Debug, Clone, Copy)]
-pub enum EqType {
-    Digital,
+// The following are UI representation of the channel strip concepts, which are mapped to actual FX parameters by the router.
+// By design, these do not need to have a 1:1 mapping to the internal logic.
+rotary_enum! {
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum EqPosition {
+        First => "E>C>C>S",
+        Middle => "C>C>E>S",
+        Last => "C>C>S>E",
+    }
 }
 
-#[derive(Debug, Clone, Copy)]
-pub enum EqPosition {
-    First,
-    Middle,
-    Last,
+rotary_enum! {
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum CompOrder {
+        C1toC2 => "Cmp1->2",
+        C2toC1 => "Cmp2->1",
+    }
 }
 
-#[derive(Debug, Clone, Copy)]
-pub enum CompOrder {
-    FtoS,
-    StoF,
+rotary_enum! {
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum CompType {
+        Digital => "Digital",
+        Eleven76 => "1176",
+        LA2A => "LA2A",
+        Distressor => "Distrsr",
+        LA3A => "LA3A",
+        VariMu => "VariMu",
+    }
 }
 
-#[derive(Debug, Clone, Copy)]
-pub enum CompType {
-    Digital,
+rotary_enum! {
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum EqBypass {
+        IN => "EqIN",
+        OUT => "EqOUT",
+    }
 }
 
-#[derive(Debug, Clone, Copy)]
-pub enum BypassMode {
-    Engaged,
-    Bypassed,
+rotary_enum! {
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum CompBypass {
+        IN => "CompIN",
+        OUT => "CompOUT",
+    }
 }
 
-#[derive(Debug, Clone, Copy)]
-pub enum SaturationType {
-    Console,
+rotary_enum! {
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Cmp2Bypass {
+        Engaged => "Cmp2IN",
+        Bypassed => "Cmp2OUT",
+    }
 }
 
-#[derive(Debug, Clone, Copy)]
+rotary_enum! {
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum SaturationBypass {
+        IN => "SatIN",
+        OUT => "SatOUT",
+    }
+}
+
+rotary_enum! {
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum SaturationType {
+        Console => "Console",
+        Tape => "Tape",
+        Decapitator => "Decap",
+        BitCrush => "BitCrsh",
+    }
+}
+
+/// Represents messages sent between the router and channel strip widgets (which define the UI)
+#[derive(Debug, Clone, EnumFrom, TryExtract)]
 pub enum ChannelStripMsg {
+    // Routeable messages
+    #[enum_from]
+    #[try_extract]
+    Comp(BoundParam<CompMsg>),
+    #[enum_from]
+    #[try_extract]
+    Saturation(BoundParam<SaturationMsg>),
+    #[enum_from]
+    #[try_extract]
+    Gain(BoundParam<GainMsg>),
+    #[enum_from]
+    #[try_extract]
+    Trim(BoundParam<TrimMsg>),
+
+    #[enum_from]
+    #[try_extract]
+    SlickEq(BoundParam<tdrvos_slick_eqge_vst::Param>),
+
+    // Non-routeable messags
     EnableEq,
     DisableEq,
-    EnableComp1,
+    EnableComp1(CompType),
     DisableComp1,
-    EnableComp2,
+    EnableComp2(CompType),
     DisableComp2,
-    EnableSaturation,
+    EnableSaturation(SaturationType),
     DisableSaturation,
     EnableGain,
     DisableGain,
@@ -87,292 +211,876 @@ pub enum ChannelStripMsg {
     // InstantiateGain(GainFx)
     // InstantiateTrim(TrimRx)
     // InstantiateInterface(Interface)
-    HpfFreq(f32),
-    HpfSlope(f32),
-    EqType(EqType),
-    LowFreq(f32),
-    LowQ(f32),
-    LowSlope(f32),
-    LowBandMode(BandMode),
-    LowGain(f32),
-    LmFreq(f32),
-    LmQ(f32),
-    LmGain(f32),
-    HmFreq(f32),
-    HmQ(f32),
-    HmGain(f32),
-    HighFreq(f32),
-    HighQ(f32),
-    HighSlope(f32),
-    HighBandMode(BandMode),
-    HighGain(f32),
-    HighSidesGain(f32),
     EqPos(EqPosition),
     CompOrder(CompOrder),
-    EqBypass(BypassMode),
-    CompThresh(f32),
-    CompScFilter(f32),
-    Comp2Thresh(f32),
-    Comp2ScFilter(f32),
-    CompRatio(f32),
-    CompAttack(f32),
-    Comp2Ratio(f32),
-    Comp2Attack(f32),
-    CompMakeup(f32),
-    CompRelease(f32),
-    Comp2Makeup(f32),
-    Comp2Release(f32),
+    EqBypass(EqBypass),
     CompType(CompType),
     Comp2Type(CompType),
-    CompBypass(BypassMode),
-    Comp2Bypass(BypassMode),
-    Saturation(f32),
+    CompBypass(CompBypass),
+    Comp2Bypass(Cmp2Bypass),
     SaturationType(SaturationType),
-    SaturationBypass(BypassMode),
-    Gain(f32),
-    Trim(f32),
+    SaturationBypass(SaturationBypass),
     InterfaceGain(f32),
+}
+
+impl From<tdrvos_slick_eqge_vst::Param> for ChannelStripMsg {
+    fn from(p: tdrvos_slick_eqge_vst::Param) -> Self {
+        ChannelStripMsg::from(BoundParam::raw_only(p))
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum RoutableMsg {
+    SlickEq(BoundParam<tdrvos_slick_eqge_vst::Param>),
+    Comp(BoundParam<CompMsg>),
+    Saturation(BoundParam<SaturationMsg>),
+    Gain(BoundParam<GainMsg>),
+    Trim(BoundParam<TrimMsg>),
+}
+
+#[derive(Debug)]
+pub enum RouteConvertError {
+    NotRoutable(ChannelStripMsg),
+}
+
+impl TryFrom<ChannelStripMsg> for RoutableMsg {
+    type Error = RouteConvertError;
+
+    fn try_from(msg: ChannelStripMsg) -> Result<Self, Self::Error> {
+        match msg {
+            ChannelStripMsg::SlickEq(v) => Ok(RoutableMsg::SlickEq(v)),
+            ChannelStripMsg::Comp(v) => Ok(RoutableMsg::Comp(v)),
+            ChannelStripMsg::Saturation(v) => Ok(RoutableMsg::Saturation(v)),
+            ChannelStripMsg::Gain(v) => Ok(RoutableMsg::Gain(v)),
+            ChannelStripMsg::Trim(v) => Ok(RoutableMsg::Trim(v)),
+            other => Err(RouteConvertError::NotRoutable(other)),
+        }
+    }
+}
+impl From<RoutableMsg> for ChannelStripMsg {
+    fn from(value: RoutableMsg) -> Self {
+        match value {
+            RoutableMsg::SlickEq(m) => ChannelStripMsg::SlickEq(m),
+            RoutableMsg::Comp(m) => ChannelStripMsg::Comp(m),
+            RoutableMsg::Saturation(m) => ChannelStripMsg::Saturation(m),
+            RoutableMsg::Gain(m) => ChannelStripMsg::Gain(m),
+            RoutableMsg::Trim(m) => ChannelStripMsg::Trim(m),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum CompMsg {
+    CompOrder(CompOrder),
+    CompBypass(CompBypass),
+    CompThresh(f32),
+    CompScFilter(f32),
+    CompRatio(f32),
+    CompAttack(f32),
+    CompMakeup(f32),
+    CompRelease(f32),
+    CompType(CompType),
+
+    Comp2Bypass(Cmp2Bypass),
+    Comp2Thresh(f32),
+    Comp2ScFilter(f32),
+    Comp2Ratio(f32),
+    Comp2Attack(f32),
+    Comp2Makeup(f32),
+    Comp2Release(f32),
+    Comp2Type(CompType),
+}
+
+impl From<CompMsg> for ChannelStripMsg {
+    fn from(param: CompMsg) -> Self {
+        Self::Comp(BoundParam::raw_only(param))
+    }
+}
+
+#[derive(Debug, Clone)]
+pub enum CompMsgFormatted {
+    CompThresh(String),
+    CompScFilter(String),
+    CompRatio(String),
+    CompAttack(String),
+    CompMakeup(String),
+    CompRelease(String),
+
+    Comp2Thresh(String),
+    Comp2ScFilter(String),
+    Comp2Ratio(String),
+    Comp2Attack(String),
+    Comp2Makeup(String),
+    Comp2Release(String),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum SaturationMsg {
+    Saturation(f32),
+}
+
+impl From<SaturationMsg> for ChannelStripMsg {
+    fn from(param: SaturationMsg) -> Self {
+        Self::Saturation(BoundParam::raw_only(param))
+    }
+}
+
+#[derive(Debug, Clone)]
+pub enum SaturationMsgFormatted {
+    Saturation(String),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum GainMsg {
+    Gain(f32),
+}
+
+impl From<GainMsg> for ChannelStripMsg {
+    fn from(param: GainMsg) -> Self {
+        Self::Gain(BoundParam::raw_only(param))
+    }
+}
+
+#[derive(Debug, Clone)]
+pub enum GainMsgFormatted {
+    Gain(String),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum TrimMsg {
+    Trim(f32),
+}
+
+impl From<TrimMsg> for ChannelStripMsg {
+    fn from(param: TrimMsg) -> Self {
+        Self::Trim(BoundParam::raw_only(param))
+    }
+}
+
+#[derive(Debug, Clone)]
+pub enum TrimMsgFormatted {
+    Trim(String),
+}
+
+// Architecture:
+//
+// ChannelStripRouter translates between (1) ChannelStripMsgs from ChannelStripMode and the widgets that make it up and (2) TrackMsgs, which set things in Reaper.
+//
+// Translation is mediated through adapters, which wrap autogenerated code exposing the parameters of all the Reaper VST/AU plugins we support.
+// In some cases, the adapter is a simple 1:1 translation, while in other cases there is more complex logic.
+//
+// FxCategory bounds the set of ChannelStripMsg a given FX adapter is expected to handle.
+//
+// Slots map to a specific widget in ChannelStripMode. Each Slot has a certain FxCategory it
+// accepts. Some slots (e.g. Comp1 and Comp2) accept the same FxCategory.
+//
+// SlotRole is an enum giving an identity to the given slot
+//
+// The mapping of FxCategories to Slots is known at compile time.
+//
+// The actual FX plugin mapped to a given slot changes at runtime depending on the FX chain on the
+// track in Reaper. The Router needs to keep track of which plugins are active and which of the
+// active plugins are mapped to which slots.
+//
+// Handling multiple possible plugins in the Slots is still TBD. Most likely, we will track up to N plugins of a given FxCategory, and toggle between the active
+// instance with EqType, Comp1Type, Comp2Type, etc. messages. Beyond the N we support, we'll probably start
+// removing plugins from the chain with a LRU policy.
+
+// Specifies which kind of adapter is fit to serve a given ChannelStripMsg
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FxCategory {
+    Eq,
+    Comp,
+    Saturation,
+    Gain,
+    Trim,
+    // InterfaceGain,
 }
 
 #[derive(Debug, Clone, Copy)]
 pub enum TranslationErr {
     Dummy,
+    InvalidFxIndex(i32),
+    UnknownFxIndex(Uuid),
 }
 
 // ----
-//
+// These structs define actual routing logic
 // ----
 
-struct FXParamIdent {
-    fx_index: i32,
-    param_index: i32,
+/// Enumerates the different slots in the channel strip. Each slot has a specific role and accepts certain FxCategories.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SlotRole {
+    Eq,
+    Comp1,
+    Comp2,
+    Saturation,
+    Gain,
+    Trim,
+}
+
+/// Specifies which slot a given FxCategory can be routed to. This is used to determine which slots are compatible with which FX adapters.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct SlotSpec {
+    role: SlotRole,
+    accepts: &'static [FxCategory],
+}
+
+#[derive(Clone, Copy)]
+struct FxSpec {
+    id: FxId,
+    ui_type: FxUi,
+    categories: &'static [FxCategory],
+    adapter: &'static dyn FxAdapterDyn,
+}
+
+/// Known at compile-time, doesn't change at runtime.
+struct RoutingRegistry {
+    pub by_fx_id: HashMap<FxId, &'static FxSpec>,
+    pub fx_to_slots: HashMap<FxId, Vec<SlotRole>>, // derived
+    pub name_to_fx_id: HashMap<String, FxId>,      // derived
+}
+
+impl RoutingRegistry {
+    pub fn new() -> Self {
+        let slots: &'static [SlotSpec] = &[
+            SlotSpec {
+                role: SlotRole::Eq,
+                accepts: &[FxCategory::Eq],
+            },
+            SlotSpec {
+                role: SlotRole::Comp1,
+                accepts: &[FxCategory::Comp],
+            },
+            SlotSpec {
+                role: SlotRole::Comp2,
+                accepts: &[FxCategory::Comp],
+            },
+            SlotSpec {
+                role: SlotRole::Saturation,
+                accepts: &[FxCategory::Saturation],
+            },
+            SlotSpec {
+                role: SlotRole::Gain,
+                accepts: &[FxCategory::Gain],
+            },
+        ];
+
+        let fx_specs: &'static [FxSpec] = &[
+            // FxSpec {
+            //     id: FxId::ReaEQ,
+            //     ui_type: FxUi::Eq(EqType::Digital),
+            //     categories: &[FxCategory::Eq],
+            //     adapter: &ReaEqAdapter {},
+            // },
+            // FxSpec {
+            //     id: FxId::TDRVOSSlickEQ_AU,
+            //     ui_type: FxUi::Eq(EqType::SSL),
+            //     categories: &[FxCategory::Eq],
+            //     adapter: &TdrvosSlickEqAdapter {},
+            // },
+            FxSpec {
+                id: FxId::TDRVOSSlickEQ_VST,
+                ui_type: FxUi::Eq,
+                categories: &[FxCategory::Eq],
+                adapter: &tdrvos_slick_eqge_vst::Adapter {},
+            },
+            FxSpec {
+                id: FxId::TDRMolotok_AU,
+                ui_type: FxUi::Comp(CompType::Eleven76),
+                categories: &[FxCategory::Comp],
+                adapter: &TdrMolotokAdapter {},
+            },
+        ];
+
+        let by_fx_id = fx_specs
+            .iter()
+            .map(|spec| (spec.id, spec))
+            .collect::<HashMap<_, _>>();
+
+        let mut fx_to_slots = HashMap::new();
+        for spec in fx_specs.iter() {
+            for slot in slots.iter() {
+                if spec.categories.iter().any(|cat| slot.accepts.contains(cat)) {
+                    fx_to_slots
+                        .entry(spec.id)
+                        .or_insert_with(Vec::new)
+                        .push(slot.role);
+                }
+            }
+        }
+
+        let mut name_to_fx_id = HashMap::new();
+        for spec in fx_specs.iter() {
+            for name in spec.adapter.fx_names() {
+                name_to_fx_id.insert(name.to_string(), spec.id);
+            }
+        }
+
+        RoutingRegistry {
+            by_fx_id,
+            fx_to_slots,
+            name_to_fx_id,
+        }
+    }
+
+    fn get_spec_by_name(&self, name: &str) -> Option<&FxSpec> {
+        self.name_to_fx_id
+            .get(name)
+            .and_then(|fx_id| self.by_fx_id.get(fx_id).copied())
+    }
+}
+
+// TODO: might need to keep one cache by guid and another by position to resolve in the case we
+// haven't gotten the GUID yet - only do this if we realize it's actually necessary for robustness
+//
+// NOTE: as of 8/22, we no longer believe this is necessary but we could be wrong
+
+#[derive(Copy, Clone)]
+struct FxInstanceRef {
+    fx_id: FxId,
+    guid: Uuid,
+}
+
+struct SlotBinding {
+    role: SlotRole,
+    active_instance: Option<FxInstanceRef>,
+    owned_instances: Vec<FxInstanceRef>,
+}
+
+impl Default for SlotBinding {
+    fn default() -> Self {
+        SlotBinding {
+            role: SlotRole::Eq,
+            active_instance: None,
+            owned_instances: Vec::new(),
+        }
+    }
+}
+
+/// The set of slots we implement, mapping to the widgets in ChannelStripMode
+struct Slots {
+    eq: SlotBinding,
+    comp1: SlotBinding,
+    comp2: SlotBinding,
+    saturation: SlotBinding,
+    gain: SlotBinding,
+    trim: SlotBinding,
+}
+
+impl Slots {
+    fn new() -> Self {
+        Slots {
+            eq: SlotBinding {
+                role: SlotRole::Eq,
+                ..Default::default()
+            },
+            comp1: SlotBinding {
+                role: SlotRole::Comp1,
+                ..Default::default()
+            },
+            comp2: SlotBinding {
+                role: SlotRole::Comp2,
+                ..Default::default()
+            },
+            saturation: SlotBinding {
+                role: SlotRole::Saturation,
+                ..Default::default()
+            },
+            gain: SlotBinding {
+                role: SlotRole::Gain,
+                ..Default::default()
+            },
+            trim: SlotBinding {
+                role: SlotRole::Trim,
+                ..Default::default()
+            },
+        }
+    }
+
+    fn get(&self, role: SlotRole) -> &SlotBinding {
+        match role {
+            SlotRole::Eq => &self.eq,
+            SlotRole::Comp1 => &self.comp1,
+            SlotRole::Comp2 => &self.comp2,
+            SlotRole::Saturation => &self.saturation,
+            SlotRole::Gain => &self.gain,
+            SlotRole::Trim => &self.trim,
+        }
+    }
+
+    fn get_mut(&mut self, role: SlotRole) -> &mut SlotBinding {
+        match role {
+            SlotRole::Eq => &mut self.eq,
+            SlotRole::Comp1 => &mut self.comp1,
+            SlotRole::Comp2 => &mut self.comp2,
+            SlotRole::Saturation => &mut self.saturation,
+            SlotRole::Gain => &mut self.gain,
+            SlotRole::Trim => &mut self.trim,
+        }
+    }
+
+    fn iter(&self) -> impl Iterator<Item = &SlotBinding> {
+        [
+            &self.eq,
+            &self.comp1,
+            &self.comp2,
+            &self.saturation,
+            &self.gain,
+            &self.trim,
+        ]
+        .into_iter()
+    }
+
+    fn iter_mut(&mut self) -> impl Iterator<Item = &mut SlotBinding> {
+        [
+            &mut self.eq,
+            &mut self.comp1,
+            &mut self.comp2,
+            &mut self.saturation,
+            &mut self.gain,
+            &mut self.trim,
+        ]
+        .into_iter()
+    }
 }
 
 /// Maps named, high-level channel strip concepts to their respective parameters
 ///
 /// NOTE: we have one of these *PER TRACK*
-///
-/// TODO: the hard part will be getting this to update dynamically based on the actual FX chain on the track
 pub struct ChannelStripRouter {
-    mux: Mutex<()>,
+    // This applies to a single track
     track_guid: Uuid,
-    plugin_names_by_index: Vec<String>,
-    plugins_by_index: Vec<fx::FX>,
-    hp_filter: Option<FXParamIdent>,
-    hp_slope: Option<FXParamIdent>,
-    low_freq: Option<FXParamIdent>,
-    low_q: Option<FXParamIdent>,
-    low_slope: Option<FXParamIdent>,
-    /// Chooses between bell and shelf for low band
-    low_bell_shelf: Option<FXParamIdent>,
-    low_gain: Option<FXParamIdent>,
-    lm_freq: Option<FXParamIdent>,
-    lm_q: Option<FXParamIdent>,
-    lm_gain: Option<FXParamIdent>,
-    hm_freq: Option<FXParamIdent>,
-    hm_q: Option<FXParamIdent>,
-    hm_gain: Option<FXParamIdent>,
-    high_freq: Option<FXParamIdent>,
-    high_q: Option<FXParamIdent>,
-    high_slope: Option<FXParamIdent>,
-    /// Chooses between bell and shelf for high band
-    high_bell_shelf: Option<FXParamIdent>,
-    high_gain: Option<FXParamIdent>,
-    /// Gain for the "sides" channel in a mid-side EQ (if applicable)
-    high_sides_gain: Option<FXParamIdent>,
-    /// Toggles between various EQ plugins
-    eq_type: Option<FXParamIdent>,
-    eq_bypass: Option<FXParamIdent>,
-    /// EQ before or after comprssion
-    // eq_position: Option<FXParamIdent>,
-    comp1_thresh: Option<FXParamIdent>,
-    comp1_sc_filter: Option<FXParamIdent>,
-    comp1_ratio: Option<FXParamIdent>,
-    comp1_attack: Option<FXParamIdent>,
-    comp1_release: Option<FXParamIdent>,
-    comp1_makeup: Option<FXParamIdent>,
-    /// Toggles between various compressor plugins
-    comp1_type: Option<FXParamIdent>,
-    comp1_bypass: Option<FXParamIdent>,
-    comp2_thresh: Option<FXParamIdent>,
-    comp2_sc_filter: Option<FXParamIdent>,
-    comp2_ratio: Option<FXParamIdent>,
-    comp2_attack: Option<FXParamIdent>,
-    comp2_release: Option<FXParamIdent>,
-    comp2_makeup: Option<FXParamIdent>,
-    /// Toggles between various compressor plugins
-    comp2_type: Option<FXParamIdent>,
-    comp2_bypass: Option<FXParamIdent>,
-    /// Comp 1 -> Comp 2 or Comp 2 -> Comp 1
-    // comp_position: Option<FXParamIdent>,
-    saturation: Option<FXParamIdent>,
-    saturation_bypass: Option<FXParamIdent>,
-    /// Toggles between various saturation plugins
-    saturation_type: Option<FXParamIdent>,
-    gain: Option<FXParamIdent>,
-    /// Toggles between various gain plugins (e.g. preamp models)
-    gain_type: Option<FXParamIdent>,
-    /// Only active if the track is armed
-    interface_gain: Option<FXParamIdent>,
+
+    routing_registry: RoutingRegistry,
+
+    // Keeps track of which FX plugin is mapped to each slot
+    slots: Slots,
+    // All plugins on the track, regardless of whether they are currently mapped to a slot or not.
+    plugins: PluginCatalog,
 }
 
 impl ChannelStripRouter {
     pub fn new(track_guid: Uuid) -> Self {
         ChannelStripRouter {
-            mux: Mutex::new(()),
             track_guid,
-            plugins_by_index: Vec::new(),
-            plugin_names_by_index: Vec::new(),
-            hp_filter: None,
-            hp_slope: None,
-            low_freq: None,
-            low_q: None,
-            low_slope: None,
-            low_bell_shelf: None,
-            low_gain: None,
-            lm_freq: None,
-            lm_q: None,
-            lm_gain: None,
-            hm_freq: None,
-            hm_q: None,
-            hm_gain: None,
-            high_freq: None,
-            high_q: None,
-            high_slope: None,
-            high_bell_shelf: None,
-            high_gain: None,
-            high_sides_gain: None,
-            eq_type: None,
-            eq_bypass: None,
-            comp1_thresh: None,
-            comp1_sc_filter: None,
-            comp1_ratio: None,
-            comp1_attack: None,
-            comp1_release: None,
-            comp1_makeup: None,
-            comp1_type: None,
-            comp1_bypass: None,
-            comp2_thresh: None,
-            comp2_sc_filter: None,
-            comp2_ratio: None,
-            comp2_attack: None,
-            comp2_release: None,
-            comp2_makeup: None,
-            comp2_type: None,
-            comp2_bypass: None,
-            saturation: None,
-            saturation_bypass: None,
-            saturation_type: None,
-            gain: None,
-            gain_type: None,
-            interface_gain: None,
+            routing_registry: RoutingRegistry::new(),
+            slots: Slots::new(),
+            plugins: PluginCatalog::new(),
         }
     }
-
-    pub fn update_plugin_state(&mut self, plugin_index: i32, plugin_name: &str) {
-        let _lock = self.mux.lock().unwrap();
-        if (plugin_index as usize) >= self.plugin_names_by_index.len() {
-            self.plugin_names_by_index
-                .resize((plugin_index + 1) as usize, String::new());
-        }
-        self.plugin_names_by_index[plugin_index as usize] = plugin_name.to_string();
-    }
-
-    fn update_mapping_locked(&mut self) {}
 
     pub fn translate_message_from_upstream(
-        &self,
+        &mut self,
         msg: track::DataMsg,
     ) -> Result<Vec<ChannelStripMsg>, TranslationErr> {
         match msg {
+            track::DataMsg::FXGuid(msg) => {
+                if msg.track_guid == self.track_guid {
+                    self.plugins
+                        .update_plugin_index(msg.fx_guid, msg.fx_index)
+                        .map_err(TranslationErr::InvalidFxIndex)?;
+                }
+                Ok(vec![])
+            }
+            // This is our key message that alerts us of a new plugin
+            track::DataMsg::FXName(msg) => {
+                if msg.track_guid != self.track_guid {
+                    return Ok(vec![]); // not for us
+                }
+                let mut msgs = Vec::new();
+                self.plugins
+                    .update_plugin_state(msg.fx_guid, &msg.name, msg.fx_index)
+                    .map_err(TranslationErr::InvalidFxIndex)?;
+
+                if let Some(fx_id) = self.routing_registry.name_to_fx_id.get(&msg.name)
+                    && let Some(applicable_roles) = self.routing_registry.fx_to_slots.get(fx_id)
+                {
+                    for role in applicable_roles {
+                        let instance = FxInstanceRef {
+                            fx_id: *fx_id,
+                            guid: msg.fx_guid,
+                        };
+
+                        let slot = self.slots.get_mut(*role);
+                        if slot
+                            .owned_instances
+                            .iter()
+                            .any(|owned| owned.guid == instance.guid)
+                        {
+                            continue;
+                        }
+                        // TODO: this just blindly assumes that the next valid FX we get is the
+                        // one we activate. There is also no policy for purging any old owned FX.
+                        // These assumptions are probably faulty and need to be revisited.
+                        slot.owned_instances.push(instance);
+                        slot.active_instance = Some(instance);
+                        match role {
+                            SlotRole::Eq => {
+                                msgs.push(ChannelStripMsg::EnableEq);
+                            }
+                            SlotRole::Comp1 => {
+                                msgs.push(ChannelStripMsg::EnableComp1(CompType::Digital));
+                            }
+                            SlotRole::Comp2 => {
+                                msgs.push(ChannelStripMsg::EnableComp2(CompType::Digital));
+                            }
+                            SlotRole::Saturation => {
+                                msgs.push(ChannelStripMsg::EnableSaturation(
+                                    SaturationType::Console,
+                                ));
+                            }
+                            SlotRole::Gain => msgs.push(ChannelStripMsg::EnableGain),
+                            SlotRole::Trim => msgs.push(ChannelStripMsg::EnableTrim),
+                        }
+                    }
+                }
+                Ok(msgs)
+            }
             track::DataMsg::FXParamValue(msg) => {
-                if let Some(msg) = fx::rea_eq::decode_trackmsg(msg) {
-                    match msg {
-                        fx::rea_eq::Param::FreqLowShelf(val) => {
-                            Ok(vec![ChannelStripMsg::LowFreq(val)])
+                if msg.track_guid != self.track_guid {
+                    return Ok(vec![]); // not for us
+                }
+                let mut msgs: Vec<ChannelStripMsg> = Vec::new();
+                if let Some(fx_guid) = self.plugins.get_fx_guid_from_index(msg.fx_index) {
+                    for slot in self.slots.iter() {
+                        if let Some(active_instance) = &slot.active_instance
+                            && active_instance.guid == fx_guid
+                            && let Some(spec) =
+                                self.routing_registry.by_fx_id.get(&active_instance.fx_id)
+                        {
+                            msgs.extend(
+                                spec.adapter
+                                    .from_track_dyn(&msg)
+                                    .into_iter()
+                                    .map(ChannelStripMsg::from),
+                            );
                         }
-                        fx::rea_eq::Param::GainLowShelf(val) => {
-                            Ok(vec![ChannelStripMsg::LowGain(val)])
+                    }
+                }
+                Ok(msgs)
+            }
+            track::DataMsg::FXEnabled(msg) => {
+                if msg.track_guid != self.track_guid {
+                    return Ok(vec![]); // not for us
+                }
+                self.plugins
+                    .update_plugin_index(msg.fx_guid, msg.fx_index)
+                    .map_err(TranslationErr::InvalidFxIndex)?;
+                let mut msgs = Vec::new();
+                if msg.enabled {
+                    for slot in self.slots.iter_mut() {
+                        for instance in &slot.owned_instances {
+                            if instance.guid == msg.fx_guid {
+                                slot.active_instance = Some(*instance);
+                                if let Some(spec) =
+                                    self.routing_registry.by_fx_id.get(&instance.fx_id)
+                                {
+                                    match spec.ui_type {
+                                        FxUi::Eq => {
+                                            msgs.push(ChannelStripMsg::EnableEq);
+                                        }
+                                        FxUi::Comp(comp_type) => {
+                                            if slot.role == SlotRole::Comp1 {
+                                                msgs.push(ChannelStripMsg::EnableComp1(comp_type));
+                                            } else if slot.role == SlotRole::Comp2 {
+                                                msgs.push(ChannelStripMsg::EnableComp2(comp_type));
+                                            }
+                                        }
+                                        FxUi::Saturation(sat_type) => {
+                                            msgs.push(ChannelStripMsg::EnableSaturation(sat_type));
+                                        }
+                                        FxUi::Gain => {
+                                            msgs.push(ChannelStripMsg::EnableGain);
+                                        }
+                                        _ => {}
+                                    }
+                                }
+                            }
                         }
-                        fx::rea_eq::Param::BWLowShelf(val) => Ok(vec![ChannelStripMsg::LowQ(val)]),
-                        fx::rea_eq::Param::FreqBand2(val) => Ok(vec![ChannelStripMsg::LmFreq(val)]),
-                        fx::rea_eq::Param::GainBand2(val) => Ok(vec![ChannelStripMsg::LmGain(val)]),
-                        fx::rea_eq::Param::BWBand2(val) => Ok(vec![ChannelStripMsg::LmQ(val)]),
-                        fx::rea_eq::Param::FreqBand3(val) => Ok(vec![ChannelStripMsg::HmFreq(val)]),
-                        fx::rea_eq::Param::GainBand3(val) => Ok(vec![ChannelStripMsg::HmGain(val)]),
-                        fx::rea_eq::Param::BWBand3(val) => Ok(vec![ChannelStripMsg::HmQ(val)]),
-                        fx::rea_eq::Param::FreqHighShelf4(val) => {
-                            Ok(vec![ChannelStripMsg::HighFreq(val)])
-                        }
-                        fx::rea_eq::Param::GainHighShelf4(val) => {
-                            Ok(vec![ChannelStripMsg::HighGain(val)])
-                        }
-                        fx::rea_eq::Param::BWHighShelf4(val) => {
-                            Ok(vec![ChannelStripMsg::HighQ(val)])
-                        }
-                        _ => Ok(vec![]),
                     }
                 } else {
-                    Ok(vec![])
+                    for slot in self.slots.iter_mut() {
+                        if let Some(active_instance) = slot.active_instance
+                            && active_instance.guid == msg.fx_guid
+                        {
+                            slot.active_instance = None;
+                            match slot.role {
+                                SlotRole::Eq => msgs.push(ChannelStripMsg::DisableEq),
+                                SlotRole::Comp1 => {
+                                    msgs.push(ChannelStripMsg::DisableComp1);
+                                }
+                                SlotRole::Comp2 => {
+                                    msgs.push(ChannelStripMsg::DisableComp2);
+                                }
+                                SlotRole::Saturation => {
+                                    msgs.push(ChannelStripMsg::DisableSaturation);
+                                }
+                                SlotRole::Gain => {
+                                    msgs.push(ChannelStripMsg::DisableGain);
+                                }
+                                SlotRole::Trim => {
+                                    msgs.push(ChannelStripMsg::DisableTrim);
+                                }
+                            }
+                        }
+                    }
                 }
+                Ok(msgs)
+            }
+            track::DataMsg::FXDeleted(msg) => {
+                self.plugins.delete_by_guid(msg.fx_guid);
+                self.slots.iter_mut().for_each(|slot| {
+                    slot.owned_instances.retain(|inst| inst.guid != msg.fx_guid);
+                    if let Some(active_instance) = slot.active_instance
+                        && active_instance.guid == msg.fx_guid
+                    {
+                        slot.active_instance = None;
+                    }
+                });
+                Ok(vec![])
             }
             _ => Ok(vec![]),
         }
     }
 
-    fn get_first_fx_index(&self, needle: fx::FX) -> Option<i32> {
-        self.plugins_by_index
-            .iter()
-            .position(|haystack| *haystack == needle)
-            .map(|index| index as i32)
+    fn translate_slot(
+        &self,
+        msg: RoutableMsg,
+        slot_role: SlotRole,
+    ) -> Result<Vec<track::TrackMsg>, TranslationErr> {
+        let Some(active_instance) = &self.slots.get(slot_role).active_instance else {
+            return Ok(vec![]);
+        };
+        let index = self
+            .plugins
+            .get_index_from_fx_guid(active_instance.guid)
+            .ok_or(TranslationErr::UnknownFxIndex(active_instance.guid))?;
+        if let Some(spec) = self.routing_registry.by_fx_id.get(&active_instance.fx_id) {
+            return Ok(spec.adapter.to_track_dyn(self.track_guid, index, msg));
+        }
+        Ok(vec![])
     }
 
     pub fn translate_message_from_downstream(
-        &self,
+        &mut self,
         msg: ChannelStripMsg,
     ) -> Result<Vec<track::TrackMsg>, TranslationErr> {
+        let mut msgs = Vec::new();
         match msg {
-            ChannelStripMsg::LowFreq(val) => match self.get_first_fx_index(fx::FX::ReaEQ) {
-                Some(fx_index) => Ok(vec![fx::rea_eq::encode_trackmsg(
-                    self.track_guid,
-                    fx_index,
-                    fx::rea_eq::Param::FreqLowShelf(val),
-                )]),
-                None => Ok(vec![]),
-            },
-            ChannelStripMsg::LowGain(val) => match self.get_first_fx_index(fx::FX::ReaEQ) {
-                Some(fx_index) => Ok(vec![fx::rea_eq::encode_trackmsg(
-                    self.track_guid,
-                    fx_index,
-                    fx::rea_eq::Param::GainLowShelf(val),
-                )]),
-                None => Ok(vec![]),
-            },
-            ChannelStripMsg::LowQ(val) => match self.get_first_fx_index(fx::FX::ReaEQ) {
-                Some(fx_index) => Ok(vec![fx::rea_eq::encode_trackmsg(
-                    self.track_guid,
-                    fx_index,
-                    fx::rea_eq::Param::BWLowShelf(val),
-                )]),
-                None => Ok(vec![]),
-            },
-            ChannelStripMsg::LmFreq(val) => match self.get_first_fx_index(fx::FX::ReaEQ) {
-                Some(fx_index) => Ok(vec![fx::rea_eq::encode_trackmsg(
-                    self.track_guid,
-                    fx_index,
-                    fx::rea_eq::Param::FreqBand2(val),
-                )]),
-                None => Ok(vec![]),
-            },
-            ChannelStripMsg::LmGain(val) => match self.get_first_fx_index(fx::FX::ReaEQ) {
-                Some(fx_index) => Ok(vec![fx::rea_eq::encode_trackmsg(
-                    self.track_guid,
-                    fx_index,
-                    fx::rea_eq::Param::GainBand2(val),
-                )]),
-                None => Ok(vec![]),
-            },
-            _ => Ok(vec![]),
+            ChannelStripMsg::EnableEq => {
+                let fx_id = FxId::TDRVOSSlickEQGE_VST;
+                // If we already have an owned instance of the requested eq_type, switch to that.
+                let old_fx_guid = self.slots.eq.active_instance.map(|inst| inst.guid);
+                match self
+                    .slots
+                    .get(SlotRole::Eq)
+                    .owned_instances
+                    .iter()
+                    .copied()
+                    .find(|instance| instance.fx_id == fx_id)
+                {
+                    Some(new_instance) => {
+                        let new_index = self
+                            .plugins
+                            .get_index_from_fx_guid(new_instance.guid)
+                            .ok_or(TranslationErr::UnknownFxIndex(new_instance.guid))?;
+                        // Disable the previously active plugin if there was one
+                        if let Some(old_fx_guid) = old_fx_guid {
+                            msgs.push(
+                                track::FXEnabled {
+                                    track_guid: self.track_guid,
+                                    fx_index: self
+                                        .plugins
+                                        .get_index_from_fx_guid(old_fx_guid)
+                                        .ok_or(TranslationErr::UnknownFxIndex(old_fx_guid))?,
+                                    enabled: false,
+                                    fx_guid: old_fx_guid,
+                                }
+                                .into(),
+                            );
+                        }
+                        // Enable the owned instance we are switching to
+                        msgs.push(
+                            track::FXEnabled {
+                                track_guid: self.track_guid,
+                                fx_index: new_index,
+                                enabled: true,
+                                fx_guid: new_instance.guid,
+                            }
+                            .into(),
+                        );
+                        self.slots.eq.active_instance = Some(new_instance);
+                    }
+                    // If we don't have an owned instance of the requested eq_type, instantiate a new one.
+                    None => {
+                        if let Some(spec) = self.routing_registry.by_fx_id.get(&fx_id) {
+                            msgs.push(
+                                track::InstantiateFX {
+                                    track_guid: self.track_guid,
+                                    fx_index: 0, // TODO: determine the correct index
+                                    fx_name: spec.adapter.fx_names()[0].to_string(),
+                                }
+                                .into(),
+                            );
+                        };
+                    }
+                }
+            }
+            ChannelStripMsg::DisableEq => {
+                if let Some(instance) = self.slots.eq.active_instance {
+                    msgs.push(
+                        // track::FXDeleted {
+                        //     fx_guid: instance.guid,
+                        // }
+                        // .into(),
+                        track::FXEnabled {
+                            track_guid: self.track_guid,
+                            fx_index: self
+                                .plugins
+                                .get_index_from_fx_guid(instance.guid)
+                                .ok_or(TranslationErr::UnknownFxIndex(instance.guid))?,
+                            enabled: false,
+                            fx_guid: instance.guid,
+                        }
+                        .into(),
+                    );
+                }
+                // self.slots.eq.active_instance = None;
+            }
+            ChannelStripMsg::EnableComp1(comp_type) => {
+                let fx_id = match comp_type {
+                    CompType::Digital => FxId::TDRMolotok_AU,
+                    CompType::Eleven76 => FxId::TDRMolotok_AU,
+                    CompType::LA2A => FxId::TDRMolotok_AU,
+                    CompType::Distressor => FxId::TDRMolotok_AU,
+                    CompType::LA3A => FxId::TDRMolotok_AU,
+                    CompType::VariMu => FxId::TDRMolotok_AU,
+                };
+                match self.routing_registry.by_fx_id.get(&fx_id) {
+                    Some(spec) => {
+                        msgs.extend(vec![
+                            track::InstantiateFX {
+                                track_guid: self.track_guid,
+                                fx_index: 0, // TODO: determine the correct index
+                                fx_name: spec.adapter.fx_names()[0].to_string(),
+                            }
+                            .into(),
+                        ]);
+                    }
+                    None => {
+                        println!("No spec found for TDRMolotok_AU");
+                    }
+                }
+            }
+            ChannelStripMsg::DisableComp1 => {
+                if let Some(instance) = self.slots.comp1.active_instance {
+                    msgs.push(
+                        // track::FXDeleted {
+                        //     fx_guid: instance.guid,
+                        // }
+                        // .into(),
+                        track::FXEnabled {
+                            track_guid: self.track_guid,
+                            fx_index: self
+                                .plugins
+                                .get_index_from_fx_guid(instance.guid)
+                                .ok_or(TranslationErr::UnknownFxIndex(instance.guid))?,
+                            enabled: false,
+                            fx_guid: instance.guid,
+                        }
+                        .into(),
+                    );
+                }
+                // self.slots.comp1.active_instance = None;
+            }
+            ChannelStripMsg::EnableComp2(comp_type) => {
+                let fx_id = match comp_type {
+                    CompType::Digital => FxId::TDRMolotok_AU,
+                    CompType::Eleven76 => FxId::TDRMolotok_AU,
+                    CompType::LA2A => FxId::TDRMolotok_AU,
+                    CompType::Distressor => FxId::TDRMolotok_AU,
+                    CompType::LA3A => FxId::TDRMolotok_AU,
+                    CompType::VariMu => FxId::TDRMolotok_AU,
+                };
+                if let Some(spec) = self.routing_registry.by_fx_id.get(&fx_id) {
+                    msgs.extend(vec![
+                        track::InstantiateFX {
+                            track_guid: self.track_guid,
+                            fx_index: 2, // TODO: determine the correct index
+                            fx_name: spec.adapter.fx_names()[0].to_string(),
+                        }
+                        .into(),
+                    ]);
+                };
+            }
+            _ => {}
+        };
+        if let Ok(rmsg) = RoutableMsg::try_from(msg) {
+            match rmsg {
+                RoutableMsg::SlickEq(_) => {
+                    msgs.extend(self.translate_slot(rmsg, SlotRole::Eq)?);
+                }
+                RoutableMsg::Comp(_) => {
+                    msgs.extend(self.translate_slot(rmsg.clone(), SlotRole::Comp1)?);
+                    msgs.extend(self.translate_slot(rmsg, SlotRole::Comp2)?);
+                }
+                RoutableMsg::Saturation(_) => {
+                    msgs.extend(self.translate_slot(rmsg, SlotRole::Saturation)?);
+                }
+                RoutableMsg::Gain(_) => {
+                    msgs.extend(self.translate_slot(rmsg, SlotRole::Gain)?);
+                }
+                RoutableMsg::Trim(_) => {
+                    msgs.extend(self.translate_slot(rmsg, SlotRole::Trim)?);
+                }
+            }
         }
+        Ok(msgs)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unresolved_plugin_index_blocks_parameter_writes_until_fresh_report() {
+        let track_guid = Uuid::new_v4();
+        let selected = Uuid::new_v4();
+        let other = Uuid::new_v4();
+        let mut router = ChannelStripRouter::new(track_guid);
+        let fx_name = tdrvos_slick_eqge_vst::FX_NAME.to_owned();
+        let report = |fx_guid, fx_index, name| {
+            track::DataMsg::FXName(track::FXName {
+                track_guid,
+                fx_index,
+                name,
+                fx_guid,
+            })
+        };
+        let message = || ChannelStripMsg::from(tdrvos_slick_eqge_vst::Param::LOWGain(0.5));
+
+        router
+            .translate_message_from_upstream(report(selected, 0, fx_name.clone()))
+            .unwrap();
+        router
+            .translate_message_from_upstream(track::DataMsg::FXGuid(track::FXGuid {
+                track_guid,
+                fx_index: 0,
+                fx_guid: other,
+            }))
+            .unwrap();
+        assert!(matches!(
+            router.translate_message_from_downstream(message()),
+            Err(TranslationErr::UnknownFxIndex(guid)) if guid == selected
+        ));
+        router
+            .translate_message_from_upstream(report(selected, 1, fx_name))
+            .unwrap();
+        let result = router.translate_message_from_downstream(message()).unwrap();
+        assert!(
+            matches!(&result[..], [track::TrackMsg::FXParamValue(value)] if value.fx_index == 1)
+        );
     }
 }

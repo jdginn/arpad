@@ -7,8 +7,8 @@ use crate::midi::v1m;
 use crate::modes::mode_manager::{
     DownstreamIo, ModeAction, ModeHandler, TransitionRequest, UpstreamIo,
 };
-use crate::track::track;
-use crate::track::track::TrackMsg;
+use crate::track;
+use crate::track::TrackMsg;
 
 #[derive(Clone, Default)]
 pub struct TrackSendInfo {
@@ -117,47 +117,40 @@ impl ModeHandler for ReaperTrackSendsMode {
     fn handle_msg_from_upstream(&mut self, msg: TrackMsg, io: &mut dyn UpstreamIo) -> ModeAction {
         match track::DataMsg::try_from(msg) {
             Ok(msg) => {
+                println!("ReaperTrackSendsMode received msg: {:?}", msg);
+                println!("hw_channel_mapping {:?}", self.hw_assignments);
                 match msg {
                     track::DataMsg::Name(msg) => {
-                        io.send_to_v1m(
-                            v1m::TopScribbleStripLine1TextMsg {
-                                idx: self.find_hw_channel(msg.track_guid).unwrap_or(0) as i32,
-                                text: msg.name.clone(),
-                            }
-                            .into(),
-                        );
-                        io.send_to_v1m(
-                            v1m::BottomScribbleStripLine2TextMsg {
-                                idx: self.find_hw_channel(msg.track_guid).unwrap_or(0) as i32,
-                                text: msg.name,
-                            }
-                            .into(),
-                        );
+                        if let Some(hw_channel) = self.find_hw_channel(msg.track_guid) {
+                            io.send_to_v1m(
+                                v1m::TopScribbleStripLine1TextMsg {
+                                    idx: hw_channel as i32,
+                                    text: msg.name.clone(),
+                                }
+                                .into(),
+                            );
+                            io.send_to_v1m(
+                                v1m::BottomScribbleStripLine2TextMsg {
+                                    idx: hw_channel as i32,
+                                    text: msg.name,
+                                }
+                                .into(),
+                            );
+                        }
                         ModeAction::None
                     }
-                    // If a new track is selected, we need to initiate a mode transition so that we
-                    // are controlling sends for that new track
-                    track::DataMsg::Selected(msg) => {
-                        // FIXME
-                        // - There is some kind of double selection or initiation behavior at least with TrackSendsMode
-                        // - Send naming has an off by one error (should say 2 but says 3)
-                        // - Scribble strip messages are jittery
-                        // - Still some fader jitter to sort through
-                        if msg.track_guid == self.selected_track_guid && msg.selected {
-                            // No change, skip
-                            return ModeAction::None;
-                        }
-                        // TODO: what happens if we deselect the currently selected track? Nothing?
-                        if msg.selected {
-                            self.selected_track_guid = msg.track_guid;
-                            let state = match msg.selected {
-                                true => v1m::LEDState::On,
-                                false => v1m::LEDState::Off,
-                            };
+                    track::DataMsg::RgbColor(msg) => {
+                        println!("Rgb msg {:?}", msg);
+                        println!("hw_channel_mapping {:?}", self.hw_assignments);
+                        if let Some(hw_channel) = self.find_hw_channel(msg.track_guid) {
                             io.send_to_v1m(
-                                v1m::SelectLEDMsg {
-                                    idx: self.find_hw_channel(msg.track_guid).unwrap_or(0) as i32,
-                                    state,
+                                v1m::TopScribbleStripColorMsg {
+                                    idx: hw_channel as i32,
+                                    color: v1m::Color {
+                                        r: msg.r,
+                                        g: msg.g,
+                                        b: msg.b,
+                                    },
                                 }
                                 .into(),
                             );
@@ -171,8 +164,16 @@ impl ModeHandler for ReaperTrackSendsMode {
                             return ModeAction::None;
                         }
 
+                        println!("SendIndex msg: {:?}", msg);
+
+                        println!("msg: {:?}", msg);
+
                         // If the send was previously mapped to a hw_channel, zero that channel
                         if let Some(index) = self.find_hw_channel(msg.send_guid) {
+                            println!(
+                                "Adjusted send index: {}",
+                                msg.send_index - self.channel_offset as i32
+                            );
                             if index as i32 == msg.send_index {
                                 // No change, skip
                                 return ModeAction::None;
@@ -211,6 +212,14 @@ impl ModeHandler for ReaperTrackSendsMode {
                             .entry(msg.send_guid)
                             .or_default()
                             .clone();
+                        println!(
+                            "Setting send index {} to guid {} ",
+                            msg.send_index, msg.send_guid
+                        );
+                        println!(
+                            "Adjusted send index: {}",
+                            msg.send_index - self.channel_offset as i32
+                        );
                         // Send current state to hardware for this send index
                         io.send_to_v1m(
                             v1m::ChannelFaderMsg {
@@ -308,7 +317,7 @@ impl ModeHandler for ReaperTrackSendsMode {
             v1m::UpstreamMsg::InputsPress => {
                 ModeAction::Transition(TransitionRequest::ToReaperChannelStrip {
                     // TODO: is there something smarter to do here?
-                    offset: 1,
+                    offset: 0,
                     selected_track_guid: self.selected_track_guid,
                 })
             }

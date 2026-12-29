@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+bitflags = "2"
 midir = "0.10.1"
 rosc = "0.11.4"
 helgoboss-midi = "0.4.0"
@@ -20,6 +21,8 @@ float-cmp = "0.10.0"
 uuid = { version = "1", features = ["v4"] }
 derive_enum_from = { path = "./derive_enum_from" }
 coalescible_derive = { path = "coalescible_derive" }
+rotary_enum_derive = { path = "rotary_enum_derive" }
+widget_macros = { path = "widget_macros" }
 
 [workspace]
 members = ["tools/reaper_oscgen", "tools/reaper_fxgen"]

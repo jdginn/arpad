@@ -26,10 +26,33 @@ use osc::route_context::{ContextGateBuilder, OscGatedRouterBuilder};
 
 use arpad_rust::midi::v1m;
 use arpad_rust::modes::mode_manager;
-use arpad_rust::track::track;
+use arpad_rust::track;
 
 use crate::shared::Shared;
 use crate::traits::{Bind, Query, Set};
+
+fn fx_delete_gate(
+    reaper: Shared<Reaper>,
+    sender: crossbeam_channel::Sender<track::TrackMsg>,
+) -> ContextGateBuilder<context_kind::Fx> {
+    ContextGateBuilder::<context_kind::Fx>::new()
+        .add_key_route("/fx/{fx_guid}/delete")
+        .with_initialization_callback(move |ctx, _| {
+            let sender = sender.clone();
+            reaper.with_mut(|reaper| {
+                reaper.fx_delete(ctx.fx_guid).bind(move |_| {
+                    if let Err(error) = sender.send(
+                        track::FXDeleted {
+                            fx_guid: ctx.fx_guid,
+                        }
+                        .into(),
+                    ) {
+                        eprintln!("failed to forward FX deletion: {error}");
+                    }
+                });
+            });
+        })
+}
 
 #[derive(Parser)]
 struct Cli {
@@ -111,7 +134,7 @@ fn find_v1m_ports() -> Result<
     }
 }
 
-const HEARTBEAT_TIMEOUT_SEC: u64 = 9; // seconds
+const HEARTBEAT_TIMEOUT_SEC: u64 = 3; // seconds
 const WATCHDOG_TICK_MS: u64 = 500; // milliseconds
 
 struct ConnectionState {
@@ -214,6 +237,10 @@ fn main() {
     };
 
     let mut router = OscGatedRouterBuilder::new(dispatcher)
+        .add_layer(Box::new(fx_delete_gate(
+            reaper.clone(),
+            from_reaper_tx.clone(),
+        )))
         .add_layer({
             let reaper = reaper.clone();
             let a_send = from_reaper_tx.clone();
@@ -222,10 +249,6 @@ fn main() {
                     .add_key_route("/track/{guid}/index")
                     .with_initialization_callback(move |ctx, key_messages| {
                         reaper.with_mut(|reaper| {
-                            println!(
-                                "Binding track context for track guid: {:?} with messages: {:?}",
-                                ctx.track_guid, key_messages
-                            );
                             let track_guid = ctx.track_guid;
                             reaper.track_delete(track_guid).bind({
                                 let a_send = a_send.clone();
@@ -406,12 +429,6 @@ fn main() {
                                             .into(),
                                         )
                                         .unwrap();
-                                    println!(
-                                        "Track {} send {} guid initial value: {:?}",
-                                        track_guid.clone(),
-                                        send_index,
-                                        send_guid
-                                    )
                                 }
                             });
                             // Track Send Volume
@@ -428,12 +445,6 @@ fn main() {
                                             .into(),
                                         )
                                         .unwrap();
-                                    println!(
-                                        "Track {} send {} volume initial value: {:?}",
-                                        track_guid.clone(),
-                                        send_index,
-                                        send_volume
-                                    )
                                 }
                             });
                             // Track Send Pan
@@ -461,7 +472,7 @@ fn main() {
             let a_send = from_reaper_tx.clone();
             Box::new(
                 ContextGateBuilder::<context_kind::TrackFx>::new()
-                    .add_key_route("/track/{guid}/fx/{fx_idx}/guid")
+                    .add_key_route("/track/{guid}/fx/{fx_idx}/name")
                     .with_initialization_callback(move |ctx, key_messages| {
                         let track_guid = ctx.track_guid;
                         let a_send = a_send.clone();
@@ -479,7 +490,7 @@ fn main() {
                                             track::FXGuid {
                                                 track_guid,
                                                 fx_index: ctx.fx_idx,
-                                                guid: fx_guid.guid,
+                                                fx_guid: fx_guid.guid,
                                             }
                                             .into(),
                                         )
@@ -496,12 +507,13 @@ fn main() {
                                                 track_guid,
                                                 fx_index: ctx.fx_idx,
                                                 name: fx_name.name.clone(),
+                                                fx_guid: fx_name.guid.clone(),
                                             }
                                             .into(),
                                         )
                                         .unwrap();
                                     println!(
-                                        "Track {} fx {} name initial value: {:?}",
+                                        "Sent FXName for {} fx {} name initial value: {:?}",
                                         track_guid.clone(),
                                         ctx.fx_idx,
                                         fx_name
@@ -518,6 +530,7 @@ fn main() {
                                                 track_guid,
                                                 fx_index: ctx.fx_idx,
                                                 enabled: fx_enabled.enabled,
+                                                fx_guid: fx_enabled.guid.clone(),
                                             }
                                             .into(),
                                         )
@@ -565,13 +578,6 @@ fn main() {
                                                 .into(),
                                             )
                                             .unwrap();
-                                        println!(
-                                            "Track {} fx {} param {} name initial value: {:?}",
-                                            track_guid.clone(),
-                                            ctx.fx_idx,
-                                            ctx.param_idx,
-                                            fx_param_name
-                                        )
                                     }
                                 });
                             // Track FX Param Value
@@ -587,17 +593,11 @@ fn main() {
                                                     fx_index: ctx.fx_idx,
                                                     param_index: ctx.param_idx,
                                                     value: fx_param_value.value,
+                                                    formatted_value: Some(fx_param_value.formatted),
                                                 }
                                                 .into(),
                                             )
                                             .unwrap();
-                                        println!(
-                                            "Track {} fx {} param {} value initial value: {:?}",
-                                            track_guid.clone(),
-                                            ctx.fx_idx,
-                                            ctx.param_idx,
-                                            fx_param_value
-                                        )
                                     }
                                 });
                             // Track FX Param Min
@@ -702,7 +702,6 @@ fn main() {
     loop {
         select! {
             recv(from_socket_rx) -> msg => {
-                println!("Message from dispatcher: {:?}", msg);
                 match msg {
                     Ok(packet) => {
                         if let OscPacket::Message(ref msg) = packet {
@@ -713,7 +712,6 @@ fn main() {
                                         reaper.all_tracks().query().unwrap();
                                     });
                                 }
-                                println!("Received hello message from Reaper");
                             } else {
                                 router.dispatch_osc(packet);
                             }
@@ -795,6 +793,31 @@ fn main() {
                             };
                         })
                     }
+                    Ok(track::TrackMsg::InstantiateFX(msg)) => {
+                        println!("Instantiating FX {} on track {} at index {}", msg.fx_name, msg.track_guid, msg.fx_index);
+                        reaper.with_mut(|reaper|{
+                            reaper.track_fx_instantiate(msg.track_guid, msg.fx_index).set(generated_osc::TrackFxInstantiateArgs{fx_name: msg.fx_name}).unwrap();
+                        })
+                    }
+                    Ok(track::TrackMsg::FXEnabled(msg)) => {
+                        reaper.with_mut(|reaper|{
+                            reaper.track_fx_enabled(msg.track_guid, msg.fx_index).set(generated_osc::TrackFxEnabledArgs{enabled: msg.enabled, guid: msg.fx_guid}).unwrap();
+                        })
+                    }
+                    Ok(track::TrackMsg::FXDeleted(msg)) => {
+                        reaper.with_mut(|reaper|{
+                            reaper.fx_delete(msg.fx_guid).set(generated_osc::FxDeleteArgs {  }).unwrap();
+                        })
+                    }
+                    Ok(track::TrackMsg::FXParamValue(msg)) => {
+                        reaper.with_mut(|reaper|{
+                            // formatted is read-only
+                            match reaper.track_fx_param_value(msg.track_guid, msg.fx_index, msg.param_index).set(generated_osc::TrackFxParamValueArgs{value: msg.value, formatted: "".to_string()}) {
+                                Ok(_) => {},
+                                Err(e) => println!("Error setting fx param value for track {} fx {} param {}", msg.track_guid, msg.fx_index, msg.param_index),
+                            };
+                        })
+                    }
                     Err(e) => {
                         println!("Error...")
                     }
@@ -802,5 +825,41 @@ fn main() {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use uuid::Uuid;
+
+    #[test]
+    fn fx_delete_osc_notification_reaches_track_manager() {
+        let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let reaper = Shared::new(Reaper::new(Arc::new(socket)));
+        let (sender, receiver) = bounded(4);
+        let dispatcher_reaper = reaper.clone();
+        let dispatcher = move |msg| {
+            dispatcher_reaper.with_mut(|reaper| {
+                dispatch_osc(
+                    reaper,
+                    msg,
+                    |msg| panic!("unhandled: {msg:?}"),
+                    |msg, error| panic!("invalid {msg:?}: {error:?}"),
+                );
+            });
+        };
+        let mut router = OscGatedRouterBuilder::new(dispatcher)
+            .add_layer(Box::new(fx_delete_gate(reaper, sender)))
+            .build()
+            .unwrap();
+        let guid = Uuid::new_v4();
+        router.dispatch_osc(OscPacket::Message(OscMessage {
+            addr: format!("/fx/{guid}/delete"),
+            args: vec![],
+        }));
+        assert!(
+            matches!(receiver.try_recv(), Ok(track::TrackMsg::FXDeleted(msg)) if msg.fx_guid == guid)
+        );
     }
 }

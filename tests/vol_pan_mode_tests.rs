@@ -19,7 +19,7 @@ use arpad_rust::midi::v1m::{
 };
 use arpad_rust::modes::mode_manager::{IoDirect, ModeAction, ModeHandler, TransitionRequest};
 use arpad_rust::modes::reaper_volume_pan_mode::ReaperVolumePanMode;
-use arpad_rust::track::track::{self as track, TrackMsg};
+use arpad_rust::track::{self as track, TrackMsg};
 
 // EPSILON constant for floating-point threshold testing
 const EPSILON: f32 = 0.01;

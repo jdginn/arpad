@@ -1,4 +1,7 @@
-use std::sync::{Arc, Mutex};
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicBool, Ordering},
+};
 use std::thread;
 
 use crossbeam_channel::{Receiver, Sender};
@@ -8,12 +11,15 @@ use midir::{MidiInputPort, MidiOutputConnection};
 use coalescible_derive::{Coalescible, CoalescibleEnum};
 use derive_enum_from::EnumFrom;
 
-use crate::midi::base::{
-    ChannelPressure, ChannelPressureBuilder, ControlChange, ControlChangeBuilder, NoteOff,
-    NoteOffBuilder, NoteOn, NoteOnBuilder, PitchBend, PitchBendBuilder,
-};
 use crate::midi::text::compact_to_7_bytes;
 use crate::midi::{MidiDevice, MidiError};
+use crate::midi::{
+    base::{
+        ChannelPressure, ChannelPressureBuilder, ControlChange, ControlChangeBuilder, NoteOff,
+        NoteOffBuilder, NoteOn, NoteOnBuilder, PitchBend, PitchBendBuilder,
+    },
+    text::truncate_to_7_bytes,
+};
 use crate::modes::mode_manager::Barrier;
 use crate::traits::{Bind, Set};
 
@@ -110,12 +116,7 @@ pub struct EncoderTurnCCW {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub struct EncoderPressMsg {
-    pub idx: i32,
-}
-
-#[derive(Clone, Copy, Debug)]
-pub struct EncoderReleaseMsg {
+pub struct EncoderClickMsg {
     pub idx: i32,
 }
 
@@ -131,9 +132,17 @@ pub struct EncoderRingMsg {
 // Maps a float to an encoder u8
 //
 // u8 encodes setps from to one of 12 values representing positions along the encoder
-pub fn map_to_encoder_ring(x: f32) -> u8 {
+pub fn map_to_encoder_ring_from_center(x: f32) -> u8 {
     let clamped = x.clamp(-1.0, 1.0) as f64;
     ((clamped + 1.0) * 0.5 * 0xb as f64).round() as u8
+}
+
+// Maps a float to an encoder u8
+//
+// u8 encodes setps from to one of 12 values representing positions along the encoder
+pub fn map_to_encoder_ring_from_left(x: f32) -> u8 {
+    let clamped = x.clamp(0.0, 1.0) as f64;
+    ((clamped) * 0xb as f64).round() as u8
 }
 
 /// Val between -1.0 and 1.0
@@ -142,7 +151,7 @@ impl EncoderRingMsg {
         Self {
             idx,
             mode,
-            val: map_to_encoder_ring(val),
+            val: map_to_encoder_ring_from_center(val),
         }
     }
 }
@@ -297,7 +306,21 @@ pub struct TopScribbleStripLine1TextMsg {
 }
 
 #[derive(Clone, Debug, Coalescible)]
+pub struct TopScribbleStripLine1TextMsgRaw {
+    pub idx: i32,
+    #[data]
+    pub text: String,
+}
+
+#[derive(Clone, Debug, Coalescible)]
 pub struct TopScribbleStripLine2TextMsg {
+    pub idx: i32,
+    #[data]
+    pub text: String,
+}
+
+#[derive(Clone, Debug, Coalescible)]
+pub struct TopScribbleStripLine2TextMsgRaw {
     pub idx: i32,
     #[data]
     pub text: String,
@@ -363,8 +386,7 @@ pub enum UpstreamMsg {
     MasterFader(MasterFaderMsg),
     EncoderTurnInc(EncoderTurnCW),
     EncoderTurnDec(EncoderTurnCCW),
-    EncoderPress(EncoderPressMsg),
-    EncoderRelease(EncoderReleaseMsg),
+    EncoderClick(EncoderClickMsg),
     MutePress(MutePress),
     MuteRelease(MuteRelease),
     SoloPress(SoloPress),
@@ -373,6 +395,12 @@ pub enum UpstreamMsg {
     ArmRelease(ArmRelease),
     SelectPress(SelectPress),
     SelectRelease(SelectRelease),
+
+    // Banking
+    BankLeft8,
+    BankRight8,
+    BankLeft1,
+    BankRight1,
 
     // Encoder assign messages
     TrackPress,
@@ -407,12 +435,18 @@ pub enum UpstreamMsg {
     OutputsRelease,
     UserPress,
     UserRelease,
+    ShiftPress,   //TODO: what does this map to?
+    ShiftRelease, //TODO: what does this map to?
+    FlipPress,
+    FlipRelease,
 }
 
 #[derive(Clone, Debug, EnumFrom)]
 pub enum TopScribbleStripMsg {
     Line1Text(TopScribbleStripLine1TextMsg),
+    Line1TextRaw(TopScribbleStripLine1TextMsgRaw),
     Line2Text(TopScribbleStripLine2TextMsg),
+    Line2TextRaw(TopScribbleStripLine2TextMsgRaw),
     BackgroundColor(TopScribbleStripColorMsg),
 }
 
@@ -452,7 +486,11 @@ pub enum DownstreamMsg {
     #[enum_from]
     TopScribbleStripLine1Text(TopScribbleStripLine1TextMsg),
     #[enum_from]
+    TopScribbleStripLine1TextRaw(TopScribbleStripLine1TextMsgRaw),
+    #[enum_from]
     TopScribbleStripLine2Text(TopScribbleStripLine2TextMsg),
+    #[enum_from]
+    TopScribbleStripLine2TextRaw(TopScribbleStripLine2TextMsgRaw),
     #[enum_from]
     TopScribbleStripBackgroundColor(TopScribbleStripColorMsg),
     #[enum_from]
@@ -559,9 +597,9 @@ impl Encoder {
         })
     }
 
-    fn bind_press<F>(&mut self, mut callback: F)
+    fn bind_click<F>(&mut self, mut callback: F)
     where
-        F: FnMut(u8) + 'static + std::marker::Send,
+        F: FnMut(u8) + Send + 'static,
     {
         NoteOnBuilder {
             device: &mut self.base.lock().unwrap(),
@@ -572,23 +610,7 @@ impl Encoder {
         }
         .bind(move |value| {
             callback(value);
-        })
-    }
-
-    fn bind_release<F>(&mut self, mut callback: F)
-    where
-        F: FnMut(u8) + 'static + std::marker::Send,
-    {
-        NoteOffBuilder {
-            device: &mut self.base.lock().unwrap(),
-            spec: NoteOff {
-                channel: 0,
-                key_number: self.click_note,
-            },
-        }
-        .bind(move |value| {
-            callback(value);
-        })
+        });
     }
 
     fn set(&mut self, mode: EncoderRingMode, val: u8) -> Result<(), MidiError> {
@@ -792,8 +814,8 @@ impl Set<MasterMeterMsg> for MasterMeters {
 
 pub struct TopScribbleStrips {
     base: Arc<Mutex<MidiDevice>>,
-    line_1: Vec<String>,
-    line_2: Vec<String>,
+    line_1: Vec<Vec<u8>>,
+    line_2: Vec<Vec<u8>>,
     background_color: Vec<Color>,
 }
 
@@ -803,8 +825,8 @@ impl TopScribbleStrips {
     fn new(base: Arc<Mutex<MidiDevice>>, num_channels: usize) -> Self {
         Self {
             base,
-            line_1: vec![String::new(); num_channels],
-            line_2: vec![String::new(); num_channels],
+            line_1: vec![Vec::new(); num_channels],
+            line_2: vec![Vec::new(); num_channels],
             background_color: vec![Color { r: 0, g: 0, b: 0 }; num_channels],
         }
     }
@@ -818,16 +840,16 @@ impl TopScribbleStrips {
         // strips in one message.
 
         let mut msg_bytes = vec![0xf0, 0x00, 0x00, 0x66, 0x14, 0x12, 0x00];
-        for i in 0..self.line_2.len() {
-            let line2_bytes = compact_to_7_bytes(&self.line_2[i]);
-            // Append line1 and line2 bytes to the message
-            msg_bytes.extend_from_slice(&line2_bytes);
-        }
-        for i in 0..self.line_1.len() {
-            let line1_bytes = compact_to_7_bytes(&self.line_1[i]);
-            // Append line1 and line2 bytes to the message
-            msg_bytes.extend_from_slice(&line1_bytes);
-        }
+        msg_bytes.extend(self.line_2.iter().flat_map(|line| line.clone()));
+        msg_bytes.extend(self.line_1.iter().flat_map(|line| line.clone()));
+        // for i in 0..self.line_2.len() {
+        //     // Append line1 and line2 bytes to the message
+        //     msg_bytes.extend(self.line_2[i].clone());
+        // }
+        // for i in 0..self.line_1.len() {
+        //     // Append line1 and line2 bytes to the message
+        //     msg_bytes.extend(self.line_1[i].clone());
+        // }
         // Finally, append the sysex end byte
         msg_bytes.push(0xf7);
 
@@ -841,7 +863,7 @@ impl TopScribbleStrips {
         // Now we do the same for the background color and line modes, which are sent in a separate message
         let mut msg_bytes = vec![0xf0, 0x00, 0x02, 0x4e, 0x16, 0x14];
         for i in 0..self.line_1.len() {
-            let color = self.background_color[i].scaled(0.7);
+            let color = self.background_color[i].scaled(0.2);
             msg_bytes.push(color.r.clamp(0, 0x7f));
             msg_bytes.push(color.g.clamp(0, 0x7f));
             msg_bytes.push(color.b.clamp(0, 0x7f));
@@ -860,7 +882,15 @@ impl TopScribbleStrips {
 impl Set<TopScribbleStripLine1TextMsg> for TopScribbleStrips {
     type Error = ScribbleStripError;
     fn set(&mut self, value: TopScribbleStripLine1TextMsg) -> Result<(), Self::Error> {
-        self.line_1[value.idx as usize] = value.text;
+        self.line_1[value.idx as usize] = compact_to_7_bytes(&value.text);
+        self.write()
+    }
+}
+
+impl Set<TopScribbleStripLine1TextMsgRaw> for TopScribbleStrips {
+    type Error = ScribbleStripError;
+    fn set(&mut self, value: TopScribbleStripLine1TextMsgRaw) -> Result<(), Self::Error> {
+        self.line_1[value.idx as usize] = truncate_to_7_bytes(&value.text);
         self.write()
     }
 }
@@ -868,7 +898,15 @@ impl Set<TopScribbleStripLine1TextMsg> for TopScribbleStrips {
 impl Set<TopScribbleStripLine2TextMsg> for TopScribbleStrips {
     type Error = ScribbleStripError;
     fn set(&mut self, value: TopScribbleStripLine2TextMsg) -> Result<(), Self::Error> {
-        self.line_2[value.idx as usize] = value.text;
+        self.line_2[value.idx as usize] = compact_to_7_bytes(&value.text);
+        self.write()
+    }
+}
+
+impl Set<TopScribbleStripLine2TextMsgRaw> for TopScribbleStrips {
+    type Error = ScribbleStripError;
+    fn set(&mut self, value: TopScribbleStripLine2TextMsgRaw) -> Result<(), Self::Error> {
+        self.line_2[value.idx as usize] = truncate_to_7_bytes(&value.text);
         self.write()
     }
 }
@@ -887,12 +925,33 @@ impl Set<Vec<TopScribbleStripMsg>> for TopScribbleStrips {
         for msg in value {
             match msg {
                 TopScribbleStripMsg::Line1Text(msg) => {
-                    self.line_1[msg.idx as usize] = msg.text;
+                    if msg.idx > 7 {
+                        continue;
+                    }
+                    self.line_1[msg.idx as usize] = compact_to_7_bytes(&msg.text);
                 }
                 TopScribbleStripMsg::Line2Text(msg) => {
-                    self.line_2[msg.idx as usize] = msg.text;
+                    if msg.idx > 7 {
+                        continue;
+                    }
+                    self.line_2[msg.idx as usize] = compact_to_7_bytes(&msg.text);
+                }
+                TopScribbleStripMsg::Line1TextRaw(msg) => {
+                    if msg.idx > 7 {
+                        continue;
+                    }
+                    self.line_1[msg.idx as usize] = truncate_to_7_bytes(&msg.text);
+                }
+                TopScribbleStripMsg::Line2TextRaw(msg) => {
+                    if msg.idx > 7 {
+                        continue;
+                    }
+                    self.line_2[msg.idx as usize] = truncate_to_7_bytes(&msg.text);
                 }
                 TopScribbleStripMsg::BackgroundColor(msg) => {
+                    if msg.idx > 7 {
+                        continue;
+                    }
                     self.background_color[msg.idx as usize] = msg.color;
                 }
             }
@@ -1407,15 +1466,9 @@ impl V1mBuilder {
                 _ => println!("HERE: Unexpected encoder turn value: {}\n", value),
             });
             let upstream_press = upstream.clone();
-            e.bind_press(move |_value| {
+            e.bind_click(move |_value| {
                 upstream_press
-                    .send(UpstreamMsg::from(EncoderPressMsg { idx: i as i32 }))
-                    .unwrap();
-            });
-            let upstream_release = upstream.clone();
-            e.bind_release(move |_value| {
-                upstream_release
-                    .send(EncoderReleaseMsg { idx: i as i32 }.into())
+                    .send(UpstreamMsg::from(EncoderClickMsg { idx: i as i32 }))
                     .unwrap();
             });
             encoders.push(e);
@@ -1503,6 +1556,27 @@ impl V1mBuilder {
         let bottom_scribbles = BottomScribbleStrips::new(self.main_midi.clone(), self.num_channels);
         let seven_segment_display = SevenSegmentDisplay::new(self.main_midi.clone(), 7);
         let touchscreen = TouchScreen::new(self.config_midi.clone());
+        // Banking
+        let mut b = Button {
+            base: self.main_midi.clone(),
+            channel: Channel::new(0),
+            midi_note: 0x2E,
+        };
+        let upstream_press = upstream.clone();
+        b.bind_press(move |velocity| match velocity {
+            127 => upstream_press.send(UpstreamMsg::BankLeft8).unwrap(),
+            _ => (),
+        });
+        let mut b = Button {
+            base: self.main_midi.clone(),
+            channel: Channel::new(0),
+            midi_note: 0x2F,
+        };
+        let upstream_press = upstream.clone();
+        b.bind_press(move |velocity| match velocity {
+            127 => upstream_press.send(UpstreamMsg::BankRight8).unwrap(),
+            _ => (),
+        });
         // Global view
         let mut b = Button {
             base: self.main_midi.clone(),
@@ -1511,8 +1585,8 @@ impl V1mBuilder {
         };
         let upstream_press = upstream.clone();
         b.bind_press(move |velocity| match velocity {
-            0 => upstream_press.send(UpstreamMsg::GlobalPress).unwrap(),
-            127 => upstream_press.send(UpstreamMsg::GlobalRelease).unwrap(),
+            0 => upstream_press.send(UpstreamMsg::GlobalRelease).unwrap(),
+            127 => upstream_press.send(UpstreamMsg::GlobalPress).unwrap(),
             _ => panic!("Unexpected global button velocity: {}", velocity),
         });
         // MIDITracks view
@@ -1523,9 +1597,33 @@ impl V1mBuilder {
         };
         let upstream_press = upstream.clone();
         b.bind_press(move |velocity| match velocity {
-            0 => upstream_press.send(UpstreamMsg::MIDITracksPress).unwrap(),
-            127 => upstream_press.send(UpstreamMsg::MIDITracksRelease).unwrap(),
+            0 => upstream_press.send(UpstreamMsg::MIDITracksRelease).unwrap(),
+            127 => upstream_press.send(UpstreamMsg::MIDITracksPress).unwrap(),
             _ => panic!("Unexpected MIDITracks button velocity: {}", velocity),
+        });
+        // Inputs view
+        let mut b = Button {
+            base: self.main_midi.clone(),
+            channel: Channel::new(0),
+            midi_note: 63,
+        };
+        let upstream_press = upstream.clone();
+        b.bind_press(move |velocity| match velocity {
+            0 => upstream_press.send(UpstreamMsg::InputsRelease).unwrap(),
+            127 => upstream_press.send(UpstreamMsg::InputsPress).unwrap(),
+            _ => panic!("Unexpected Inputs button velocity: {}", velocity),
+        });
+        // Flip
+        let mut b = Button {
+            base: self.main_midi.clone(),
+            channel: Channel::new(0),
+            midi_note: 0x32,
+        };
+        let upstream_press = upstream.clone();
+        b.bind_press(move |velocity| match velocity {
+            0 => upstream_press.send(UpstreamMsg::FlipRelease).unwrap(),
+            127 => upstream_press.send(UpstreamMsg::FlipPress).unwrap(),
+            _ => panic!("Unexpected Flip button velocity: {}", velocity),
         });
 
         self.main_midi.lock().unwrap().run();
@@ -1678,6 +1776,9 @@ mod tests {
 
     #[test]
     fn test_encoder_center_mode_center_const() {
-        assert_eq!(map_to_encoder_ring(0.0), ENCODER_CENTER_MODE_CENTER);
+        assert_eq!(
+            map_to_encoder_ring_from_center(0.0),
+            ENCODER_CENTER_MODE_CENTER
+        );
     }
 }

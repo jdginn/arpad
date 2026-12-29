@@ -1,0 +1,231 @@
+use clap::{Parser, Subcommand};
+use reaper_fxgen::layout::{self, Diagnostics, Fx, Layout};
+use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+#[derive(Parser)]
+#[command(about = "Generate and validate editable FX widget layouts")]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Refresh generated layouts and validate generated and custom layouts.
+    Generate {
+        source: PathBuf,
+        #[arg(long)]
+        generated_dir: PathBuf,
+        #[arg(long)]
+        custom_dir: PathBuf,
+        #[arg(long, default_value_t = 16)]
+        widgets: usize,
+    },
+    /// Check generated and custom layouts against the source FX dump.
+    Validate {
+        source: PathBuf,
+        #[arg(long)]
+        generated_dir: PathBuf,
+        #[arg(long)]
+        custom_dir: PathBuf,
+    },
+}
+
+fn report(fx: &str, diagnostics: Diagnostics) -> bool {
+    for warning in diagnostics.warnings {
+        eprintln!("warning: {fx}: {warning}");
+    }
+    for error in &diagnostics.errors {
+        eprintln!("error: {fx}: {error}");
+    }
+    diagnostics.errors.is_empty()
+}
+
+fn read_source(path: &Path) -> Result<Vec<Fx>, String> {
+    let data = fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
+    let effects: Vec<Fx> =
+        serde_yaml::from_str(&data).map_err(|error| format!("{}: {error}", path.display()))?;
+    let mut names = HashSet::new();
+    let mut files = HashMap::new();
+    for fx in &effects {
+        if !names.insert(&fx.fx_name) {
+            return Err(format!("duplicate FX name {:?}", fx.fx_name));
+        }
+        if let Some(other) = files.insert(layout::filename(&fx.fx_name), &fx.fx_name) {
+            return Err(format!(
+                "FX names {other:?} and {:?} produce the same layout filename",
+                fx.fx_name
+            ));
+        }
+        let mut param_names = HashSet::new();
+        for param in &fx.params {
+            if !param_names.insert(&param.name) {
+                return Err(format!(
+                    "{}: duplicate parameter name {:?}",
+                    fx.fx_name, param.name
+                ));
+            }
+        }
+    }
+    Ok(effects)
+}
+
+fn read_layout(path: &Path) -> Result<Layout, String> {
+    let data = fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
+    serde_yaml::from_str(&data).map_err(|error| format!("{}: {error}", path.display()))
+}
+
+fn write_generated(path: &Path, layout: &Layout) -> Result<(), String> {
+    let data = serde_yaml::to_string(layout).map_err(|error| error.to_string())?;
+    match fs::symlink_metadata(path) {
+        Ok(metadata) if !metadata.file_type().is_file() => {
+            return Err(format!(
+                "{} is not a regular file; refusing to replace it",
+                path.display()
+            ));
+        }
+        Ok(_) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(format!("{}: {error}", path.display())),
+    }
+    fs::write(path, data).map_err(|error| format!("{}: {error}", path.display()))
+}
+
+fn validate_directory(effects: &[Fx], directory: &Path, required: bool) -> Result<bool, String> {
+    if !directory.is_dir() {
+        if !required && !directory.exists() {
+            return Ok(true);
+        }
+        return Err(format!("{} is not a layout directory", directory.display()));
+    }
+    let expected: HashSet<_> = effects
+        .iter()
+        .map(|fx| layout::filename(&fx.fx_name))
+        .collect();
+    for entry in
+        fs::read_dir(directory).map_err(|error| format!("{}: {error}", directory.display()))?
+    {
+        let entry = entry.map_err(|error| error.to_string())?;
+        if let Some(name) = entry.file_name().to_str() {
+            if name.starts_with("fx_") && name.ends_with(".yaml") && !expected.contains(name) {
+                eprintln!(
+                    "warning: {}: no corresponding FX in source; preserved",
+                    entry.path().display()
+                );
+            }
+        }
+    }
+
+    let mut ok = true;
+    for fx in effects {
+        let path = directory.join(layout::filename(&fx.fx_name));
+        match fs::symlink_metadata(&path) {
+            Ok(_) => match read_layout(&path) {
+                Ok(existing) => ok &= report(&fx.fx_name, layout::validate(&existing, fx)),
+                Err(error) => {
+                    eprintln!("error: {}: {error}", fx.fx_name);
+                    ok = false;
+                }
+            },
+            Err(error) if error.kind() == io::ErrorKind::NotFound && !required => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                eprintln!(
+                    "error: {}: layout {} is missing",
+                    fx.fx_name,
+                    path.display()
+                );
+                ok = false;
+            }
+            Err(error) => {
+                eprintln!("error: {}: {}: {error}", fx.fx_name, path.display());
+                ok = false;
+            }
+        }
+    }
+    Ok(ok)
+}
+
+fn same_directory(first: &Path, second: &Path) -> bool {
+    let first = fs::canonicalize(first).unwrap_or_else(|_| first.to_path_buf());
+    let second = fs::canonicalize(second).unwrap_or_else(|_| second.to_path_buf());
+    first == second
+}
+
+fn run(
+    source: &Path,
+    generated_dir: &Path,
+    custom_dir: &Path,
+    widgets: Option<usize>,
+) -> Result<bool, String> {
+    let effects = read_source(source)?;
+    if let Some(count) = widgets {
+        if count < 2 {
+            return Err("widget count must be at least 2".into());
+        }
+        fs::create_dir_all(generated_dir)
+            .map_err(|error| format!("{}: {error}", generated_dir.display()))?;
+    }
+    if same_directory(generated_dir, custom_dir) {
+        return Err("generated and custom layout directories must be different".into());
+    }
+    let mut generation_ok = true;
+    if let Some(count) = widgets {
+        for fx in &effects {
+            match layout::generate(fx, count) {
+                Ok((generated, diagnostics)) => {
+                    let mut checked = layout::validate(&generated, fx);
+                    checked.warnings.extend(diagnostics.warnings);
+                    checked.errors.extend(diagnostics.errors);
+                    checked.warnings.sort();
+                    checked.warnings.dedup();
+                    let path = generated_dir.join(layout::filename(&fx.fx_name));
+                    if report(&fx.fx_name, checked) {
+                        match write_generated(&path, &generated) {
+                            Ok(()) => println!("generated {} ({})", path.display(), fx.fx_name),
+                            Err(error) => {
+                                eprintln!("error: {}: {error}", fx.fx_name);
+                                generation_ok = false;
+                            }
+                        }
+                    } else {
+                        generation_ok = false;
+                    }
+                }
+                Err(diagnostics) => {
+                    report(&fx.fx_name, diagnostics);
+                    generation_ok = false;
+                }
+            }
+        }
+    }
+    let generated_ok = validate_directory(&effects, generated_dir, true)?;
+    let custom_ok = validate_directory(&effects, custom_dir, false)?;
+    Ok(generation_ok && generated_ok && custom_ok)
+}
+
+fn main() {
+    let result = match Cli::parse().command {
+        Command::Generate {
+            source,
+            generated_dir,
+            custom_dir,
+            widgets,
+        } => run(&source, &generated_dir, &custom_dir, Some(widgets)),
+        Command::Validate {
+            source,
+            generated_dir,
+            custom_dir,
+        } => run(&source, &generated_dir, &custom_dir, None),
+    };
+    match result {
+        Ok(true) => {}
+        Ok(false) => std::process::exit(1),
+        Err(error) => {
+            eprintln!("error: {error}");
+            std::process::exit(1);
+        }
+    }
+}

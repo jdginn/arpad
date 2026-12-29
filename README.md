@@ -90,6 +90,75 @@ Part of the reason a pure rust implementation works well in 2026 (we believe bet
 
 ## Code generation
 
+### FX widget layouts
+
+The `fx_layout` tool creates a generated YAML layout per FX and validates both
+generated and custom layouts. The FX widget mode does not consume them yet.
+
+```bash
+cargo run -p reaper_fxgen --bin fx_layout -- generate /path/to/fx_dump.yaml --generated-dir fx-layouts/generated --custom-dir fx-layouts/custom
+cargo run -p reaper_fxgen --bin fx_layout -- validate /path/to/fx_dump.yaml --generated-dir fx-layouts/generated --custom-dir fx-layouts/custom
+```
+
+Add `--widgets 24` to `generate` to use 24 widgets instead of the default 16.
+Generated files are refreshed on each `generate`; put user-edited layouts in
+the separate custom directory. Custom files are optional and are not changed
+by generation. Validation requires a generated layout for each source FX,
+validates custom layouts when present, and warns about files with no matching
+FX in either directory. The future runtime consumer should prefer a custom
+layout and fall back to its generated counterpart; it does not exist yet.
+Each page reserves its whole rightmost widget for `ReaperBypass` (normal
+click), `ReaperWet` (shift turn), and `ReaperDelta` (shift click). The two
+REAPER click controls are treated as toggles even if the source doesn't mark
+them as such. Missing reserved names produce warnings and leave the affected
+slots empty. Duplicate parameter names are rejected because assignments refer
+to names; the source generator should make names unique.
+
+Other controls follow source order. Continuous and enum controls
+occupy turns; toggles get separate click widgets, without guessed pairings.
+Normal slots fill before shift slots; additional pages hold overflow. No
+parameters are silently dropped. Display compaction is handled by the widget
+display, not this tool.
+
+Each layout stores the source parameters and pages of assignments. Widget
+numbers are one-based; `param` is the unique source parameter name, so mappings
+do not depend on the ordering of the source table. `name_override` is optional
+and only changes the displayed name; by default the source parameter name is
+used. For example:
+
+```yaml
+widget: 1
+param: Makeup
+name_override: MakeUp
+gesture: normal
+ring: from_center
+accel: center
+```
+
+Gestures are `normal`, `click`, `shift`, and `shift_click`. `ring` accepts
+`from_left`, `from_center`, `point`, or `width`; `accel` accepts `left` or
+`center`. Both overrides apply only to continuous turns. `name_override`, ring,
+and accel are optional. Enum and toggle assignments can also be moved to
+another turn or click; continuous clicks are not supported. The reserved
+REAPER controls must remain in their designated positions on every page.
+
+Validation warns about changes to the source, unmapped parameters, and
+additional pages. It fails on invalid references, changed identities or kinds,
+incompatible assignments, duplicate names, and conflicting slots. When
+deliberately adopting a changed source, review the custom layout and update its
+`source_params` snapshot from the current dump before validating. Since
+assignments use unique names, there are no indices to update.
+
+Layout filenames use a readable slug of the FX name (for example,
+`fx_au_airwindows_consolidated_airwindows.yaml`), without a hash. FX names
+which normalize to the same filename are rejected and must be resolved rather
+than silently overwriting one another. Keep these directories separate from
+the Rust generator's output directory: the existing Rust generator clears
+that directory when it runs. The tool warns about layout files for FX no
+longer in the source and leaves them untouched.
+
+### OSC routes
+
 To generate osc_routes, run the following command:
 
 ```bash
