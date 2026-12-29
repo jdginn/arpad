@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use uuid::Uuid;
 
 use crate::midi::v1m;
+use crate::modes::color::BLACK;
 use crate::modes::mode_manager::{
     DownstreamIo, ModeAction, ModeHandler, ToV1m, TransitionRequest, UpstreamIo,
 };
@@ -19,6 +20,9 @@ use crate::modes::widget::{
 use crate::track;
 
 type BoxedWidget<M, S> = Box<dyn WidgetDyn<M, S>>;
+
+const WIDGET_SLOTS: usize = 16;
+const EMPTY_WIDGET_SLOT: usize = 8;
 
 // struct WidgetBank<M, S> {
 //     widgets: Vec<BoxedWidget<M, S>>,
@@ -83,8 +87,8 @@ impl Widgets {
     fn at_index(
         &mut self,
         idx: usize,
-    ) -> &mut dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot> {
-        match idx {
+    ) -> Option<&mut dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>> {
+        Some(match idx {
             0 => &mut self.low_freq,
             1 => &mut self.low_gain,
             2 => &mut self.mid_freq,
@@ -100,8 +104,12 @@ impl Widgets {
             13 => &mut self.comp_type,
             14 => &mut self.saturation,
             15 => &mut self.gain,
-            _ => panic!("Invalid widget index: {}", idx),
-        }
+            EMPTY_WIDGET_SLOT => return None,
+            _ => {
+                eprintln!("channel strip widget index out of range: {idx}");
+                return None;
+            }
+        })
     }
 
     pub fn iter_mut(
@@ -144,47 +152,6 @@ impl Widgets {
         ]
         .into_iter()
     }
-
-    pub fn iter(
-        &self,
-    ) -> impl Iterator<Item = &dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>> {
-        let Widgets {
-            low_freq,
-            low_gain,
-            mid_freq: lm_freq,
-            mid_gain: lm_gain,
-            tilt_freq: hm_freq,
-            tilt_gain: hm_gain,
-            high_freq,
-            high_gain,
-            eq_pos,
-            comp_thresh,
-            comp_ratio,
-            comp_makeup,
-            comp_type,
-            saturation,
-            gain,
-        } = self;
-
-        [
-            low_freq as &dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
-            low_gain as &dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
-            lm_freq as &dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
-            lm_gain as &dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
-            hm_freq as &dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
-            hm_gain as &dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
-            high_freq as &dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
-            high_gain as &dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
-            eq_pos as &dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
-            comp_thresh as &dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
-            comp_ratio as &dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
-            comp_makeup as &dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
-            comp_type as &dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
-            saturation as &dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
-            gain as &dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
-        ]
-        .into_iter()
-    }
 }
 
 pub struct ChannelStripMode {
@@ -224,7 +191,7 @@ impl ChannelStripMode {
             routers: HashMap::new(),
             widgets: Widgets::new(),
             selected_track_guid,
-            dirty: Dirty::default() | Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR,
+            dirty: Dirty::all(),
             timer_cmd_tx,
             timer_out_rx,
         }
@@ -314,6 +281,27 @@ impl ChannelStripMode {
             self.timer_cmd_tx.send(m).unwrap();
         }
     }
+    fn widget_at_physical_index(
+        &mut self,
+        index: i32,
+    ) -> Option<&mut dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>> {
+        let Ok(index) = usize::try_from(index) else {
+            eprintln!("invalid physical encoder index: {index}");
+            return None;
+        };
+        if index >= self.num_channels {
+            eprintln!("physical encoder index out of range: {index}");
+            return None;
+        }
+        let Some(logical) = self.channel_offset.checked_add(index) else {
+            eprintln!("channel strip widget index overflow");
+            return None;
+        };
+        if logical >= WIDGET_SLOTS {
+            return None;
+        }
+        self.widgets.at_index(logical)
+    }
 }
 
 impl ModeHandler for ChannelStripMode {
@@ -327,133 +315,55 @@ impl ModeHandler for ChannelStripMode {
                     println!("Outcome: {:?}", outcome);
                     outcomes.push(outcome)
                 }
-
-                #[cfg(test)]
-                mod tests {
-                    use super::*;
-                    use crate::modes::bound_param::BoundParam;
-                    use crate::modes::reaper_channel_strip_router::{CompMsg, CompType};
-
-                    #[derive(Default)]
-                    struct TestIo(Vec<v1m::DownstreamMsg>);
-
-                    impl ToV1m for TestIo {
-                        fn send_to_v1m(&mut self, msg: v1m::DownstreamMsg) {
-                            self.0.push(msg);
-                        }
-                    }
-
-                    impl DownstreamIo for TestIo {
-                        fn send_to_reaper(&self, _: track::TrackMsg) {}
-                    }
-
-                    #[test]
-                    fn ring_redraw_maps_logical_widgets_across_the_gap_and_offset() {
-                        let mut mode = ChannelStripMode::new(4, 8, Uuid::new_v4());
-                        let widget = mode.widgets.at_index(11);
-                        widget.handle_message_from_upstream(ChannelStripMsg::Comp(
-                            BoundParam::raw_only(CompMsg::CompRatio(0.7)),
-                        ));
-                        let outcome = widget.handle_message_from_upstream(
-                            ChannelStripMsg::EnableComp1(CompType::Digital),
-                        );
-                        assert!(outcome.dirty.contains(Dirty::RING));
-                        mode.dirty = Dirty::RING;
-                        let mut io = TestIo::default();
-                        mode.on_tick(&mut io);
-                        let rings: Vec<_> = io
-                            .0
-                            .iter()
-                            .map(|message| match message {
-                                v1m::DownstreamMsg::EncoderRingLED(ring) => (ring.idx, ring.val),
-                                other => panic!("unexpected output {other:?}"),
-                            })
-                            .collect();
-                        assert_eq!(rings, vec![(0, 0), (1, 0), (2, 0), (3, 8)]);
-                        mode.timer_cmd_tx
-                            .send(timer_scheduler::SchedulerCmd::Shutdown)
-                            .unwrap();
-                    }
-                }
             }
             for outcome in outcomes {
                 self.apply_downstream_outcome(outcome, io);
             }
         }
 
-        if self.dirty.intersects(Dirty::LINE1) {
-            let mut msgs = vec![];
-            for (i, w) in self.widgets.iter().enumerate() {
-                if i < self.channel_offset {
-                    continue;
-                }
-                if i > self.channel_offset + self.num_channels {
-                    break;
-                }
-                msgs.push(
+        let mut line1 = Vec::new();
+        let mut line2 = Vec::new();
+        let mut colors = Vec::new();
+        for physical in 0..self.num_channels {
+            let widget = self
+                .channel_offset
+                .checked_add(physical)
+                .filter(|&logical| logical < WIDGET_SLOTS)
+                .and_then(|logical| self.widgets.at_index(logical));
+            if self.dirty.contains(Dirty::LINE1) {
+                line1.push(
                     v1m::TopScribbleStripLine1TextMsgRaw {
-                        idx: (i - self.channel_offset) as i32,
-                        text: w.line1_text(),
+                        idx: physical as i32,
+                        text: widget.as_ref().map_or_else(String::new, |w| w.line1_text()),
                     }
                     .into(),
                 );
             }
-            io.send_to_v1m(v1m::DownstreamMsg::TopScribbleStripBatch(msgs));
-        }
-        if self.dirty.intersects(Dirty::LINE2) {
-            let mut msgs = vec![];
-            for (i, w) in self.widgets.iter().enumerate() {
-                if i < self.channel_offset {
-                    continue;
-                }
-                if i > self.channel_offset + self.num_channels {
-                    break;
-                }
-                msgs.push(
+            if self.dirty.contains(Dirty::LINE2) {
+                line2.push(
                     v1m::TopScribbleStripLine2TextMsgRaw {
-                        idx: (i - self.channel_offset) as i32,
-                        text: w.line2_text(),
+                        idx: physical as i32,
+                        text: widget.as_ref().map_or_else(String::new, |w| w.line2_text()),
                     }
                     .into(),
                 );
             }
-            io.send_to_v1m(v1m::DownstreamMsg::TopScribbleStripBatch(msgs));
-        }
-        if self.dirty.intersects(Dirty::COLOR) {
-            let mut msgs = vec![];
-            for (i, w) in self.widgets.iter().enumerate() {
-                if i < self.channel_offset {
-                    continue;
-                }
-                if i > self.channel_offset + self.num_channels {
-                    break;
-                }
-                msgs.push(
+            if self.dirty.contains(Dirty::COLOR) {
+                let color = widget.as_ref().map_or(BLACK, |w| w.color());
+                colors.push(
                     v1m::TopScribbleStripColorMsg {
-                        idx: (i - self.channel_offset) as i32,
+                        idx: physical as i32,
                         color: v1m::Color {
-                            r: w.color().red,
-                            g: w.color().green,
-                            b: w.color().blue,
+                            r: color.red,
+                            g: color.green,
+                            b: color.blue,
                         },
                     }
                     .into(),
                 );
             }
-            io.send_to_v1m(v1m::DownstreamMsg::TopScribbleStripBatch(msgs));
-        }
-        if self.dirty.intersects(Dirty::RING) {
-            for physical in 0..self.num_channels {
-                let logical = self.channel_offset + physical;
-                let ring = if logical == 8 {
-                    None
-                } else {
-                    let widget_index = if logical > 8 { logical - 1 } else { logical };
-                    self.widgets
-                        .iter()
-                        .nth(widget_index)
-                        .and_then(|widget| widget.ring())
-                };
+            if self.dirty.contains(Dirty::RING) {
+                let ring = widget.as_ref().and_then(|w| w.ring());
                 io.send_to_v1m(match ring {
                     Some(ring) => ring.to_msg(physical),
                     None => v1m::EncoderRingMsg {
@@ -464,6 +374,15 @@ impl ModeHandler for ChannelStripMode {
                     .into(),
                 });
             }
+        }
+        if self.dirty.contains(Dirty::LINE1) {
+            io.send_to_v1m(v1m::DownstreamMsg::TopScribbleStripBatch(line1));
+        }
+        if self.dirty.contains(Dirty::LINE2) {
+            io.send_to_v1m(v1m::DownstreamMsg::TopScribbleStripBatch(line2));
+        }
+        if self.dirty.contains(Dirty::COLOR) {
+            io.send_to_v1m(v1m::DownstreamMsg::TopScribbleStripBatch(colors));
         }
         self.dirty = Dirty::default();
         ModeAction::None
@@ -564,34 +483,27 @@ impl ModeHandler for ChannelStripMode {
                 }
                 ModeAction::None
             }
-            // TODO: add banking for 8 widgets at a time
             v1m::UpstreamMsg::EncoderClick(msg) => {
-                let widget = self
-                    .widgets
-                    .at_index(msg.idx as usize + self.channel_offset);
-                if let Some(outcome) = widget.handle_encoder_click() {
+                if let Some(outcome) = self
+                    .widget_at_physical_index(msg.idx)
+                    .and_then(|widget| widget.handle_encoder_click())
+                {
                     self.apply_downstream_outcome(outcome, io);
                 }
                 ModeAction::None
             }
             v1m::UpstreamMsg::EncoderTurnInc(msg) => {
-                let widget = self
-                    .widgets
-                    .at_index(msg.idx as usize + self.channel_offset);
-                if let Some(outcome) =
+                if let Some(outcome) = self.widget_at_physical_index(msg.idx).and_then(|widget| {
                     widget.handle_encoder_turn(EncoderTurn::Inc { accel: msg.accel })
-                {
+                }) {
                     self.apply_downstream_outcome(outcome, io);
                 }
                 ModeAction::None
             }
             v1m::UpstreamMsg::EncoderTurnDec(msg) => {
-                let widget = self
-                    .widgets
-                    .at_index(msg.idx as usize + self.channel_offset);
-                if let Some(outcome) =
+                if let Some(outcome) = self.widget_at_physical_index(msg.idx).and_then(|widget| {
                     widget.handle_encoder_turn(EncoderTurn::Dec { accel: msg.accel })
-                {
+                }) {
                     self.apply_downstream_outcome(outcome, io);
                 }
                 ModeAction::None
@@ -600,14 +512,18 @@ impl ModeHandler for ChannelStripMode {
             v1m::UpstreamMsg::BankLeft8 => {
                 if self.channel_offset > 7 {
                     self.channel_offset -= 8;
-                    self.dirty |= Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR;
+                    self.dirty |= Dirty::all();
                 }
                 ModeAction::None
             }
 
             v1m::UpstreamMsg::BankRight8 => {
-                self.channel_offset += 8;
-                self.dirty |= Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR;
+                if let Some(next) = self.channel_offset.checked_add(8)
+                    && next < WIDGET_SLOTS
+                {
+                    self.channel_offset = next;
+                    self.dirty |= Dirty::all();
+                }
                 ModeAction::None
             }
 
@@ -695,5 +611,174 @@ impl ModeHandler for ChannelStripMode {
                 ModeAction::None
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::modes::bound_param::BoundParam;
+    use crate::modes::reaper_channel_strip_router::{CompMsg, CompType};
+
+    #[derive(Default)]
+    struct TestIo(Vec<v1m::DownstreamMsg>);
+
+    impl ToV1m for TestIo {
+        fn send_to_v1m(&mut self, msg: v1m::DownstreamMsg) {
+            self.0.push(msg);
+        }
+    }
+
+    impl DownstreamIo for TestIo {
+        fn send_to_reaper(&self, _: track::TrackMsg) {}
+    }
+
+    fn stop_timer(mode: &ChannelStripMode) {
+        mode.timer_cmd_tx
+            .send(timer_scheduler::SchedulerCmd::Shutdown)
+            .unwrap();
+    }
+
+    fn set_comp_ring(mode: &mut ChannelStripMode) {
+        let widget = mode.widgets.at_index(11).unwrap();
+        widget.handle_message_from_upstream(ChannelStripMsg::Comp(BoundParam::raw_only(
+            CompMsg::CompRatio(0.7),
+        )));
+        let outcome =
+            widget.handle_message_from_upstream(ChannelStripMsg::EnableComp1(CompType::Digital));
+        assert!(outcome.dirty.contains(Dirty::RING));
+    }
+
+    fn rings(io: &TestIo) -> Vec<(i32, u8)> {
+        io.0.iter()
+            .filter_map(|msg| match msg {
+                v1m::DownstreamMsg::EncoderRingLED(ring) => Some((ring.idx, ring.val)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn redraw_clears_the_gap_and_keeps_following_widgets_aligned() {
+        let mut mode = ChannelStripMode::new(4, 8, Uuid::new_v4());
+        set_comp_ring(&mut mode);
+        let mut io = TestIo::default();
+        mode.on_tick(&mut io);
+
+        assert_eq!(rings(&io), vec![(0, 0), (1, 0), (2, 0), (3, 8)]);
+        let mut batches = io.0.iter().filter_map(|msg| match msg {
+            v1m::DownstreamMsg::TopScribbleStripBatch(batch) => Some(batch),
+            _ => None,
+        });
+        let line1 = batches.next().unwrap();
+        assert_eq!(line1.len(), 4);
+        assert!(
+            matches!(&line1[0], v1m::TopScribbleStripMsg::Line1TextRaw(msg) if msg.idx == 0 && msg.text.is_empty())
+        );
+        assert!(
+            matches!(&line1[1], v1m::TopScribbleStripMsg::Line1TextRaw(msg) if msg.idx == 1 && msg.text == "EqPos")
+        );
+        assert!(
+            matches!(&line1[3], v1m::TopScribbleStripMsg::Line1TextRaw(msg) if msg.idx == 3 && msg.text == "CompRat")
+        );
+        let line2 = batches.next().unwrap();
+        assert_eq!(line2.len(), 4);
+        assert!(
+            matches!(&line2[0], v1m::TopScribbleStripMsg::Line2TextRaw(msg) if msg.idx == 0 && msg.text.is_empty())
+        );
+        let colors = batches.next().unwrap();
+        assert_eq!(colors.len(), 4);
+        assert!(
+            matches!(&colors[0], v1m::TopScribbleStripMsg::BackgroundColor(msg) if msg.idx == 0 && (msg.color.r, msg.color.g, msg.color.b) == (0, 0, 0))
+        );
+        assert!(
+            matches!(&colors[3], v1m::TopScribbleStripMsg::BackgroundColor(msg) if msg.idx == 3 && (msg.color.r, msg.color.g, msg.color.b) == (255, 191, 0))
+        );
+        assert!(batches.next().is_none());
+        stop_timer(&mode);
+    }
+
+    #[test]
+    fn banking_redraws_rings_and_cannot_move_past_last_slot() {
+        let mut mode = ChannelStripMode::new(8, 0, Uuid::new_v4());
+        set_comp_ring(&mut mode);
+        let mut io = TestIo::default();
+        mode.on_tick(&mut io);
+        io.0.clear();
+
+        mode.handle_msg_from_downstream(v1m::UpstreamMsg::BankRight8, &mut io);
+        mode.on_tick(&mut io);
+        assert_eq!(mode.channel_offset, 8);
+        assert_eq!(rings(&io)[3], (3, 8));
+        io.0.clear();
+        mode.handle_msg_from_downstream(v1m::UpstreamMsg::BankRight8, &mut io);
+        assert_eq!(mode.channel_offset, 8);
+        mode.on_tick(&mut io);
+        assert!(io.0.is_empty());
+        mode.handle_msg_from_downstream(v1m::UpstreamMsg::BankLeft8, &mut io);
+        mode.on_tick(&mut io);
+        assert_eq!(mode.channel_offset, 0);
+        assert_eq!(rings(&io).len(), 8);
+        stop_timer(&mode);
+    }
+
+    #[test]
+    fn physical_input_ignores_gap_and_routes_the_following_widget() {
+        let mut mode = ChannelStripMode::new(2, 8, Uuid::new_v4());
+        let mut io = TestIo::default();
+        mode.dirty = Dirty::NONE;
+        mode.handle_msg_from_downstream(
+            v1m::UpstreamMsg::EncoderClick(v1m::EncoderClickMsg { idx: 0 }),
+            &mut io,
+        );
+        mode.handle_msg_from_downstream(
+            v1m::UpstreamMsg::EncoderTurnInc(v1m::EncoderTurnCW { idx: 0, accel: 1 }),
+            &mut io,
+        );
+        mode.handle_msg_from_downstream(
+            v1m::UpstreamMsg::EncoderTurnDec(v1m::EncoderTurnCCW { idx: 0, accel: 1 }),
+            &mut io,
+        );
+        assert!(mode.dirty.is_empty());
+        assert!(io.0.is_empty());
+        let before = mode.widgets.at_index(9).unwrap().line2_text();
+        mode.handle_msg_from_downstream(
+            v1m::UpstreamMsg::EncoderTurnInc(v1m::EncoderTurnCW { idx: 1, accel: 1 }),
+            &mut io,
+        );
+        assert_ne!(mode.widgets.at_index(9).unwrap().line2_text(), before);
+        assert!(mode.dirty.contains(Dirty::LINE2));
+        stop_timer(&mode);
+    }
+
+    #[test]
+    fn redraw_clears_slots_beyond_the_end_of_the_layout() {
+        let mut mode = ChannelStripMode::new(4, 15, Uuid::new_v4());
+        let mut io = TestIo::default();
+        mode.on_tick(&mut io);
+        assert_eq!(rings(&io), vec![(0, 0), (1, 0), (2, 0), (3, 0)]);
+        let batch =
+            io.0.iter()
+                .find_map(|msg| match msg {
+                    v1m::DownstreamMsg::TopScribbleStripBatch(batch)
+                        if matches!(
+                            batch.first(),
+                            Some(v1m::TopScribbleStripMsg::Line1TextRaw(_))
+                        ) =>
+                    {
+                        Some(batch)
+                    }
+                    _ => None,
+                })
+                .unwrap();
+        assert!(
+            matches!(&batch[0], v1m::TopScribbleStripMsg::Line1TextRaw(msg) if msg.text == "Gain")
+        );
+        for (index, item) in batch.iter().enumerate().skip(1) {
+            assert!(
+                matches!(item, v1m::TopScribbleStripMsg::Line1TextRaw(msg) if msg.idx == index as i32 && msg.text.is_empty())
+            );
+        }
+        stop_timer(&mode);
     }
 }
