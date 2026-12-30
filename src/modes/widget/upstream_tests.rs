@@ -258,6 +258,164 @@ fn pressed_display_rejects_disabled_layers() {
     WidgetView::new().set_color_pressed(Layer::DisabledShift, BLACK);
 }
 
+#[test]
+fn ring_updates_select_pressed_override_or_unpressed_fallback() {
+    let (_, mut view) = TestWidget::new(0);
+    let normal = EncoderRing {
+        value: 0.25,
+        mode: v1m::EncoderRingMode::FromLeft,
+    };
+    let pressed = EncoderRing {
+        value: 0.75,
+        mode: v1m::EncoderRingMode::Point,
+    };
+    let output = |view: &WidgetView| match view.ring_msg(5) {
+        v1m::DownstreamMsg::EncoderRingLED(msg) => msg,
+        other => panic!("unexpected message: {other:?}"),
+    };
+
+    assert!(view.set_ring(Layer::Normal, PressState::NotPressed, normal));
+    assert!(!view.set_ring(Layer::Shift, PressState::Pressed, pressed));
+    assert_eq!(output(&view).idx, 5);
+    assert!(matches!(output(&view).mode, v1m::EncoderRingMode::FromLeft));
+    view.press_state = PressState::Pressed;
+    assert!(view.set_ring(Layer::Normal, PressState::NotPressed, normal));
+    assert!(matches!(output(&view).mode, v1m::EncoderRingMode::FromLeft));
+    assert!(view.set_ring(Layer::Normal, PressState::Pressed, pressed));
+    assert!(!view.set_ring(Layer::Normal, PressState::NotPressed, normal));
+    assert!(matches!(output(&view).mode, v1m::EncoderRingMode::Point));
+    assert_eq!(output(&view).val, v1m::map_to_encoder_ring_from_left(0.75));
+    view.set_active_layer(Layer::Shift);
+    assert!(matches!(output(&view).mode, v1m::EncoderRingMode::Point));
+    assert!(!view.set_ring(Layer::Shift, PressState::NotPressed, normal));
+    view.press_state = PressState::NotPressed;
+    assert!(!view.set_ring(Layer::Shift, PressState::Pressed, pressed));
+    assert!(matches!(output(&view).mode, v1m::EncoderRingMode::FromLeft));
+    view.set_active_layer(Layer::Disabled);
+    assert!(!view.set_ring(Layer::Disabled, PressState::NotPressed, pressed));
+    assert_eq!(output(&view).val, 0);
+    view.set_active_layer(Layer::DisabledShift);
+    assert!(!view.set_ring(Layer::DisabledShift, PressState::NotPressed, pressed));
+    assert_eq!(output(&view).val, 0);
+}
+
+#[test]
+#[should_panic(expected = "pressed display is not supported on disabled layers")]
+fn pressed_ring_rejects_disabled_layers() {
+    WidgetView::new().set_ring(Layer::Disabled, PressState::Pressed, EncoderRing::default());
+}
+
+#[test]
+fn formatted_updates_target_each_line_and_press_state_without_changing_labels() {
+    let targets = [
+        (
+            DisplayElement::Line1Normal,
+            Layer::Normal,
+            PressState::NotPressed,
+            true,
+        ),
+        (
+            DisplayElement::Line2Normal,
+            Layer::Normal,
+            PressState::NotPressed,
+            false,
+        ),
+        (
+            DisplayElement::Line1Shift,
+            Layer::Shift,
+            PressState::NotPressed,
+            true,
+        ),
+        (
+            DisplayElement::Line2Shift,
+            Layer::Shift,
+            PressState::NotPressed,
+            false,
+        ),
+        (
+            DisplayElement::Line1NormalPressed,
+            Layer::Normal,
+            PressState::Pressed,
+            true,
+        ),
+        (
+            DisplayElement::Line2NormalPressed,
+            Layer::Normal,
+            PressState::Pressed,
+            false,
+        ),
+        (
+            DisplayElement::Line1ShiftPressed,
+            Layer::Shift,
+            PressState::Pressed,
+            true,
+        ),
+        (
+            DisplayElement::Line2ShiftPressed,
+            Layer::Shift,
+            PressState::Pressed,
+            false,
+        ),
+    ];
+    for (element, layer, press, line1) in targets {
+        let (mut widget, mut view) = TestWidget::new(0);
+        view.set_active_layer(layer);
+        view.press_state = press;
+        let before = if line1 {
+            view.line1_text()
+        } else {
+            view.line2_text()
+        };
+        let param = BoundParam::with_formatted(Param::Ratio(0.1), Some("temporary".to_owned()));
+        let outcome = view.maybe_apply_formatted(
+            UpstreamOutcome::default().dirty(Dirty::COLOR),
+            &param,
+            element,
+            Duration::from_secs(2),
+        );
+        assert!(
+            outcome
+                .dirty
+                .contains(if line1 { Dirty::LINE1 } else { Dirty::LINE2 })
+        );
+        assert!(outcome.dirty.contains(Dirty::COLOR));
+        assert_eq!(
+            if line1 {
+                view.line1_text()
+            } else {
+                view.line2_text()
+            },
+            "temporary"
+        );
+        match outcome.scheduled_msgs.as_slice() {
+            [SchedulerCmd::Schedule { msg, .. }] => {
+                widget.handle_scheduled_msg(&mut view, *msg);
+            }
+            other => panic!("unexpected scheduled commands: {other:?}"),
+        }
+        assert_eq!(
+            if line1 {
+                view.line1_text()
+            } else {
+                view.line2_text()
+            },
+            before
+        );
+    }
+
+    let (_, mut view) = TestWidget::new(0);
+    let param = BoundParam::raw_only(Param::Ratio(0.1));
+    let outcome = view.maybe_apply_formatted(
+        UpstreamOutcome::default().dirty(Dirty::COLOR),
+        &param,
+        DisplayElement::Line1NormalPressed,
+        Duration::from_secs(2),
+    );
+    assert!(outcome.dirty.contains(Dirty::COLOR));
+    assert!(!outcome.dirty.contains(Dirty::LINE1));
+    assert!(outcome.scheduled_msgs.is_empty());
+}
+
 fn ring(outcome: &UpstreamOutcome) -> Option<v1m::EncoderRingMsg> {
     match outcome.downstream_msgs.as_slice() {
         [v1m::DownstreamMsg::EncoderRingLED(msg)] => Some(*msg),

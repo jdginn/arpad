@@ -573,6 +573,8 @@ pub struct WidgetView {
     color_shift: RgbColor,
     ring_normal: EncoderRing,
     ring_shift: EncoderRing,
+    ring_normal_pressed: Option<EncoderRing>,
+    ring_shift_pressed: Option<EncoderRing>,
 
     line1_normal_pressed: Option<String>,
     line1_shift_pressed: Option<String>,
@@ -628,7 +630,8 @@ impl WidgetView {
             color_shift_pressed: None,
             ring_normal: EncoderRing::default(),
             ring_shift: EncoderRing::default(),
-            // TODO: probably should also have shift states for rings
+            ring_normal_pressed: None,
+            ring_shift_pressed: None,
             line1_normal_ephemeral: None,
             line2_normal_ephemeral: None,
             line1_shift_ephemeral: None,
@@ -913,18 +916,31 @@ impl WidgetView {
         }
     }
 
-    /// Set the encoder ring state for the given display state. Returns true if the ring was set for
-    /// the current active layer.
-    ///
-    /// If the ring is set for the current active layer, the caller should send a downstream message to update the ring.
-    pub fn set_ring(&mut self, layer: Layer, ring: EncoderRing) -> bool {
-        match layer {
-            Layer::Disabled => {}
-            Layer::DisabledShift => {}
-            Layer::Normal => self.ring_normal = ring,
-            Layer::Shift => self.ring_shift = ring,
-        }
-        self.active_layer == layer
+    /// Store a ring and return whether it affects the currently selected ring.
+    pub fn set_ring(&mut self, layer: Layer, press: PressState, ring: EncoderRing) -> bool {
+        let selected = match (layer, press) {
+            (Layer::Normal, PressState::NotPressed) => {
+                self.ring_normal = ring;
+                self.press_state == PressState::NotPressed || self.ring_normal_pressed.is_none()
+            }
+            (Layer::Shift, PressState::NotPressed) => {
+                self.ring_shift = ring;
+                self.press_state == PressState::NotPressed || self.ring_shift_pressed.is_none()
+            }
+            (Layer::Normal, PressState::Pressed) => {
+                self.ring_normal_pressed = Some(ring);
+                self.press_state == PressState::Pressed
+            }
+            (Layer::Shift, PressState::Pressed) => {
+                self.ring_shift_pressed = Some(ring);
+                self.press_state == PressState::Pressed
+            }
+            (Layer::Disabled | Layer::DisabledShift, PressState::NotPressed) => return false,
+            (Layer::Disabled | Layer::DisabledShift, PressState::Pressed) => {
+                panic!("pressed display is not supported on disabled layers")
+            }
+        };
+        self.active_layer == layer && selected
     }
 
     // TODO: for these, return ephemeral if ephermeral is Some
@@ -1041,8 +1057,22 @@ impl WidgetView {
         match self.active_layer {
             Layer::Disabled => EncoderRing::default().to_msg(hw_idx),
             Layer::DisabledShift => EncoderRing::default().to_msg(hw_idx),
-            Layer::Normal => self.ring_normal.to_msg(hw_idx),
-            Layer::Shift => self.ring_shift.to_msg(hw_idx),
+            Layer::Normal => {
+                let ring = if self.press_state == PressState::Pressed {
+                    self.ring_normal_pressed.unwrap_or(self.ring_normal)
+                } else {
+                    self.ring_normal
+                };
+                ring.to_msg(hw_idx)
+            }
+            Layer::Shift => {
+                let ring = if self.press_state == PressState::Pressed {
+                    self.ring_shift_pressed.unwrap_or(self.ring_shift)
+                } else {
+                    self.ring_shift
+                };
+                ring.to_msg(hw_idx)
+            }
         }
     }
 
@@ -1072,35 +1102,7 @@ impl WidgetView {
         duration: Duration,
     ) -> UpstreamOutcome {
         if let Some(formatted) = param.formatted() {
-            self.set_line1(Layer::Normal, &formatted);
-            let dirty = match target_line {
-                // TODO: doesn't support shift-only behavior yet
-                DisplayElement::Line1Normal => Dirty::LINE1,
-                DisplayElement::Line2Normal => Dirty::LINE2,
-                _ => Dirty::NONE,
-            };
-            let scheduled_msg = match target_line {
-                DisplayElement::Line1Normal => {
-                    // TODO: maybe handle press state later
-                    self.set_line1_ephemeral(
-                        Layer::Normal,
-                        PressState::NotPressed,
-                        &formatted,
-                        duration,
-                    )
-                }
-                DisplayElement::Line2Normal => {
-                    // TODO: maybe handle press state later
-                    self.set_line2_ephemeral(
-                        Layer::Normal,
-                        PressState::NotPressed,
-                        &formatted,
-                        duration,
-                    )
-                }
-                _ => Vec::new(),
-            };
-            outcome.clone().dirty(dirty).schedule_msgs(scheduled_msg)
+            self.apply_upstream_text(outcome, target_line, &formatted, Some(duration))
         } else {
             outcome
         }
