@@ -273,7 +273,7 @@ mod tests {
     use super::*;
     use crate::modes::color::BLACK;
     use crate::modes::plugin_catalog::PluginCatalog;
-    use crate::modes::widget::{Dirty, DownstreamOutcome};
+    use crate::modes::widget::{self, Dirty, DownstreamOutcome};
 
     #[derive(Clone, Debug)]
     enum TestMsg {
@@ -365,6 +365,11 @@ mod tests {
 
         fn color(&self) -> RgbColor {
             BLACK
+        }
+
+        fn ring_msg(&self, _hw_idx: usize) -> Option<DownstreamOutcome<TestMsg, ()>> {
+            // TODO
+            None
         }
     }
 

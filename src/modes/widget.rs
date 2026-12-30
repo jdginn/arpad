@@ -2,8 +2,8 @@ use once_cell::sync::Lazy;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use crate::midi::v1m;
 use crate::midi::v1m::EncoderRingMode::FromLeft;
+use crate::midi::v1m::{self, DownstreamMsg};
 use crate::modes::bound_param::{BoundParam, Formatted};
 use crate::modes::color::{BLACK, RgbColor};
 use crate::modes::timer_scheduler::SchedulerCmd;
@@ -66,6 +66,27 @@ pub enum DisplayElement {
     Line1Shift,
     Line2Shift,
     ColorShift,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct EncoderRing {
+    pub value: f32,
+    pub mode: v1m::EncoderRingMode,
+}
+
+impl EncoderRing {
+    pub fn to_msg(self, hw_idx: usize) -> v1m::DownstreamMsg {
+        encoder_ring_msg(hw_idx, self.value, self.mode)
+    }
+}
+
+impl Default for EncoderRing {
+    fn default() -> Self {
+        Self {
+            value: 0.0,
+            mode: v1m::EncoderRingMode::FromLeft,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -183,6 +204,7 @@ pub trait WidgetDyn<M, S> {
     fn line1_text(&self) -> String;
     fn line2_text(&self) -> String;
     fn color(&self) -> RgbColor;
+    fn ring_msg(&self, hw_idx: usize) -> Option<DownstreamOutcome<M, S>>;
 }
 
 pub struct WidgetBase<W: Widget> {
@@ -324,6 +346,9 @@ impl<W: Widget> WidgetDyn<W::UpstreamMsg, W::Snapshot> for WidgetBase<W> {
     }
     fn color(&self) -> RgbColor {
         self.view.color()
+    }
+    fn ring_msg(&self, hw_idx: usize) -> Option<DownstreamOutcome<W::UpstreamMsg, W::Snapshot>> {
+        Some(DownstreamOutcome::default().downstream(self.view.ring_msg(hw_idx)))
     }
 }
 
@@ -508,6 +533,8 @@ pub struct WidgetView {
     color_disabled_shift: RgbColor,
     color_normal: RgbColor,
     color_shift: RgbColor,
+    ring_normal: EncoderRing,
+    ring_shift: EncoderRing,
 
     line1_normal_ephemeral: Option<String>,
     line2_normal_ephemeral: Option<String>,
@@ -542,6 +569,9 @@ impl WidgetView {
             color_disabled_shift: BLACK,
             color_normal: BLACK,
             color_shift: BLACK,
+            ring_normal: EncoderRing::default(),
+            ring_shift: EncoderRing::default(),
+            // TODO: probably should also have shift states for rings
             line1_normal_ephemeral: None,
             line2_normal_ephemeral: None,
             line1_shift_ephemeral: None,
@@ -729,6 +759,20 @@ impl WidgetView {
         }
     }
 
+    /// Set the encoder ring state for the given display state. Returns true if the ring was set for
+    /// the current active layer.
+    ///
+    /// If the ring is set for the current active layer, the caller should send a downstream message to update the ring.
+    pub fn set_ring(&mut self, layer: Layer, ring: EncoderRing) -> bool {
+        match layer {
+            Layer::Disabled => {}
+            Layer::DisabledShift => {}
+            Layer::Normal => self.ring_normal = ring,
+            Layer::Shift => self.ring_shift = ring,
+        }
+        self.active_layer == layer
+    }
+
     // TODO: for these, return ephemeral if ephermeral is Some
     fn line1_text(&self) -> String {
         match self.active_layer {
@@ -790,6 +834,15 @@ impl WidgetView {
                     self.color_shift
                 }
             }
+        }
+    }
+
+    fn ring_msg(&self, hw_idx: usize) -> DownstreamMsg {
+        match self.active_layer {
+            Layer::Disabled => EncoderRing::default().to_msg(hw_idx),
+            Layer::DisabledShift => EncoderRing::default().to_msg(hw_idx),
+            Layer::Normal => self.ring_normal.to_msg(hw_idx),
+            Layer::Shift => self.ring_shift.to_msg(hw_idx),
         }
     }
 
