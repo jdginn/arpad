@@ -9,7 +9,7 @@ use crate::modes::reaper_channel_strip_router::{
 use crate::modes::reaper_fx::tdrvos_slick_eqge_vst as Slick;
 use crate::modes::widget;
 use crate::modes::widget::{
-    Dirty, Disp, EncoderTurn, Layer, Widget, WidgetView, WidgetViewBuilder, apply_accel,
+    Dirty, EncoderTurn, Layer, Widget, WidgetView, WidgetViewBuilder, apply_accel,
     apply_accel_center, encoder_ring_msg,
 };
 use widget_macros::{gesture_bindings, upstream_bindings};
@@ -691,7 +691,7 @@ impl Widget for EqPosWidget {
         turn: EncoderTurn,
     ) -> Option<DownstreamOutcome> {
         self.eq_pos = self.eq_pos.step(turn);
-        view.set_line2(Disp::Normal, self.eq_pos.as_str());
+        view.set_line2(Layer::Normal, self.eq_pos.as_str());
         Some(DownstreamOutcome::default().dirty(Dirty::LINE2))
     }
 
@@ -701,12 +701,12 @@ impl Widget for EqPosWidget {
         turn: EncoderTurn,
     ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
         self.comp_order = self.comp_order.step(turn);
-        view.set_line2(Disp::Shift, self.comp_order.as_str());
+        view.set_line2(Layer::Shift, self.comp_order.as_str());
         Some(DownstreamOutcome::default().dirty(Dirty::LINE2))
     }
 
     fn on_click(&mut self, view: &mut WidgetView) -> Option<DownstreamOutcome> {
-        view.set_line2(Disp::Normal, self.eq_pos.as_str());
+        view.set_line2(Layer::Normal, self.eq_pos.as_str());
         Some(
             DownstreamOutcome::default()
                 .upstream(ChannelStripMsg::EqPos(self.eq_pos))
@@ -718,7 +718,7 @@ impl Widget for EqPosWidget {
         &mut self,
         view: &mut WidgetView,
     ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
-        view.set_line2(Disp::Shift, self.comp_order.as_str());
+        view.set_line2(Layer::Shift, self.comp_order.as_str());
         Some(
             DownstreamOutcome::default()
                 .upstream(ChannelStripMsg::CompOrder(self.comp_order))
@@ -1248,7 +1248,7 @@ impl Widget for CompTypeWidget {
 
     fn on_click(&mut self, view: &mut WidgetView) -> Option<DownstreamOutcome> {
         self.comp1_in.next();
-        view.set_line2(Disp::Normal, self.comp1_in.as_str());
+        view.set_line2(Layer::Normal, self.comp1_in.as_str());
         Some(match self.comp1_in {
             CompBypass::IN => {
                 self.comp1_in = CompBypass::OUT;
@@ -1267,7 +1267,7 @@ impl Widget for CompTypeWidget {
 
     fn on_shift_click(&mut self, view: &mut WidgetView) -> Option<DownstreamOutcome> {
         self.comp2_in.next();
-        view.set_line2(Disp::Shift, self.comp2_in.as_str());
+        view.set_line2(Layer::Shift, self.comp2_in.as_str());
         Some(match self.comp2_in {
             CompBypass::IN => {
                 self.comp2_in = CompBypass::OUT;
@@ -1372,7 +1372,7 @@ impl Widget for SatWidget {
     }
     fn on_shift_click(&mut self, view: &mut WidgetView) -> Option<DownstreamOutcome> {
         self.sat_in.next();
-        view.set_line2(Disp::Normal, self.sat_in.as_str());
+        view.set_line2(Layer::Normal, self.sat_in.as_str());
         Some(match self.sat_in {
             SaturationBypass::IN => DownstreamOutcome::default()
                 .upstream(ChannelStripMsg::EnableSaturation(self.sat_type))

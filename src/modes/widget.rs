@@ -16,17 +16,6 @@ static WIDGET_COUNTER: Lazy<AtomicU64> = Lazy::new(|| AtomicU64::new(0));
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 struct WidgetId(usize);
 
-bitflags::bitflags! {
-    #[derive(Clone, Copy, Debug, Default)]
-    pub struct Disp: u8 {
-        const Disabled = 0b0001;
-        const DisabledShift = 0b0010;
-        const Normal = 0b0100;
-        const Shift = 0b1000;
-        // Maybe add pressed later?
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Layer {
     Disabled,
@@ -580,18 +569,20 @@ impl WidgetView {
         duration: Option<Duration>,
     ) -> UpstreamOutcome {
         let (display, dirty) = match element {
-            DisplayElement::Line1Normal => (Disp::Normal, Dirty::LINE1),
-            DisplayElement::Line1Shift => (Disp::Shift, Dirty::LINE1),
-            DisplayElement::Line2Normal => (Disp::Normal, Dirty::LINE2),
-            DisplayElement::Line2Shift => (Disp::Shift, Dirty::LINE2),
+            DisplayElement::Line1Normal => (Layer::Normal, Dirty::LINE1),
+            DisplayElement::Line1Shift => (Layer::Shift, Dirty::LINE1),
+            DisplayElement::Line2Normal => (Layer::Normal, Dirty::LINE2),
+            DisplayElement::Line2Shift => (Layer::Shift, Dirty::LINE2),
             _ => panic!("upstream text requires a line display element"),
         };
         let scheduled = match (element, duration) {
             (DisplayElement::Line1Normal | DisplayElement::Line1Shift, Some(duration)) => {
-                self.set_line1_ephemeral(display, text, duration)
+                // TODO: maybe handle pressed state later
+                self.set_line1_ephemeral(display, PressState::NotPressed, text, duration)
             }
             (DisplayElement::Line2Normal | DisplayElement::Line2Shift, Some(duration)) => {
-                self.set_line2_ephemeral(display, text, duration)
+                // TODO: maybe handle pressed state later
+                self.set_line2_ephemeral(display, PressState::NotPressed, text, duration)
             }
             (_, None) => {
                 match element {
@@ -618,109 +609,104 @@ impl WidgetView {
         outcome.dirty(dirty).schedule_msgs(scheduled)
     }
 
-    pub fn set_line1(&mut self, display_state: Disp, txt: &str) {
-        if display_state.contains(Disp::Disabled) {
-            self.line1_disabled = txt.to_string();
-        }
-        if display_state.contains(Disp::DisabledShift) {
-            self.line1_disabled_shift = txt.to_string();
-        }
-        if display_state.contains(Disp::Normal) {
-            self.line1_normal = txt.to_string();
-        }
-        if display_state.contains(Disp::Shift) {
-            self.line1_shift = txt.to_string();
+    pub fn set_line1(&mut self, layer: Layer, txt: &str) {
+        match layer {
+            Layer::Disabled => self.line1_disabled = txt.to_string(),
+            Layer::DisabledShift => self.line1_disabled_shift = txt.to_string(),
+            Layer::Normal => self.line1_normal = txt.to_string(),
+            Layer::Shift => self.line1_shift = txt.to_string(),
         }
     }
-    pub fn set_line2(&mut self, display_state: Disp, txt: &str) {
-        if display_state.contains(Disp::Disabled) {
-            self.line2_disabled = txt.to_string();
-        }
-        if display_state.contains(Disp::DisabledShift) {
-            self.line2_disabled_shift = txt.to_string();
-        }
-        if display_state.contains(Disp::Normal) {
-            self.line2_normal = txt.to_string();
-        }
-        if display_state.contains(Disp::Shift) {
-            self.line2_shift = txt.to_string();
+    pub fn set_line2(&mut self, layer: Layer, txt: &str) {
+        match layer {
+            Layer::Disabled => self.line2_disabled = txt.to_string(),
+            Layer::DisabledShift => self.line2_disabled_shift = txt.to_string(),
+            Layer::Normal => self.line2_normal = txt.to_string(),
+            Layer::Shift => self.line2_shift = txt.to_string(),
         }
     }
 
     pub fn set_line1_ephemeral(
         &mut self,
-        display_state: Disp,
+        layer: Layer,
+        press_state: PressState,
         txt: &str,
         duration: Duration,
     ) -> Vec<SchedulerCmd<SchedulableMsg, TimerKey>> {
         let mut schedule = Vec::new();
-        if display_state.contains(Disp::Normal) {
-            self.line1_normal_ephemeral = Some(txt.to_string());
-            schedule.push(self.create_scheduled_msg(
-                duration,
-                ScheduledCmd::Restore(DisplayElement::Line1Normal),
-            ));
-        }
-        if display_state.contains(Disp::Shift) {
-            self.line1_shift_ephemeral = Some(txt.to_string());
-            schedule.push(
-                self.create_scheduled_msg(
+        match layer {
+            Layer::Normal => {
+                self.line1_normal_ephemeral = Some(txt.to_string());
+                schedule.push(self.create_scheduled_msg(
+                    duration,
+                    ScheduledCmd::Restore(DisplayElement::Line1Normal),
+                ));
+            }
+            Layer::Shift => {
+                self.line1_shift_ephemeral = Some(txt.to_string());
+                schedule.push(self.create_scheduled_msg(
                     duration,
                     ScheduledCmd::Restore(DisplayElement::Line1Shift),
-                ),
-            );
+                ));
+            }
+            //TODO: handle Disabled and DisabledShift ephemeral updates if needed
+            _ => {}
         }
         schedule
     }
 
     pub fn set_line2_ephemeral(
         &mut self,
-        display_state: Disp,
+        layer: Layer,
+        press_state: PressState,
         txt: &str,
         duration: Duration,
     ) -> Vec<SchedulerCmd<SchedulableMsg, TimerKey>> {
         let mut schedule = Vec::new();
-        if display_state.contains(Disp::Normal) {
-            self.line2_normal_ephemeral = Some(txt.to_string());
-            schedule.push(self.create_scheduled_msg(
-                duration,
-                ScheduledCmd::Restore(DisplayElement::Line2Normal),
-            ));
-        }
-        if display_state.contains(Disp::Shift) {
-            self.line2_shift_ephemeral = Some(txt.to_string());
-            schedule.push(
-                self.create_scheduled_msg(
+        match layer {
+            Layer::Normal => {
+                self.line2_normal_ephemeral = Some(txt.to_string());
+                schedule.push(self.create_scheduled_msg(
+                    duration,
+                    ScheduledCmd::Restore(DisplayElement::Line2Normal),
+                ));
+            }
+            Layer::Shift => {
+                self.line2_shift_ephemeral = Some(txt.to_string());
+                schedule.push(self.create_scheduled_msg(
                     duration,
                     ScheduledCmd::Restore(DisplayElement::Line2Shift),
-                ),
-            );
+                ));
+            }
+            _ => {}
         }
         schedule
     }
 
     pub fn set_color_ephemeral(
         &mut self,
-        display_state: Disp,
+        layer: Layer,
+        // TODO: maybe handle press state later
         color: RgbColor,
         duration: Duration,
     ) -> Vec<SchedulerCmd<SchedulableMsg, TimerKey>> {
         let mut schedule = Vec::new();
-        if display_state.contains(Disp::Normal) {
-            self.color_normal_ephemeral = Some(color);
-            schedule.push(self.create_scheduled_msg(
-                duration,
-                ScheduledCmd::Restore(DisplayElement::ColorNormal),
-            ));
-        }
-        if display_state.contains(Disp::Shift) {
-            self.color_shift_ephemeral = Some(color);
-            schedule.push(
-                self.create_scheduled_msg(
+        match layer {
+            Layer::Normal => {
+                self.color_normal_ephemeral = Some(color);
+                schedule.push(self.create_scheduled_msg(
+                    duration,
+                    ScheduledCmd::Restore(DisplayElement::ColorNormal),
+                ));
+            }
+            Layer::Shift => {
+                self.color_shift_ephemeral = Some(color);
+                schedule.push(self.create_scheduled_msg(
                     duration,
                     ScheduledCmd::Restore(DisplayElement::ColorShift),
-                ),
-            );
+                ));
+            }
+            _ => {}
         }
         schedule
     }
@@ -734,18 +720,12 @@ impl WidgetView {
         }
     }
 
-    pub fn set_color(&mut self, display_state: Disp, color: RgbColor) {
-        if display_state.contains(Disp::Disabled) {
-            self.color_disabled = color;
-        }
-        if display_state.contains(Disp::DisabledShift) {
-            self.color_disabled_shift = color;
-        }
-        if display_state.contains(Disp::Normal) {
-            self.color_normal = color;
-        }
-        if display_state.contains(Disp::Shift) {
-            self.color_shift = color;
+    pub fn set_color(&mut self, layer: Layer, color: RgbColor) {
+        match layer {
+            Layer::Disabled => self.color_disabled = color,
+            Layer::DisabledShift => self.color_disabled_shift = color,
+            Layer::Normal => self.color_normal = color,
+            Layer::Shift => self.color_shift = color,
         }
     }
 
@@ -839,7 +819,7 @@ impl WidgetView {
         duration: Duration,
     ) -> UpstreamOutcome {
         if let Some(formatted) = param.formatted() {
-            self.set_line1(Disp::Normal, &formatted);
+            self.set_line1(Layer::Normal, &formatted);
             let dirty = match target_line {
                 // TODO: doesn't support shift-only behavior yet
                 DisplayElement::Line1Normal => Dirty::LINE1,
@@ -848,10 +828,22 @@ impl WidgetView {
             };
             let scheduled_msg = match target_line {
                 DisplayElement::Line1Normal => {
-                    self.set_line1_ephemeral(Disp::Normal, &formatted, duration)
+                    // TODO: maybe handle press state later
+                    self.set_line1_ephemeral(
+                        Layer::Normal,
+                        PressState::NotPressed,
+                        &formatted,
+                        duration,
+                    )
                 }
                 DisplayElement::Line2Normal => {
-                    self.set_line2_ephemeral(Disp::Normal, &formatted, duration)
+                    // TODO: maybe handle press state later
+                    self.set_line2_ephemeral(
+                        Layer::Normal,
+                        PressState::NotPressed,
+                        &formatted,
+                        duration,
+                    )
                 }
                 _ => Vec::new(),
             };
