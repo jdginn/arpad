@@ -34,10 +34,10 @@
 //! Ring routes use the raw `f32` value and default to `FromLeft`. Set `mode`
 //! to an `EncoderRingMode` variant to override it. `ring_index` names the
 //! widget's hardware-index field and is required when any ring is declared.
-//! Rings are emitted only for the current layer and press state. `normal_pressed`
-//! and `shift_pressed` may override a ring; otherwise the unpressed ring is
-//! used. Ring caching and refreshing on layer or press transitions are not
-//! implemented yet.
+//! Ring updates are stored for their target layer and press state, even when
+//! inactive. The selected ring is emitted immediately; pressed states fall
+//! back to the unpressed ring until an override has been received. Refreshing
+//! rings on layer or press transitions is not implemented yet.
 //!
 //! The generated method calls `handle_unbound_upstream` after processing every
 //! message, passing the borrowed original message and accumulated outcome.
@@ -223,14 +223,8 @@ pub(crate) fn expand(bindings: Bindings) -> Result<TokenStream> {
         ));
     }
 
-    let normal_pressed_override = bindings
-        .routes
-        .iter()
-        .any(|r| r.layer == "normal_pressed" && r.element == "ring");
-    let shift_pressed_override = bindings
-        .routes
-        .iter()
-        .any(|r| r.layer == "shift_pressed" && r.element == "ring");
+    let ring_index = bindings.ring_index.as_ref();
+    let has_ring = bindings.routes.iter().any(|route| route.element == "ring");
     let mut groups: Vec<Group> = Vec::new();
     for state in bindings.state {
         let parent = parent(&state.message)?;
@@ -275,34 +269,28 @@ pub(crate) fn expand(bindings: Bindings) -> Result<TokenStream> {
         let mut routes = Vec::new();
         for route in group.routes {
             if route.element == "ring" {
-                let index = bindings.ring_index.as_ref().unwrap();
                 let mode = route
                     .mode
                     .unwrap_or_else(|| Ident::new("FromLeft", route.element.span()));
-                let condition = match route.layer.to_string().as_str() {
-                    "normal" if normal_pressed_override => {
-                        quote! { view.layer() == Layer::Normal && view.press_state() == PressState::NotPressed }
-                    }
-                    "normal" => quote! { view.layer() == Layer::Normal },
-                    "shift" if shift_pressed_override => {
-                        quote! { view.layer() == Layer::Shift && view.press_state() == PressState::NotPressed }
-                    }
-                    "shift" => quote! { view.layer() == Layer::Shift },
-                    "normal_pressed" => {
-                        quote! { view.layer() == Layer::Normal && view.press_state() == PressState::Pressed }
-                    }
-                    "shift_pressed" => {
-                        quote! { view.layer() == Layer::Shift && view.press_state() == PressState::Pressed }
-                    }
+                let (layer, press) = match route.layer.to_string().as_str() {
+                    "normal" => (quote! { Normal }, quote! { NotPressed }),
+                    "shift" => (quote! { Shift }, quote! { NotPressed }),
+                    "normal_pressed" => (quote! { Normal }, quote! { Pressed }),
+                    "shift_pressed" => (quote! { Shift }, quote! { Pressed }),
                     _ => unreachable!(),
                 };
                 routes.push(quote! {
                     {
-                        use crate::modes::widget::{Layer, PressState};
-                        if #condition {
-                            outcome = outcome.downstream(crate::modes::widget::encoder_ring_msg(
-                                self.#index, *value, crate::midi::v1m::EncoderRingMode::#mode,
-                            ));
+                        let ring = crate::modes::widget::EncoderRing {
+                            value: *value,
+                            mode: crate::midi::v1m::EncoderRingMode::#mode,
+                        };
+                        if view.set_ring(
+                            crate::modes::widget::Layer::#layer,
+                            crate::modes::widget::PressState::#press,
+                            ring,
+                        ) {
+                            ring_update = Some(ring);
                         }
                     }
                 });
@@ -347,6 +335,14 @@ pub(crate) fn expand(bindings: Bindings) -> Result<TokenStream> {
             }
         });
     }
+    let ring_start = has_ring.then(|| quote! { let mut ring_update = None; });
+    let ring_finish = has_ring.then(|| {
+        quote! {
+            if let Some(ring) = ring_update {
+                outcome = outcome.downstream(ring.to_msg(self.#ring_index));
+            }
+        }
+    });
     Ok(quote! {
         fn handle_message_from_upstream(
             &mut self,
@@ -354,7 +350,9 @@ pub(crate) fn expand(bindings: Bindings) -> Result<TokenStream> {
             msg: Self::UpstreamMsg,
         ) -> crate::modes::widget::UpstreamOutcome {
             let mut outcome = crate::modes::widget::UpstreamOutcome::default();
+            #ring_start
             #(#handlers)*
+            #ring_finish
             self.handle_unbound_upstream(view, &msg, outcome)
         }
     })

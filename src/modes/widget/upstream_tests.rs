@@ -99,6 +99,9 @@ impl Widget for TestWidget {
         normal_pressed {
             ring => Param::Release { mode: Point },
         }
+        shift_pressed {
+            ring => Param::Other { mode: Width },
+        }
     }
 
     fn handle_unbound_upstream(
@@ -504,13 +507,17 @@ fn ring_respects_active_layer_and_pressed_overrides() {
     view.press_state = PressState::Pressed;
     assert!(
         ring(&widget.handle_message_from_upstream(&mut view, message(Param::Ratio(0.5), None)))
-            .is_none()
+            .is_some()
     );
     let output = widget.handle_message_from_upstream(&mut view, message(Param::Release(0.5), None));
     assert!(matches!(
         ring(&output).unwrap().mode,
         v1m::EncoderRingMode::Point
     ));
+    assert!(
+        ring(&widget.handle_message_from_upstream(&mut view, message(Param::Ratio(0.6), None)))
+            .is_none()
+    );
     view.set_active_layer(Layer::Shift);
     let output = widget.handle_message_from_upstream(&mut view, message(Param::Shift(0.5), None));
     assert!(matches!(
@@ -522,6 +529,110 @@ fn ring_respects_active_layer_and_pressed_overrides() {
         ring(&widget.handle_message_from_upstream(&mut view, message(Param::Shift(0.5), None)))
             .is_none()
     );
+}
+
+#[test]
+fn inactive_ring_feedback_is_cached_for_both_layers_and_press_states() {
+    let (mut widget, mut view) = TestWidget::new(6);
+    view.set_active_layer(Layer::Disabled);
+    for param in [
+        Param::Ratio(0.1),
+        Param::Release(0.3),
+        Param::Shift(0.5),
+        Param::Other(0.8),
+    ] {
+        assert!(
+            ring(&widget.handle_message_from_upstream(&mut view, message(param, None))).is_none()
+        );
+    }
+    let check = |view: &WidgetView, expected_mode, value| match view.ring_msg(6) {
+        v1m::DownstreamMsg::EncoderRingLED(msg) => {
+            assert_eq!(
+                std::mem::discriminant(&msg.mode),
+                std::mem::discriminant(&expected_mode)
+            );
+            assert_eq!(msg.val, value);
+            assert_eq!(msg.idx, 6);
+        }
+        other => panic!("unexpected downstream message: {other:?}"),
+    };
+    view.set_active_layer(Layer::Normal);
+    check(
+        &view,
+        v1m::EncoderRingMode::FromLeft,
+        v1m::map_to_encoder_ring_from_left(0.1),
+    );
+    view.press_state = PressState::Pressed;
+    check(
+        &view,
+        v1m::EncoderRingMode::Point,
+        v1m::map_to_encoder_ring_from_left(0.3),
+    );
+    view.set_active_layer(Layer::Shift);
+    check(
+        &view,
+        v1m::EncoderRingMode::Width,
+        v1m::map_to_encoder_ring_from_left(0.8),
+    );
+    view.press_state = PressState::NotPressed;
+    check(
+        &view,
+        v1m::EncoderRingMode::FromCenter,
+        v1m::map_to_encoder_ring_from_center(0.5),
+    );
+
+    view.set_active_layer(Layer::Normal);
+    let output = widget.handle_message_from_upstream(&mut view, message(Param::Ratio(0.7), None));
+    let msg = ring(&output).unwrap();
+    assert_eq!(msg.idx, 6);
+    assert!(matches!(msg.mode, v1m::EncoderRingMode::FromLeft));
+    assert_eq!(msg.val, v1m::map_to_encoder_ring_from_left(0.7));
+}
+
+#[test]
+fn shared_ring_route_emits_only_the_final_selected_state() {
+    struct SharedRingWidget {
+        hw_idx: usize,
+    }
+
+    impl Widget for SharedRingWidget {
+        type UpstreamMsg = Message;
+        type Snapshot = ();
+
+        fn new(hw_idx: usize) -> (Self, WidgetView) {
+            (
+                Self { hw_idx },
+                WidgetViewBuilder::new()
+                    .starting_layer(Layer::Normal)
+                    .build(),
+            )
+        }
+
+        upstream_bindings! {
+            ring_index: hw_idx,
+            normal {
+                ring => Param::Ratio,
+            }
+            normal_pressed {
+                ring => Param::Ratio { mode: Point },
+            }
+        }
+    }
+
+    let (mut widget, mut view) = SharedRingWidget::new(4);
+    view.press_state = PressState::Pressed;
+    let outcome = widget.handle_message_from_upstream(&mut view, message(Param::Ratio(0.7), None));
+    let selected = ring(&outcome).unwrap();
+    assert_eq!(selected.idx, 4);
+    assert!(matches!(selected.mode, v1m::EncoderRingMode::Point));
+    view.press_state = PressState::NotPressed;
+    assert!(matches!(
+        view.ring_msg(4),
+        v1m::DownstreamMsg::EncoderRingLED(v1m::EncoderRingMsg {
+            mode: v1m::EncoderRingMode::FromLeft,
+            ..
+        })
+    ));
 }
 
 #[test]
