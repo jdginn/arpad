@@ -130,6 +130,134 @@ fn message(param: Param, formatted: Option<&str>) -> Message {
     ))
 }
 
+#[test]
+fn pressed_display_overrides_fall_back_per_layer_and_redraw_on_press() {
+    use crate::modes::color::{DARK_BLUE, RED};
+
+    let (widget, mut view) = TestWidget::new(0);
+    view.set_color(Layer::Normal, RED);
+    view.set_line1_pressed(Layer::Normal, "pressed");
+    view.set_line2_pressed(Layer::Shift, "shift pressed");
+    view.set_color_pressed(Layer::Normal, DARK_BLUE);
+    let mut widget = WidgetBase::from((widget, view));
+
+    let press = widget.handle_encoder_click().unwrap();
+    assert!(
+        press
+            .dirty
+            .contains(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
+    );
+    assert_eq!(widget.line1_text(), "pressed");
+    assert_eq!(widget.line2_text(), "normal persistent");
+    assert_eq!(widget.color().blue, DARK_BLUE.blue);
+
+    widget.handle_shift_press();
+    assert_eq!(widget.line1_text(), "shift label");
+    assert_eq!(widget.line2_text(), "shift pressed");
+    widget.handle_shift_release();
+    assert_eq!(widget.line1_text(), "pressed");
+
+    let release = widget.handle_encoder_click().unwrap();
+    assert!(
+        release
+            .dirty
+            .contains(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
+    );
+    assert_eq!(widget.line1_text(), "normal label");
+    assert_eq!(widget.color().red, RED.red);
+
+    widget.view.press_state = PressState::Pressed;
+    widget.view.set_active_layer(Layer::Disabled);
+    assert_eq!(widget.line1_text(), "");
+}
+
+#[test]
+fn pressed_overlays_restore_independently_of_unpressed_overlays() {
+    use crate::modes::color::{RED, WHITE};
+
+    let (mut widget, mut view) = TestWidget::new(0);
+    let duration = Duration::from_secs(2);
+    view.set_line1_pressed(Layer::Normal, "pressed");
+    view.set_color_pressed(Layer::Normal, RED);
+    let normal = view.set_line1_ephemeral(
+        Layer::Normal,
+        PressState::NotPressed,
+        "normal temp",
+        duration,
+    );
+    let pressed =
+        view.set_line1_ephemeral(Layer::Normal, PressState::Pressed, "pressed temp", duration);
+    let color = view.set_color_pressed_ephemeral(Layer::Normal, WHITE, duration);
+    let key = |commands: &[SchedulerCmd<SchedulableMsg, TimerKey>]| match commands[0] {
+        SchedulerCmd::Schedule { key, .. } => key,
+        _ => panic!("expected schedule"),
+    };
+    assert_ne!(key(&normal), key(&pressed));
+    view.press_state = PressState::Pressed;
+    assert_eq!(view.line1_text(), "pressed temp");
+    assert_eq!(view.color().blue, WHITE.blue);
+    for commands in [pressed, color] {
+        if let SchedulerCmd::Schedule { msg, .. } = commands[0] {
+            widget.handle_scheduled_msg(&mut view, msg);
+        }
+    }
+    assert_eq!(view.line1_text(), "pressed");
+    assert_eq!(view.color().red, RED.red);
+    view.press_state = PressState::NotPressed;
+    assert_eq!(view.line1_text(), "normal temp");
+    if let SchedulerCmd::Schedule { msg, .. } = normal[0] {
+        widget.handle_scheduled_msg(&mut view, msg);
+    }
+    assert_eq!(view.line1_text(), "normal label");
+}
+
+#[test]
+fn pressed_upstream_text_replaces_only_its_own_overlay() {
+    let (mut widget, mut view) = TestWidget::new(0);
+    let duration = Duration::from_secs(2);
+    view.set_active_layer(Layer::Shift);
+    view.press_state = PressState::Pressed;
+    let original = view.set_line2_ephemeral(
+        Layer::Shift,
+        PressState::NotPressed,
+        "unpressed temporary",
+        duration,
+    );
+    let outcome = view.apply_upstream_text(
+        UpstreamOutcome::default(),
+        DisplayElement::Line2ShiftPressed,
+        "pressed temporary",
+        Some(duration),
+    );
+    assert_eq!(view.line2_text(), "pressed temporary");
+    let pressed_key = match outcome.scheduled_msgs[0] {
+        SchedulerCmd::Schedule { key, .. } => key,
+        _ => panic!("expected schedule"),
+    };
+    let outcome = view.apply_upstream_text(
+        UpstreamOutcome::default(),
+        DisplayElement::Line2ShiftPressed,
+        "pressed persistent",
+        None,
+    );
+    assert!(
+        matches!(outcome.scheduled_msgs[0], SchedulerCmd::Cancel { key } if key == pressed_key)
+    );
+    assert_eq!(view.line2_text(), "pressed persistent");
+    view.press_state = PressState::NotPressed;
+    assert_eq!(view.line2_text(), "unpressed temporary");
+    if let SchedulerCmd::Schedule { msg, .. } = original[0] {
+        widget.handle_scheduled_msg(&mut view, msg);
+    }
+    assert_eq!(view.line2_text(), "shift persistent");
+}
+
+#[test]
+#[should_panic(expected = "pressed display is not supported on disabled layers")]
+fn pressed_display_rejects_disabled_layers() {
+    WidgetView::new().set_color_pressed(Layer::DisabledShift, BLACK);
+}
+
 fn ring(outcome: &UpstreamOutcome) -> Option<v1m::EncoderRingMsg> {
     match outcome.downstream_msgs.as_slice() {
         [v1m::DownstreamMsg::EncoderRingLED(msg)] => Some(*msg),
