@@ -56,6 +56,14 @@ impl ModeHandler for ReaperVolumePanMode {
         match track::DataMsg::try_from(msg) {
             Ok(msg) => {
                 match msg {
+                    track::DataMsg::Selected(msg) => {
+                        if msg.selected {
+                            self.selected_track_guid = Some(msg.track_guid);
+                        } else if self.selected_track_guid == Some(msg.track_guid) {
+                            self.selected_track_guid = None;
+                        }
+                        ModeAction::None
+                    }
                     track::DataMsg::Name(msg) => {
                         if let Some(hw_channel) = self.core.find_hw_channel(msg.track_guid) {
                             io.send_to_v1m(
