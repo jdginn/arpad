@@ -11,23 +11,21 @@ mod modes {
         pub struct WidgetView;
 
         #[derive(Debug, PartialEq)]
-        pub struct DownstreamOutcome<U, S> {
+        pub struct DownstreamOutcome<U> {
             pub upstream_msgs: Vec<U>,
             pub downstream_msgs: Vec<()>,
-            pub snapshot: Option<S>,
         }
 
-        impl<U, S> Default for DownstreamOutcome<U, S> {
+        impl<U> Default for DownstreamOutcome<U> {
             fn default() -> Self {
                 Self {
                     upstream_msgs: Vec::new(),
                     downstream_msgs: Vec::new(),
-                    snapshot: None,
                 }
             }
         }
 
-        impl<U, S> DownstreamOutcome<U, S> {
+        impl<U> DownstreamOutcome<U> {
             pub fn upstream(mut self, msg: U) -> Self {
                 self.upstream_msgs.push(msg);
                 self
@@ -50,41 +48,44 @@ mod modes {
 
         pub trait Widget {
             type UpstreamMsg;
-            type Snapshot;
             fn handle_encoder_turn_normal(
                 &mut self,
+                _: &mut WidgetView,
                 _: EncoderTurn,
-            ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+            ) -> Option<DownstreamOutcome<Self::UpstreamMsg>> {
                 None
             }
             fn handle_encoder_turn_pressed(
                 &mut self,
+                _: &mut WidgetView,
                 _: EncoderTurn,
-            ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+            ) -> Option<DownstreamOutcome<Self::UpstreamMsg>> {
                 None
             }
             fn handle_encoder_turn_shift(
                 &mut self,
+                _: &mut WidgetView,
                 _: EncoderTurn,
-            ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+            ) -> Option<DownstreamOutcome<Self::UpstreamMsg>> {
                 None
             }
             fn handle_encoder_turn_shift_pressed(
                 &mut self,
+                _: &mut WidgetView,
                 _: EncoderTurn,
-            ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+            ) -> Option<DownstreamOutcome<Self::UpstreamMsg>> {
                 None
             }
             fn on_click(
                 &mut self,
                 _: &mut WidgetView,
-            ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+            ) -> Option<DownstreamOutcome<Self::UpstreamMsg>> {
                 None
             }
             fn on_shift_click(
                 &mut self,
                 _: &mut WidgetView,
-            ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+            ) -> Option<DownstreamOutcome<Self::UpstreamMsg>> {
                 None
             }
         }
@@ -155,7 +156,6 @@ struct TestWidget {
 
 impl Widget for TestWidget {
     type UpstreamMsg = Message;
-    type Snapshot = ();
 
     gesture_bindings! {
         normal => continuous gain: Param::Gain,
@@ -174,7 +174,6 @@ struct ResetWidget {
 
 impl Widget for ResetWidget {
     type UpstreamMsg = Message;
-    type Snapshot = ();
 
     gesture_bindings! {
         normal => continuous normal_gain: Param::Gain { accel: center, reset: 0.0 },
@@ -191,7 +190,6 @@ struct AccelWidget {
 
 impl Widget for AccelWidget {
     type UpstreamMsg = Message;
-    type Snapshot = ();
 
     gesture_bindings! {
         normal => continuous default: Param::Gain,
@@ -203,6 +201,7 @@ impl Widget for AccelWidget {
 
 #[test]
 fn continuous_turns_use_the_selected_acceleration() {
+    let mut view = WidgetView;
     let mut widget = AccelWidget {
         default: 0.0,
         left: 0.0,
@@ -211,28 +210,28 @@ fn continuous_turns_use_the_selected_acceleration() {
     };
     assert_eq!(
         widget
-            .handle_encoder_turn_normal(EncoderTurn::Dec)
+            .handle_encoder_turn_normal(&mut view, EncoderTurn::Dec)
             .unwrap()
             .upstream_msgs,
         vec![Message(Param::Gain(0.0))]
     );
     assert_eq!(
         widget
-            .handle_encoder_turn_pressed(EncoderTurn::Dec)
+            .handle_encoder_turn_pressed(&mut view, EncoderTurn::Dec)
             .unwrap()
             .upstream_msgs,
         vec![Message(Param::Attack(0.0))]
     );
     assert_eq!(
         widget
-            .handle_encoder_turn_shift(EncoderTurn::Dec)
+            .handle_encoder_turn_shift(&mut view, EncoderTurn::Dec)
             .unwrap()
             .upstream_msgs,
         vec![Message(Param::Gain(-0.1))]
     );
     assert_eq!(
         widget
-            .handle_encoder_turn_shift_pressed(EncoderTurn::Dec)
+            .handle_encoder_turn_shift_pressed(&mut view, EncoderTurn::Dec)
             .unwrap()
             .upstream_msgs,
         vec![Message(Param::Attack(-0.1))]
@@ -257,28 +256,29 @@ fn turns_and_clicks_send_only_the_corresponding_upstream_message() {
         bypass: Toggle::Off,
     };
     let mut view = WidgetView;
-    let outcome = widget.handle_encoder_turn_normal(EncoderTurn::Inc).unwrap();
+    let outcome = widget
+        .handle_encoder_turn_normal(&mut view, EncoderTurn::Inc)
+        .unwrap();
     assert_eq!(outcome.upstream_msgs, vec![Message(Param::Gain(0.6))]);
     assert!(outcome.downstream_msgs.is_empty());
-    assert_eq!(outcome.snapshot, None);
     assert_eq!(widget.gain, 0.6);
     assert_eq!(
         widget
-            .handle_encoder_turn_pressed(EncoderTurn::Dec)
+            .handle_encoder_turn_pressed(&mut view, EncoderTurn::Dec)
             .unwrap()
             .upstream_msgs,
         vec![Message(Param::Mode(Choice::Third))]
     );
     assert_eq!(
         widget
-            .handle_encoder_turn_shift(EncoderTurn::Dec)
+            .handle_encoder_turn_shift(&mut view, EncoderTurn::Dec)
             .unwrap()
             .upstream_msgs,
         vec![Message(Param::Bypass(Toggle::On))]
     );
     assert_eq!(
         widget
-            .handle_encoder_turn_shift_pressed(EncoderTurn::Dec)
+            .handle_encoder_turn_shift_pressed(&mut view, EncoderTurn::Dec)
             .unwrap()
             .upstream_msgs,
         vec![Message(Param::Attack(0.4))]
@@ -310,9 +310,9 @@ fn resets_update_the_same_field_and_send_the_same_parameter() {
     );
     assert_eq!((widget.normal_gain, widget.shift_gain), (0.0, 1.0));
     assert!(widget
-        .handle_encoder_turn_pressed(EncoderTurn::Inc)
+        .handle_encoder_turn_pressed(&mut view, EncoderTurn::Inc)
         .is_none());
     assert!(widget
-        .handle_encoder_turn_shift_pressed(EncoderTurn::Inc)
+        .handle_encoder_turn_shift_pressed(&mut view, EncoderTurn::Inc)
         .is_none());
 }

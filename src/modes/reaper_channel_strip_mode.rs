@@ -9,7 +9,7 @@ use crate::modes::mode_manager::{
 use crate::modes::reaper_channel_strip_router::{ChannelStripMsg, ChannelStripRouter};
 use crate::modes::reaper_channel_strip_widgets as widgets;
 use crate::modes::reaper_channel_strip_widgets::{
-    ChannelStripSnapshot, ChannelStripWidget, DownstreamOutcome, UpstreamOutcome,
+    ChannelStripWidget, DownstreamOutcome, UpstreamOutcome,
 };
 use crate::modes::reaper_faders_buttons_core::VolumeFadersCore;
 use crate::modes::timer_scheduler;
@@ -18,7 +18,7 @@ use crate::modes::widget::{
 };
 use crate::track;
 
-type BoxedWidget<M, S> = Box<dyn WidgetDyn<M, S>>;
+type BoxedWidget<M> = Box<dyn WidgetDyn<M>>;
 
 #[cfg(test)]
 mod tests {
@@ -92,7 +92,7 @@ mod tests {
 // impl<M: 'static, S: 'static> WidgetBank<M, S> {
 //     fn push<W>(&mut self, w: ChannelStripWidget + 'static)
 //     where
-//         W: Widget<UpstreamMsg = M, Snapshot = S> + 'static,
+//         W: Widget<UpstreamMsg = M> + 'static,
 //     {
 //         self.widgets.push(Box::new(WidgetBase::new(w::new())));
 //     }
@@ -140,10 +140,7 @@ impl Widgets {
         }
     }
 
-    fn at_index(
-        &mut self,
-        idx: usize,
-    ) -> &mut dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot> {
+    fn at_index(&mut self, idx: usize) -> &mut dyn WidgetDyn<ChannelStripMsg> {
         match idx {
             0 => &mut self.low_freq,
             1 => &mut self.low_gain,
@@ -164,9 +161,7 @@ impl Widgets {
         }
     }
 
-    pub fn iter_mut(
-        &mut self,
-    ) -> impl Iterator<Item = &mut dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>> {
+    pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut dyn WidgetDyn<ChannelStripMsg>> {
         let Widgets {
             low_freq,
             low_gain,
@@ -186,28 +181,26 @@ impl Widgets {
         } = self;
 
         [
-            low_freq as &mut dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
-            low_gain as &mut dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
-            lm_freq as &mut dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
-            lm_gain as &mut dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
-            hm_freq as &mut dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
-            hm_gain as &mut dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
-            high_freq as &mut dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
-            high_gain as &mut dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
-            eq_pos as &mut dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
-            comp_thresh as &mut dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
-            comp_ratio as &mut dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
-            comp_makeup as &mut dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
-            comp_type as &mut dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
-            saturation as &mut dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
-            gain as &mut dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
+            low_freq as &mut dyn WidgetDyn<ChannelStripMsg>,
+            low_gain as &mut dyn WidgetDyn<ChannelStripMsg>,
+            lm_freq as &mut dyn WidgetDyn<ChannelStripMsg>,
+            lm_gain as &mut dyn WidgetDyn<ChannelStripMsg>,
+            hm_freq as &mut dyn WidgetDyn<ChannelStripMsg>,
+            hm_gain as &mut dyn WidgetDyn<ChannelStripMsg>,
+            high_freq as &mut dyn WidgetDyn<ChannelStripMsg>,
+            high_gain as &mut dyn WidgetDyn<ChannelStripMsg>,
+            eq_pos as &mut dyn WidgetDyn<ChannelStripMsg>,
+            comp_thresh as &mut dyn WidgetDyn<ChannelStripMsg>,
+            comp_ratio as &mut dyn WidgetDyn<ChannelStripMsg>,
+            comp_makeup as &mut dyn WidgetDyn<ChannelStripMsg>,
+            comp_type as &mut dyn WidgetDyn<ChannelStripMsg>,
+            saturation as &mut dyn WidgetDyn<ChannelStripMsg>,
+            gain as &mut dyn WidgetDyn<ChannelStripMsg>,
         ]
         .into_iter()
     }
 
-    pub fn iter(
-        &self,
-    ) -> impl Iterator<Item = &dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>> {
+    pub fn iter(&self) -> impl Iterator<Item = &dyn WidgetDyn<ChannelStripMsg>> {
         let Widgets {
             low_freq,
             low_gain,
@@ -227,21 +220,21 @@ impl Widgets {
         } = self;
 
         [
-            low_freq as &dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
-            low_gain as &dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
-            lm_freq as &dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
-            lm_gain as &dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
-            hm_freq as &dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
-            hm_gain as &dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
-            high_freq as &dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
-            high_gain as &dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
-            eq_pos as &dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
-            comp_thresh as &dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
-            comp_ratio as &dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
-            comp_makeup as &dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
-            comp_type as &dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
-            saturation as &dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
-            gain as &dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
+            low_freq as &dyn WidgetDyn<ChannelStripMsg>,
+            low_gain as &dyn WidgetDyn<ChannelStripMsg>,
+            lm_freq as &dyn WidgetDyn<ChannelStripMsg>,
+            lm_gain as &dyn WidgetDyn<ChannelStripMsg>,
+            hm_freq as &dyn WidgetDyn<ChannelStripMsg>,
+            hm_gain as &dyn WidgetDyn<ChannelStripMsg>,
+            high_freq as &dyn WidgetDyn<ChannelStripMsg>,
+            high_gain as &dyn WidgetDyn<ChannelStripMsg>,
+            eq_pos as &dyn WidgetDyn<ChannelStripMsg>,
+            comp_thresh as &dyn WidgetDyn<ChannelStripMsg>,
+            comp_ratio as &dyn WidgetDyn<ChannelStripMsg>,
+            comp_makeup as &dyn WidgetDyn<ChannelStripMsg>,
+            comp_type as &dyn WidgetDyn<ChannelStripMsg>,
+            saturation as &dyn WidgetDyn<ChannelStripMsg>,
+            gain as &dyn WidgetDyn<ChannelStripMsg>,
         ]
         .into_iter()
     }
@@ -343,16 +336,6 @@ impl ChannelStripMode {
 
     fn apply_downstream_outcome(&mut self, outcome: DownstreamOutcome, io: &mut dyn DownstreamIo) {
         println!("Applying downstream outcome: {:?}", outcome);
-        if let Some(snapshot) = outcome.snapshot {
-            for w in self.widgets.iter_mut() {
-                if let Some(o) = w.handle_snapshot(&snapshot) {
-                    self.dirty |= o.dirty;
-                    for m in o.downstream_msgs {
-                        io.send_to_v1m(m);
-                    }
-                }
-            }
-        }
         self.dirty |= outcome.dirty;
         for m in outcome.downstream_msgs {
             match m {
@@ -365,6 +348,8 @@ impl ChannelStripMode {
             }
         }
         for m in outcome.upstream_msgs {
+            // These represent local channel-strip state; synchronize widgets without waiting
+            // for REAPER to confirm the corresponding operation.
             if matches!(
                 m,
                 ChannelStripMsg::EnableComp1(_)

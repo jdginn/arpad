@@ -18,14 +18,9 @@ use crate::modes::widget::{
 
 const EPHEMERAL_DURATION: Duration = Duration::from_millis(2000);
 
-#[derive(Debug, Clone, Copy, Default)]
-pub struct Snapshot {
-    eq_enabled: Option<bool>,
-}
+pub type ChannelStripWidget = dyn Widget<UpstreamMsg = ChannelStripMsg>;
 
-pub type ChannelStripWidget = dyn Widget<UpstreamMsg = ChannelStripMsg, Snapshot = Snapshot>;
-
-pub type DownstreamOutcome = widget::DownstreamOutcome<ChannelStripMsg, Snapshot>;
+pub type DownstreamOutcome = widget::DownstreamOutcome<ChannelStripMsg>;
 pub type UpstreamOutcome = widget::UpstreamOutcome;
 
 pub struct LowFreqWidget {
@@ -39,7 +34,6 @@ pub struct LowFreqWidget {
 
 impl Widget for LowFreqWidget {
     type UpstreamMsg = ChannelStripMsg;
-    type Snapshot = Snapshot;
     fn view(&self) -> &WidgetView {
         &self.view
     }
@@ -64,40 +58,22 @@ impl Widget for LowFreqWidget {
             hpf_freq: 0.0,
         }
     }
-    fn handle_snapshot(&mut self, snapshot: &Snapshot) -> Option<DownstreamOutcome> {
-        if snapshot.eq_enabled == Some(true) {
-            self.set_mode(WidgetMode::Normal);
-        } else {
-            self.set_mode(WidgetMode::Disabled);
-        }
-        None
-    }
     fn on_click(&mut self) -> Option<DownstreamOutcome> {
         match self.mode() {
             WidgetMode::Disabled => Some(
                 DownstreamOutcome::default()
                     .upstream(ChannelStripMsg::EnableEq)
-                    .dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
-                    .snapshot(Snapshot {
-                        eq_enabled: Some(true),
-                        ..Default::default()
-                    }),
+                    .dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR),
             ),
             WidgetMode::Normal => Some(
                 DownstreamOutcome::default()
                     .upstream(ChannelStripMsg::DisableEq)
-                    .dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
-                    .snapshot(Snapshot {
-                        eq_enabled: Some(false),
-                        ..Default::default()
-                    }),
+                    .dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR),
             ),
             _ => None,
         }
     }
-    fn on_shift_click(
-        &mut self,
-    ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+    fn on_shift_click(&mut self) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg>> {
         Some(DownstreamOutcome::default().upstream(SlickEqMsg::LOWShape(!self.low_shape).into()))
     }
     fn handle_encoder_turn(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome> {
@@ -122,6 +98,14 @@ impl Widget for LowFreqWidget {
     }
     fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) -> UpstreamOutcome {
         match msg {
+            ChannelStripMsg::EnableEq => {
+                self.set_mode(WidgetMode::Normal);
+                UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
+            }
+            ChannelStripMsg::DisableEq => {
+                self.set_mode(WidgetMode::Disabled);
+                UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
+            }
             ChannelStripMsg::SlickEq(msg) => match msg {
                 SlickEqMsg::LOWFreq(freq) => {
                     self.low_freq = freq;
@@ -178,7 +162,6 @@ pub struct LowGainWidget {
 
 impl Widget for LowGainWidget {
     type UpstreamMsg = ChannelStripMsg;
-    type Snapshot = Snapshot;
     fn view(&self) -> &WidgetView {
         &self.view
     }
@@ -201,14 +184,6 @@ impl Widget for LowGainWidget {
             low_bypass: false,
             eq_type: DEFAULT_EQ_TYPE,
         }
-    }
-    fn handle_snapshot(&mut self, snapshot: &Snapshot) -> Option<DownstreamOutcome> {
-        if snapshot.eq_enabled == Some(true) {
-            self.set_mode(WidgetMode::Normal);
-        } else {
-            self.set_mode(WidgetMode::Disabled);
-        }
-        None
     }
     fn on_click(&mut self) -> Option<DownstreamOutcome> {
         match self.mode() {
@@ -242,6 +217,14 @@ impl Widget for LowGainWidget {
     }
     fn handle_message_from_upstream(&mut self, msg: Self::UpstreamMsg) -> widget::UpstreamOutcome {
         match msg {
+            ChannelStripMsg::EnableEq => {
+                self.set_mode(WidgetMode::Normal);
+                UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
+            }
+            ChannelStripMsg::DisableEq => {
+                self.set_mode(WidgetMode::Disabled);
+                UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
+            }
             ChannelStripMsg::SlickEq(msg) => match msg {
                 SlickEqMsg::LOWGain(gain) => {
                     self.low_gain = gain;

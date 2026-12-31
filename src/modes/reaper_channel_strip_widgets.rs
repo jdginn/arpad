@@ -104,26 +104,13 @@ fn set_shared_ring(view: &mut WidgetView, ring: EncoderRing) -> bool {
 //
 // IMPORTANT: widgets should NEVER access the upstream/downstream channels direcdtly
 
-#[derive(Clone, Debug, Default)]
-pub struct ChannelStripSnapshot {
-    pub eq_pos: Option<EqPosition>,
-    pub comp1_enabled: Option<bool>,
-    pub comp2_enabled: Option<bool>,
-    pub comp1_type: Option<CompType>,
-    pub comp2_type: Option<CompType>,
-    pub comp_1_sidechain_freq: Option<f32>,
-    pub comp_2_sidechain_freq: Option<f32>,
-    pub comp_order: Option<CompOrder>,
-}
-
 // ----------------------
 // Individual Widget implementations
 // ----------------------
 
-pub type ChannelStripWidget =
-    dyn Widget<UpstreamMsg = ChannelStripMsg, Snapshot = ChannelStripSnapshot>;
+pub type ChannelStripWidget = dyn Widget<UpstreamMsg = ChannelStripMsg>;
 
-pub type DownstreamOutcome = widget::DownstreamOutcome<ChannelStripMsg, ChannelStripSnapshot>;
+pub type DownstreamOutcome = widget::DownstreamOutcome<ChannelStripMsg>;
 pub type UpstreamOutcome = widget::UpstreamOutcome;
 
 fn toggle_eq_on_upstream(
@@ -147,7 +134,6 @@ pub struct LowFreqWidget {
 
 impl Widget for LowFreqWidget {
     type UpstreamMsg = ChannelStripMsg;
-    type Snapshot = ChannelStripSnapshot;
 
     fn new(hw_idx: usize) -> (Self, WidgetView) {
         const DEFAULT_HP_MODE: Slick::HPMode = Slick::HPMode::Normal;
@@ -180,7 +166,7 @@ impl Widget for LowFreqWidget {
     fn on_click_disabled(
         &mut self,
         _: &mut WidgetView,
-    ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+    ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg>> {
         Some(DownstreamOutcome::default().upstream(ChannelStripMsg::EnableEq))
     }
 
@@ -214,7 +200,6 @@ pub struct LowGainWidget {
 
 impl Widget for LowGainWidget {
     type UpstreamMsg = ChannelStripMsg;
-    type Snapshot = ChannelStripSnapshot;
 
     fn new(hw_idx: usize) -> (Self, WidgetView) {
         const DEFAULT_LOW_SHAPE: Slick::LOWShape = Slick::LOWShape::Shelf;
@@ -282,7 +267,6 @@ pub struct MidFreqWidget {
 
 impl Widget for MidFreqWidget {
     type UpstreamMsg = ChannelStripMsg;
-    type Snapshot = ChannelStripSnapshot;
 
     fn new(hw_idx: usize) -> (Self, WidgetView) {
         const DEFAULT_MID_SHAPE: Slick::MIDShape = Slick::MIDShape::Bell;
@@ -345,7 +329,6 @@ pub struct MidGainWidget {
 
 impl Widget for MidGainWidget {
     type UpstreamMsg = ChannelStripMsg;
-    type Snapshot = ChannelStripSnapshot;
 
     fn new(hw_idx: usize) -> (Self, WidgetView) {
         const DEFAULT_OUT_STAGE_TYPE: Slick::OUTStage = Slick::OUTStage::Linear;
@@ -409,7 +392,6 @@ pub struct TiltFreqWidget {
 
 impl Widget for TiltFreqWidget {
     type UpstreamMsg = ChannelStripMsg;
-    type Snapshot = ChannelStripSnapshot;
 
     fn new(hw_idx: usize) -> (Self, WidgetView) {
         const DEFAULT_TILT_SHAPE: Slick::TiltType = Slick::TiltType::Normal;
@@ -472,7 +454,6 @@ pub struct TiltGainWidget {
 
 impl Widget for TiltGainWidget {
     type UpstreamMsg = ChannelStripMsg;
-    type Snapshot = ChannelStripSnapshot;
 
     fn new(hw_idx: usize) -> (Self, WidgetView) {
         const DEFAULT_TILT_BYPASS: Slick::TiltBypass = Slick::TiltBypass::On;
@@ -528,7 +509,6 @@ pub struct HiFreqWidget {
 
 impl Widget for HiFreqWidget {
     type UpstreamMsg = ChannelStripMsg;
-    type Snapshot = ChannelStripSnapshot;
 
     fn new(hw_idx: usize) -> (Self, WidgetView) {
         const DEFAULT_HI_SHAPE: Slick::HIGHShape = Slick::HIGHShape::Bell;
@@ -597,7 +577,6 @@ pub struct HiGainWidget {
 
 impl Widget for HiGainWidget {
     type UpstreamMsg = ChannelStripMsg;
-    type Snapshot = ChannelStripSnapshot;
 
     fn new(hw_idx: usize) -> (Self, WidgetView) {
         const DEFAULT_BYPASS_HIGH: Slick::HIGHBypass = Slick::HIGHBypass::On;
@@ -660,7 +639,6 @@ pub struct EqPosWidget {
 
 impl Widget for EqPosWidget {
     type UpstreamMsg = ChannelStripMsg;
-    type Snapshot = ChannelStripSnapshot;
 
     fn new(hw_idx: usize) -> (Self, WidgetView) {
         const DEFAULT_EQ_POS: EqPosition = EqPosition::First;
@@ -697,7 +675,7 @@ impl Widget for EqPosWidget {
         &mut self,
         view: &mut WidgetView,
         turn: EncoderTurn,
-    ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+    ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg>> {
         self.comp_order = self.comp_order.step(turn);
         view.set_line2(Layer::Shift, self.comp_order.as_str());
         Some(DownstreamOutcome::default().dirty(Dirty::LINE2))
@@ -715,7 +693,7 @@ impl Widget for EqPosWidget {
     fn on_shift_click(
         &mut self,
         view: &mut WidgetView,
-    ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+    ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg>> {
         view.set_line2(Layer::Shift, self.comp_order.as_str());
         Some(
             DownstreamOutcome::default()
@@ -745,7 +723,6 @@ pub struct CompThreshWidget {
 
 impl Widget for CompThreshWidget {
     type UpstreamMsg = ChannelStripMsg;
-    type Snapshot = ChannelStripSnapshot;
 
     fn new(hw_idx: usize) -> (Self, WidgetView) {
         (
@@ -788,7 +765,7 @@ impl Widget for CompThreshWidget {
     fn on_shift_click_disabled(
         &mut self,
         view: &mut WidgetView,
-    ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+    ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg>> {
         self.comp2_enabled = true;
         UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Shift));
         Some(
@@ -810,7 +787,7 @@ impl Widget for CompThreshWidget {
         &mut self,
         _: &mut WidgetView,
         turn: EncoderTurn,
-    ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+    ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg>> {
         self.comp1_attack = apply_accel(self.comp1_attack, turn);
         Some(
             DownstreamOutcome::default()
@@ -917,7 +894,6 @@ pub struct CompRatWidget {
 
 impl Widget for CompRatWidget {
     type UpstreamMsg = ChannelStripMsg;
-    type Snapshot = ChannelStripSnapshot;
 
     fn new(hw_idx: usize) -> (Self, WidgetView) {
         (
@@ -1016,7 +992,6 @@ pub struct CompMkpWidget {
 
 impl Widget for CompMkpWidget {
     type UpstreamMsg = ChannelStripMsg;
-    type Snapshot = ChannelStripSnapshot;
 
     fn new(hw_idx: usize) -> (Self, WidgetView) {
         (
@@ -1161,7 +1136,6 @@ pub struct CompTypeWidget {
 
 impl Widget for CompTypeWidget {
     type UpstreamMsg = ChannelStripMsg;
-    type Snapshot = ChannelStripSnapshot;
 
     fn new(hw_idx: usize) -> (Self, WidgetView) {
         const DEFAULT_COMP1_BYPASS: CompBypass = CompBypass::IN;
@@ -1298,7 +1272,6 @@ pub struct SatWidget {
 
 impl Widget for SatWidget {
     type UpstreamMsg = ChannelStripMsg;
-    type Snapshot = ChannelStripSnapshot;
 
     fn new(hw_idx: usize) -> (Self, WidgetView) {
         const DEFAULT_SAT_TYPE: SaturationType = SaturationType::Tape;
@@ -1382,7 +1355,7 @@ impl Widget for SatWidget {
         &mut self,
         _: &mut WidgetView,
         turn: EncoderTurn,
-    ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+    ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg>> {
         self.sat_type = self.sat_type.step(turn);
         // FIXME:
         // self.set_line2(Disp::Normal, self.sat_type.as_str());
@@ -1429,7 +1402,6 @@ pub struct GainWidget {
 
 impl Widget for GainWidget {
     type UpstreamMsg = ChannelStripMsg;
-    type Snapshot = ChannelStripSnapshot;
 
     fn new(hw_idx: usize) -> (Self, WidgetView) {
         let mut view = WidgetViewBuilder::new()
@@ -1502,7 +1474,7 @@ impl Widget for GainWidget {
         &mut self,
         _: &mut WidgetView,
         turn: EncoderTurn,
-    ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+    ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg>> {
         self.trim = apply_accel_center(self.trim, turn);
         Some(
             DownstreamOutcome::default()
@@ -1514,7 +1486,7 @@ impl Widget for GainWidget {
         &mut self,
         _: &mut WidgetView,
         turn: EncoderTurn,
-    ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+    ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg>> {
         self.trim = apply_accel_center(self.trim, turn);
         Some(
             DownstreamOutcome::default()
@@ -1559,9 +1531,52 @@ mod tests {
     use crate::midi::v1m;
     use crate::modes::widget::{DownstreamOutcome, WidgetBase, WidgetDyn};
 
-    fn ring_from_outcome(
-        outcome: DownstreamOutcome<ChannelStripMsg, ChannelStripSnapshot>,
-    ) -> v1m::EncoderRingMsg {
+    #[test]
+    fn compressor_messages_update_shared_types_and_enabled_state() {
+        let (mut threshold, mut threshold_view) = CompThreshWidget::new(0);
+        let (mut ratio, mut ratio_view) = CompRatWidget::new(1);
+        let (mut makeup, mut makeup_view) = CompMkpWidget::new(2);
+        let (mut kind, mut kind_view) = CompTypeWidget::new(3);
+
+        for msg in [
+            ChannelStripMsg::EnableComp1(CompType::Digital),
+            ChannelStripMsg::EnableComp2(CompType::VariMu),
+            ChannelStripMsg::CompType(CompType::Distressor),
+            ChannelStripMsg::Comp2Type(CompType::LA3A),
+        ] {
+            threshold.handle_message_from_upstream(&mut threshold_view, None, msg.clone());
+            ratio.handle_message_from_upstream(&mut ratio_view, None, msg.clone());
+            makeup.handle_message_from_upstream(&mut makeup_view, None, msg.clone());
+            kind.handle_message_from_upstream(&mut kind_view, None, msg);
+        }
+
+        assert!(threshold.comp1_enabled && threshold.comp2_enabled);
+        assert_eq!(threshold_view.layer(), Layer::Normal);
+        for (first, second) in [
+            (threshold.comp1_type, threshold.comp2_type),
+            (ratio.comp1_type, ratio.comp2_type),
+            (makeup.comp1_type, makeup.comp2_type),
+            (kind.comp1_type, kind.comp2_type),
+        ] {
+            assert_eq!(first, CompType::Distressor);
+            assert_eq!(second, CompType::LA3A);
+        }
+
+        threshold.handle_message_from_upstream(
+            &mut threshold_view,
+            None,
+            ChannelStripMsg::DisableComp1,
+        );
+        threshold.handle_message_from_upstream(
+            &mut threshold_view,
+            None,
+            ChannelStripMsg::DisableComp2,
+        );
+        assert!(!threshold.comp1_enabled && !threshold.comp2_enabled);
+        assert_eq!(threshold_view.layer(), Layer::Disabled);
+    }
+
+    fn ring_from_outcome(outcome: DownstreamOutcome<ChannelStripMsg>) -> v1m::EncoderRingMsg {
         outcome
             .downstream_msgs
             .into_iter()
@@ -1588,7 +1603,7 @@ mod tests {
     }
 
     fn assert_shared_ring_transitions(
-        widget: &mut dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
+        widget: &mut dyn WidgetDyn<ChannelStripMsg>,
         mode: v1m::EncoderRingMode,
         map_value: fn(f32) -> u8,
     ) {

@@ -149,37 +149,31 @@ impl UpstreamOutcome {
 }
 
 #[derive(Clone, Debug)]
-pub struct DownstreamOutcome<U, S> {
+pub struct DownstreamOutcome<U> {
     pub upstream_msgs: Vec<U>,
     pub downstream_msgs: Vec<v1m::DownstreamMsg>,
     pub scheduled_msgs: Vec<SchedulerCmd<SchedulableMsg, TimerKey>>,
     pub dirty: Dirty,
-    pub snapshot: Option<S>,
 }
 
-impl<U, S> Default for DownstreamOutcome<U, S> {
+impl<U> Default for DownstreamOutcome<U> {
     fn default() -> Self {
         Self {
             upstream_msgs: Vec::new(),
             downstream_msgs: Vec::new(),
             scheduled_msgs: Vec::new(),
             dirty: Dirty::NONE,
-            snapshot: None,
         }
     }
 }
 
-impl<U, S> DownstreamOutcome<U, S> {
+impl<U> DownstreamOutcome<U> {
     pub fn upstream(mut self, msg: U) -> Self {
         self.upstream_msgs.push(msg);
         self
     }
     pub fn downstream(mut self, msg: v1m::DownstreamMsg) -> Self {
         self.downstream_msgs.push(msg);
-        self
-    }
-    pub fn snapshot(mut self, snapshot: S) -> Self {
-        self.snapshot = Some(snapshot);
         self
     }
     pub fn dirty(mut self, d: Dirty) -> Self {
@@ -196,24 +190,22 @@ pub trait ExtractFrom<M>: Sized {
     fn extract(msg: &M) -> Option<BoundParam<Self>>;
 }
 
-pub trait WidgetDyn<M, S> {
-    fn handle_scheduled_msg(&mut self, msg: SchedulableMsg) -> Option<DownstreamOutcome<M, S>>;
+pub trait WidgetDyn<M> {
+    fn handle_scheduled_msg(&mut self, msg: SchedulableMsg) -> Option<DownstreamOutcome<M>>;
 
     /// Hidden widgets receive `None` and must still retain upstream state.
     fn handle_message_from_upstream(&mut self, msg: M, hw_idx: Option<usize>) -> UpstreamOutcome;
 
-    fn handle_snapshot(&mut self, snapshot: &S) -> Option<DownstreamOutcome<M, S>>;
-
     /// `hw_idx` is the ring to refresh if the selected state changes. Pass `None` for hidden
     /// widgets, which update their state without emitting ring messages.
-    fn handle_encoder_click(&mut self, hw_idx: Option<usize>) -> Option<DownstreamOutcome<M, S>>;
-    fn handle_encoder_turn(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome<M, S>>;
-    fn handle_shift_press(&mut self, hw_idx: Option<usize>) -> Option<DownstreamOutcome<M, S>>;
-    fn handle_shift_release(&mut self, hw_idx: Option<usize>) -> Option<DownstreamOutcome<M, S>>;
+    fn handle_encoder_click(&mut self, hw_idx: Option<usize>) -> Option<DownstreamOutcome<M>>;
+    fn handle_encoder_turn(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome<M>>;
+    fn handle_shift_press(&mut self, hw_idx: Option<usize>) -> Option<DownstreamOutcome<M>>;
+    fn handle_shift_release(&mut self, hw_idx: Option<usize>) -> Option<DownstreamOutcome<M>>;
     fn line1_text(&self) -> String;
     fn line2_text(&self) -> String;
     fn color(&self) -> RgbColor;
-    fn ring_msg(&self, hw_idx: usize) -> Option<DownstreamOutcome<M, S>>;
+    fn ring_msg(&self, hw_idx: usize) -> Option<DownstreamOutcome<M>>;
 }
 
 pub struct WidgetBase<W: Widget> {
@@ -230,9 +222,9 @@ impl<W: Widget> From<(W, WidgetView)> for WidgetBase<W> {
 impl<W: Widget> WidgetBase<W> {
     fn with_ring(
         &self,
-        outcome: DownstreamOutcome<W::UpstreamMsg, W::Snapshot>,
+        outcome: DownstreamOutcome<W::UpstreamMsg>,
         hw_idx: Option<usize>,
-    ) -> DownstreamOutcome<W::UpstreamMsg, W::Snapshot> {
+    ) -> DownstreamOutcome<W::UpstreamMsg> {
         match hw_idx {
             Some(idx) => outcome.downstream(self.view.ring_msg(idx)),
             None => outcome,
@@ -240,11 +232,11 @@ impl<W: Widget> WidgetBase<W> {
     }
 }
 
-impl<W: Widget> WidgetDyn<W::UpstreamMsg, W::Snapshot> for WidgetBase<W> {
+impl<W: Widget> WidgetDyn<W::UpstreamMsg> for WidgetBase<W> {
     fn handle_scheduled_msg(
         &mut self,
         msg: SchedulableMsg,
-    ) -> Option<DownstreamOutcome<<W>::UpstreamMsg, <W>::Snapshot>> {
+    ) -> Option<DownstreamOutcome<<W>::UpstreamMsg>> {
         self.widget.handle_scheduled_msg(&mut self.view, msg)
     }
 
@@ -268,17 +260,10 @@ impl<W: Widget> WidgetDyn<W::UpstreamMsg, W::Snapshot> for WidgetBase<W> {
         }
     }
 
-    fn handle_snapshot(
-        &mut self,
-        snapshot: &<W>::Snapshot,
-    ) -> Option<DownstreamOutcome<<W>::UpstreamMsg, <W>::Snapshot>> {
-        self.widget.handle_snapshot(&mut self.view, snapshot)
-    }
-
     fn handle_encoder_click(
         &mut self,
         hw_idx: Option<usize>,
-    ) -> Option<DownstreamOutcome<W::UpstreamMsg, W::Snapshot>> {
+    ) -> Option<DownstreamOutcome<W::UpstreamMsg>> {
         let previous_press_state = self.view.press_state;
         let outcome = if !self.view.encoder_pressed {
             let outcome = match self.view.active_layer {
@@ -334,7 +319,7 @@ impl<W: Widget> WidgetDyn<W::UpstreamMsg, W::Snapshot> for WidgetBase<W> {
     fn handle_encoder_turn(
         &mut self,
         turn: EncoderTurn,
-    ) -> Option<DownstreamOutcome<W::UpstreamMsg, W::Snapshot>> {
+    ) -> Option<DownstreamOutcome<W::UpstreamMsg>> {
         match self.view.active_layer {
             Layer::Disabled => None,
             Layer::DisabledShift => None,
@@ -360,7 +345,7 @@ impl<W: Widget> WidgetDyn<W::UpstreamMsg, W::Snapshot> for WidgetBase<W> {
     fn handle_shift_press(
         &mut self,
         hw_idx: Option<usize>,
-    ) -> Option<DownstreamOutcome<W::UpstreamMsg, W::Snapshot>> {
+    ) -> Option<DownstreamOutcome<W::UpstreamMsg>> {
         match self.view.active_layer {
             Layer::Disabled => None,
             Layer::DisabledShift => None,
@@ -377,7 +362,7 @@ impl<W: Widget> WidgetDyn<W::UpstreamMsg, W::Snapshot> for WidgetBase<W> {
     fn handle_shift_release(
         &mut self,
         hw_idx: Option<usize>,
-    ) -> Option<DownstreamOutcome<W::UpstreamMsg, W::Snapshot>> {
+    ) -> Option<DownstreamOutcome<W::UpstreamMsg>> {
         match self.view.active_layer {
             Layer::Disabled => None,
             Layer::DisabledShift => None,
@@ -400,20 +385,19 @@ impl<W: Widget> WidgetDyn<W::UpstreamMsg, W::Snapshot> for WidgetBase<W> {
     fn color(&self) -> RgbColor {
         self.view.color()
     }
-    fn ring_msg(&self, hw_idx: usize) -> Option<DownstreamOutcome<W::UpstreamMsg, W::Snapshot>> {
+    fn ring_msg(&self, hw_idx: usize) -> Option<DownstreamOutcome<W::UpstreamMsg>> {
         Some(DownstreamOutcome::default().downstream(self.view.ring_msg(hw_idx)))
     }
 }
 
 pub trait Widget {
     type UpstreamMsg;
-    type Snapshot: Default;
 
     fn new(hw_idx: usize) -> (Self, WidgetView)
     where
         Self: Sized;
 
-    fn init(&self) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+    fn init(&self) -> Option<DownstreamOutcome<Self::UpstreamMsg>> {
         Some(
             DownstreamOutcome::default()
                 .downstream(v1m::DownstreamMsg::EncoderRingLED(v1m::EncoderRingMsg {
@@ -425,21 +409,11 @@ pub trait Widget {
         )
     }
 
-    fn handle_snapshot(
-        &mut self,
-        view: &mut WidgetView,
-        snapshot: &Self::Snapshot,
-    ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
-        let _ = view;
-        let _ = snapshot;
-        None
-    }
-
     fn intercept_message_from_upstream(
         &mut self,
         _view: &mut WidgetView,
         msg: &Self::UpstreamMsg,
-    ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+    ) -> Option<DownstreamOutcome<Self::UpstreamMsg>> {
         let _ = msg;
         None
     }
@@ -467,28 +441,25 @@ pub trait Widget {
     fn on_click_disabled(
         &mut self,
         _view: &mut WidgetView,
-    ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+    ) -> Option<DownstreamOutcome<Self::UpstreamMsg>> {
         None
     }
 
     fn on_shift_click_disabled(
         &mut self,
         _view: &mut WidgetView,
-    ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+    ) -> Option<DownstreamOutcome<Self::UpstreamMsg>> {
         None
     }
 
-    fn on_click(
-        &mut self,
-        _view: &mut WidgetView,
-    ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+    fn on_click(&mut self, _view: &mut WidgetView) -> Option<DownstreamOutcome<Self::UpstreamMsg>> {
         None
     }
 
     fn on_shift_click(
         &mut self,
         _view: &mut WidgetView,
-    ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+    ) -> Option<DownstreamOutcome<Self::UpstreamMsg>> {
         None
     }
 
@@ -496,7 +467,7 @@ pub trait Widget {
         &mut self,
         _view: &mut WidgetView,
         turn: EncoderTurn,
-    ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+    ) -> Option<DownstreamOutcome<Self::UpstreamMsg>> {
         let _ = turn;
         None
     }
@@ -505,7 +476,7 @@ pub trait Widget {
         &mut self,
         _view: &mut WidgetView,
         turn: EncoderTurn,
-    ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+    ) -> Option<DownstreamOutcome<Self::UpstreamMsg>> {
         let _ = turn;
         None
     }
@@ -514,7 +485,7 @@ pub trait Widget {
         &mut self,
         _view: &mut WidgetView,
         turn: EncoderTurn,
-    ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+    ) -> Option<DownstreamOutcome<Self::UpstreamMsg>> {
         let _ = turn;
         None
     }
@@ -523,7 +494,7 @@ pub trait Widget {
         &mut self,
         _view: &mut WidgetView,
         turn: EncoderTurn,
-    ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+    ) -> Option<DownstreamOutcome<Self::UpstreamMsg>> {
         let _ = turn;
         None
     }
@@ -532,7 +503,7 @@ pub trait Widget {
         &mut self,
         view: &mut WidgetView,
         msg: SchedulableMsg,
-    ) -> Option<DownstreamOutcome<Self::UpstreamMsg, Self::Snapshot>> {
+    ) -> Option<DownstreamOutcome<Self::UpstreamMsg>> {
         if msg.target != view.widget_id {
             return None;
         }

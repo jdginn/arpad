@@ -51,7 +51,6 @@ struct TestWidget {
 
 impl Widget for TestWidget {
     type UpstreamMsg = Message;
-    type Snapshot = ();
 
     fn new(_hw_idx: usize) -> (Self, WidgetView) {
         (
@@ -625,7 +624,6 @@ fn shared_ring_route_emits_only_the_final_selected_state() {
 
     impl Widget for SharedRingWidget {
         type UpstreamMsg = Message;
-        type Snapshot = ();
 
         fn new(_hw_idx: usize) -> (Self, WidgetView) {
             (
@@ -701,7 +699,7 @@ fn press_and_shift_transitions_emit_the_selected_ring() {
         );
     }
     let mut widget = WidgetBase::from((widget, view));
-    let sent = |outcome: Option<DownstreamOutcome<Message, ()>>| {
+    let sent = |outcome: Option<DownstreamOutcome<Message>>| {
         outcome
             .unwrap()
             .downstream_msgs

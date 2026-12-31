@@ -33,7 +33,7 @@ impl ParamEdit {
     }
 }
 
-pub type PluginWidgetOutcome = DownstreamOutcome<ParamEdit, ()>;
+pub type PluginWidgetOutcome = DownstreamOutcome<ParamEdit>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PluginRouteError {
@@ -103,8 +103,6 @@ pub trait PluginWidget {
 /// The plugin-specific implementation owns decoding and fans typed feedback out.
 ///
 /// The caller must filter feedback by selected track and FX instance before forwarding it.
-/// The current runtime boundary uses unit snapshots; extend it if generated plugin layouts need
-/// to exchange a plugin-specific shared snapshot.
 pub trait PluginWidgetBank {
     /// `hw_idx` maps a logical widget index to its current hardware index, if visible.
     fn handle_message_from_upstream(
@@ -113,7 +111,6 @@ pub trait PluginWidgetBank {
         hw_idx: &dyn Fn(usize) -> Option<usize>,
     ) -> Vec<UpstreamOutcome>;
     fn handle_scheduled_msg(&mut self, msg: SchedulableMsg) -> Vec<PluginWidgetOutcome>;
-    fn handle_snapshot(&mut self, snapshot: &()) -> Vec<PluginWidgetOutcome>;
     fn at_index(&mut self, index: usize) -> Option<&mut dyn PluginWidget>;
     fn len(&self) -> usize;
 
@@ -124,17 +121,16 @@ pub trait PluginWidgetBank {
 
 trait TypedPluginWidget<M>: PluginWidget {
     fn handle_typed_message(&mut self, msg: M, hw_idx: Option<usize>) -> UpstreamOutcome;
-    fn handle_typed_snapshot(&mut self, snapshot: &()) -> Option<PluginWidgetOutcome>;
     fn handle_typed_scheduled_msg(&mut self, msg: SchedulableMsg) -> Option<PluginWidgetOutcome>;
 }
 
 struct TypedPluginWidgetAdapter<M> {
-    widget: Box<dyn WidgetDyn<M, ()>>,
+    widget: Box<dyn WidgetDyn<M>>,
     encode_edit: fn(M) -> ParamEdit,
 }
 
 impl<M> TypedPluginWidgetAdapter<M> {
-    fn map_outcome(&self, outcome: DownstreamOutcome<M, ()>) -> PluginWidgetOutcome {
+    fn map_outcome(&self, outcome: DownstreamOutcome<M>) -> PluginWidgetOutcome {
         DownstreamOutcome {
             upstream_msgs: outcome
                 .upstream_msgs
@@ -144,7 +140,6 @@ impl<M> TypedPluginWidgetAdapter<M> {
             downstream_msgs: outcome.downstream_msgs,
             scheduled_msgs: outcome.scheduled_msgs,
             dirty: outcome.dirty,
-            snapshot: outcome.snapshot,
         }
     }
 }
@@ -188,11 +183,6 @@ impl<M: 'static> TypedPluginWidget<M> for TypedPluginWidgetAdapter<M> {
         self.widget.handle_message_from_upstream(msg, hw_idx)
     }
 
-    fn handle_typed_snapshot(&mut self, snapshot: &()) -> Option<PluginWidgetOutcome> {
-        let outcome = self.widget.handle_snapshot(snapshot)?;
-        Some(self.map_outcome(outcome))
-    }
-
     fn handle_typed_scheduled_msg(&mut self, msg: SchedulableMsg) -> Option<PluginWidgetOutcome> {
         let outcome = self.widget.handle_scheduled_msg(msg)?;
         Some(self.map_outcome(outcome))
@@ -223,7 +213,7 @@ impl<M: Clone + 'static> TypedPluginWidgetBank<M> {
 
     pub fn push<W>(&mut self, widget: W)
     where
-        W: WidgetDyn<M, ()> + 'static,
+        W: WidgetDyn<M> + 'static,
     {
         self.widgets.push(Box::new(TypedPluginWidgetAdapter {
             widget: Box::new(widget),
@@ -253,13 +243,6 @@ impl<M: Clone + 'static> PluginWidgetBank for TypedPluginWidgetBank<M> {
         self.widgets
             .iter_mut()
             .filter_map(|widget| widget.handle_typed_scheduled_msg(msg))
-            .collect()
-    }
-
-    fn handle_snapshot(&mut self, snapshot: &()) -> Vec<PluginWidgetOutcome> {
-        self.widgets
-            .iter_mut()
-            .filter_map(|widget| widget.handle_typed_snapshot(snapshot))
             .collect()
     }
 
@@ -318,11 +301,11 @@ mod tests {
         messages: Rc<RefCell<Vec<Option<String>>>>,
     }
 
-    impl WidgetDyn<TestMsg, ()> for MockWidget {
+    impl WidgetDyn<TestMsg> for MockWidget {
         fn handle_scheduled_msg(
             &mut self,
             _msg: SchedulableMsg,
-        ) -> Option<DownstreamOutcome<TestMsg, ()>> {
+        ) -> Option<DownstreamOutcome<TestMsg>> {
             None
         }
 
@@ -345,44 +328,35 @@ mod tests {
             }
         }
 
-        fn handle_snapshot(&mut self, _snapshot: &()) -> Option<DownstreamOutcome<TestMsg, ()>> {
-            Some(
-                DownstreamOutcome::default()
-                    .dirty(Dirty::LINE2)
-                    .snapshot(()),
-            )
-        }
-
         fn handle_encoder_click(
             &mut self,
             _hw_idx: Option<usize>,
-        ) -> Option<DownstreamOutcome<TestMsg, ()>> {
+        ) -> Option<DownstreamOutcome<TestMsg>> {
             None
         }
 
         fn handle_encoder_turn(
             &mut self,
             _turn: EncoderTurn,
-        ) -> Option<DownstreamOutcome<TestMsg, ()>> {
+        ) -> Option<DownstreamOutcome<TestMsg>> {
             Some(
                 DownstreamOutcome::default()
                     .upstream(TestMsg::Edit(0.75))
-                    .dirty(Dirty::LINE1)
-                    .snapshot(()),
+                    .dirty(Dirty::LINE1),
             )
         }
 
         fn handle_shift_press(
             &mut self,
             _hw_idx: Option<usize>,
-        ) -> Option<DownstreamOutcome<TestMsg, ()>> {
+        ) -> Option<DownstreamOutcome<TestMsg>> {
             None
         }
 
         fn handle_shift_release(
             &mut self,
             _hw_idx: Option<usize>,
-        ) -> Option<DownstreamOutcome<TestMsg, ()>> {
+        ) -> Option<DownstreamOutcome<TestMsg>> {
             None
         }
 
@@ -398,7 +372,7 @@ mod tests {
             BLACK
         }
 
-        fn ring_msg(&self, _hw_idx: usize) -> Option<DownstreamOutcome<TestMsg, ()>> {
+        fn ring_msg(&self, _hw_idx: usize) -> Option<DownstreamOutcome<TestMsg>> {
             // TODO
             None
         }
@@ -490,22 +464,7 @@ mod tests {
             }]
         );
         assert!(outcome.dirty.contains(Dirty::LINE1));
-        assert_eq!(outcome.snapshot, Some(()));
         assert!(bank.at_index(2).is_none());
-    }
-
-    #[test]
-    fn snapshot_broadcast_collects_widget_outcomes() {
-        let mut bank = test_bank(Rc::new(RefCell::new(Vec::new())));
-
-        let outcomes = bank.handle_snapshot(&());
-
-        assert_eq!(outcomes.len(), 2);
-        assert!(
-            outcomes
-                .iter()
-                .all(|outcome| outcome.dirty.contains(Dirty::LINE2))
-        );
     }
 
     #[test]
