@@ -189,7 +189,6 @@ impl Widget for LowFreqWidget {
     }
 
     upstream_bindings! {
-        ring_index: hw_idx,
         state {
            Slick::Param::LOWFreq => low_freq,
            Slick::Param::HPFreq => hpf_freq,
@@ -247,7 +246,6 @@ impl Widget for LowGainWidget {
     }
 
     upstream_bindings! {
-        ring_index: hw_idx,
         state {
            Slick::Param::LOWGain => low_gain,
            Slick::Param::LOWShape => low_shape,
@@ -312,7 +310,6 @@ impl Widget for MidFreqWidget {
     }
 
     upstream_bindings! {
-        ring_index: hw_idx,
         state {
            Slick::Param::MIDFreq => freq,
            Slick::Param::MIDShape => shape,
@@ -377,7 +374,6 @@ impl Widget for MidGainWidget {
     }
 
     upstream_bindings! {
-        ring_index: hw_idx,
         state {
            Slick::Param::MIDGain => gain,
            Slick::Param::OUTStage => out_stage_type,
@@ -443,7 +439,6 @@ impl Widget for TiltFreqWidget {
     }
 
     upstream_bindings! {
-        ring_index: hw_idx,
         state {
            Slick::Param::TiltFreq => freq,
            Slick::Param::TiltType => shape,
@@ -502,7 +497,6 @@ impl Widget for TiltGainWidget {
     }
 
     upstream_bindings! {
-        ring_index: hw_idx,
         state {
            Slick::Param::TiltGain => gain,
            Slick::Param::TiltBypass => bypass,
@@ -566,7 +560,6 @@ impl Widget for HiFreqWidget {
     }
 
     upstream_bindings! {
-        ring_index: hw_idx,
         state {
            Slick::Param::HIGHFreq => hi_freq,
            Slick::Param::HIGHShape => hi_shape,
@@ -634,7 +627,6 @@ impl Widget for HiGainWidget {
     }
 
     upstream_bindings! {
-        ring_index: hw_idx,
         state {
            Slick::Param::HIGHGain => gain,
            Slick::Param::HIGHBypass => bypass_high,
@@ -885,6 +877,7 @@ impl Widget for CompThreshWidget {
     fn handle_message_from_upstream(
         &mut self,
         view: &mut WidgetView,
+        _hw_idx: Option<usize>,
         msg: ChannelStripMsg,
     ) -> UpstreamOutcome {
         match msg {
@@ -996,7 +989,6 @@ impl Widget for CompRatWidget {
     }
 
     upstream_bindings! {
-        ring_index: hw_idx,
         state {
             CompMsg::CompRatio => comp1_ratio,
             CompMsg::CompRelease => comp1_release,
@@ -1143,6 +1135,7 @@ impl Widget for CompMkpWidget {
     fn handle_message_from_upstream(
         &mut self,
         view: &mut WidgetView,
+        _hw_idx: Option<usize>,
         msg: ChannelStripMsg,
     ) -> UpstreamOutcome {
         match msg {
@@ -1322,6 +1315,7 @@ impl Widget for CompTypeWidget {
     fn handle_message_from_upstream(
         &mut self,
         view: &mut WidgetView,
+        _hw_idx: Option<usize>,
         msg: ChannelStripMsg,
     ) -> UpstreamOutcome {
         match msg {
@@ -1451,6 +1445,7 @@ impl Widget for SatWidget {
     fn handle_message_from_upstream(
         &mut self,
         view: &mut WidgetView,
+        _hw_idx: Option<usize>,
         msg: ChannelStripMsg,
     ) -> UpstreamOutcome {
         match msg {
@@ -1581,6 +1576,7 @@ impl Widget for GainWidget {
     fn handle_message_from_upstream(
         &mut self,
         view: &mut WidgetView,
+        _hw_idx: Option<usize>,
         msg: ChannelStripMsg,
     ) -> UpstreamOutcome {
         match msg {
@@ -1686,8 +1682,10 @@ mod tests {
     fn saturation_ring_is_cached_for_both_layers_and_press_states() {
         let (widget, view) = SatWidget::new(3);
         let mut widget = WidgetBase::from((widget, view));
-        widget
-            .handle_message_from_upstream(ChannelStripMsg::EnableSaturation(SaturationType::Tape));
+        widget.handle_message_from_upstream(
+            ChannelStripMsg::EnableSaturation(SaturationType::Tape),
+            Some(3),
+        );
 
         assert_shared_ring_transitions(&mut widget, FromLeft, v1m::map_to_encoder_ring_from_left);
     }

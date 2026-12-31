@@ -2,7 +2,6 @@
 //!
 //! ```ignore
 //! upstream_bindings! {
-//!     ring_index: hw_idx,
 //!     state {
 //!         CompMsg::CompRatio => comp1_ratio,
 //!         CompMsg::Comp2Ratio => comp2_ratio,
@@ -32,12 +31,11 @@
 //! line ephemeral for the given `std::time::Duration`.
 //!
 //! Ring routes use the raw `f32` value and default to `FromLeft`. Set `mode`
-//! to an `EncoderRingMode` variant to override it. `ring_index` names the
-//! widget's hardware-index field and is required when any ring is declared.
+//! to an `EncoderRingMode` variant to override it.
 //! Ring updates are stored for their target layer and press state, even when
-//! inactive. The selected ring is emitted immediately; pressed states fall
-//! back to the unpressed ring until an override has been received. Refreshing
-//! rings on layer or press transitions is not implemented yet.
+//! inactive or hidden. The selected ring is emitted immediately when the
+//! caller supplies an index; pressed states fall back to the unpressed ring
+//! until an override has been received.
 //!
 //! The generated method calls `handle_unbound_upstream` after processing every
 //! message, passing the borrowed original message and accumulated outcome.
@@ -65,7 +63,6 @@ struct Route {
 }
 
 pub(crate) struct Bindings {
-    ring_index: Option<Ident>,
     state: Vec<StateRoute>,
     routes: Vec<Route>,
 }
@@ -73,22 +70,12 @@ pub(crate) struct Bindings {
 impl Parse for Bindings {
     fn parse(input: ParseStream<'_>) -> Result<Self> {
         let mut result = Self {
-            ring_index: None,
             state: Vec::new(),
             routes: Vec::new(),
         };
         let mut sections = std::collections::HashSet::new();
         while !input.is_empty() {
             let section: Ident = input.parse()?;
-            if section == "ring_index" {
-                if result.ring_index.is_some() {
-                    return Err(Error::new(section.span(), "duplicate ring_index"));
-                }
-                input.parse::<Token![:]>()?;
-                result.ring_index = Some(input.parse()?);
-                input.parse::<Token![,]>()?;
-                continue;
-            }
             let section_name = section.to_string();
             if !matches!(
                 section_name.as_str(),
@@ -215,15 +202,6 @@ fn parent(message: &Path) -> Result<Path> {
 }
 
 pub(crate) fn expand(bindings: Bindings) -> Result<TokenStream> {
-    if bindings.routes.iter().any(|route| route.element == "ring") && bindings.ring_index.is_none()
-    {
-        return Err(Error::new(
-            proc_macro2::Span::call_site(),
-            "ring_index is required for ring routes",
-        ));
-    }
-
-    let ring_index = bindings.ring_index.as_ref();
     let has_ring = bindings.routes.iter().any(|route| route.element == "ring");
     let mut groups: Vec<Group> = Vec::new();
     for state in bindings.state {
@@ -338,8 +316,8 @@ pub(crate) fn expand(bindings: Bindings) -> Result<TokenStream> {
     let ring_start = has_ring.then(|| quote! { let mut ring_update = None; });
     let ring_finish = has_ring.then(|| {
         quote! {
-            if let Some(ring) = ring_update {
-                outcome = outcome.downstream(ring.to_msg(self.#ring_index));
+            if let (Some(ring), Some(idx)) = (ring_update, _hw_idx) {
+                outcome = outcome.downstream(ring.to_msg(idx));
             }
         }
     });
@@ -347,6 +325,7 @@ pub(crate) fn expand(bindings: Bindings) -> Result<TokenStream> {
         fn handle_message_from_upstream(
             &mut self,
             view: &mut crate::modes::widget::WidgetView,
+            _hw_idx: Option<usize>,
             msg: Self::UpstreamMsg,
         ) -> crate::modes::widget::UpstreamOutcome {
             let mut outcome = crate::modes::widget::UpstreamOutcome::default();
@@ -388,10 +367,7 @@ mod tests {
         );
         parse_error("normal {} normal {}", "duplicate section");
         let bindings: Bindings = syn::parse_str("normal { ring => Param::Value }").unwrap();
-        assert!(expand(bindings)
-            .unwrap_err()
-            .to_string()
-            .contains("ring_index"));
+        assert!(expand(bindings).is_ok());
         let bindings: Bindings = syn::parse_str("state { Value => field }").unwrap();
         assert!(expand(bindings)
             .unwrap_err()

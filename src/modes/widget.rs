@@ -199,7 +199,8 @@ pub trait ExtractFrom<M>: Sized {
 pub trait WidgetDyn<M, S> {
     fn handle_scheduled_msg(&mut self, msg: SchedulableMsg) -> Option<DownstreamOutcome<M, S>>;
 
-    fn handle_message_from_upstream(&mut self, msg: M) -> UpstreamOutcome;
+    /// Hidden widgets receive `None` and must still retain upstream state.
+    fn handle_message_from_upstream(&mut self, msg: M, hw_idx: Option<usize>) -> UpstreamOutcome;
 
     fn handle_snapshot(&mut self, snapshot: &S) -> Option<DownstreamOutcome<M, S>>;
 
@@ -247,7 +248,11 @@ impl<W: Widget> WidgetDyn<W::UpstreamMsg, W::Snapshot> for WidgetBase<W> {
         self.widget.handle_scheduled_msg(&mut self.view, msg)
     }
 
-    fn handle_message_from_upstream(&mut self, msg: <W>::UpstreamMsg) -> UpstreamOutcome {
+    fn handle_message_from_upstream(
+        &mut self,
+        msg: <W>::UpstreamMsg,
+        hw_idx: Option<usize>,
+    ) -> UpstreamOutcome {
         if let Some(outcome) = self
             .widget
             .intercept_message_from_upstream(&mut self.view, &msg)
@@ -259,7 +264,7 @@ impl<W: Widget> WidgetDyn<W::UpstreamMsg, W::Snapshot> for WidgetBase<W> {
             }
         } else {
             self.widget
-                .handle_message_from_upstream(&mut self.view, msg)
+                .handle_message_from_upstream(&mut self.view, hw_idx, msg)
         }
     }
 
@@ -442,6 +447,7 @@ pub trait Widget {
     fn handle_message_from_upstream(
         &mut self,
         view: &mut WidgetView,
+        _hw_idx: Option<usize>,
         msg: Self::UpstreamMsg,
     ) -> UpstreamOutcome {
         let _ = view;

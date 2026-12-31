@@ -38,7 +38,6 @@ pub fn gesture_bindings(input: TokenStream) -> TokenStream {
 ///
 /// ```ignore
 /// upstream_bindings! {
-///     ring_index: hw_idx,
 ///     state { CompMsg::CompRatio => ratio, }
 ///     normal {
 ///         ring => CompMsg::CompRatio,
@@ -49,7 +48,8 @@ pub fn gesture_bindings(input: TokenStream) -> TokenStream {
 /// ```
 ///
 /// State always uses raw values. Rings use raw `f32` values and default to
-/// `FromLeft`; text defaults to the optional formatted value. Line 1 is
+/// `FromLeft` and emit at the supplied index when visible; text defaults to
+/// the optional formatted value. Line 1 is
 /// ephemeral (two seconds by default), and line 2 is persistent; a `duration`
 /// option overrides either duration. After processing, the generated handler
 /// calls `Widget::handle_unbound_upstream` with the original message and

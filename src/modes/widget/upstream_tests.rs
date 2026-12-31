@@ -42,7 +42,6 @@ impl TryExtractImpl<OtherParam> for Message {
 }
 
 struct TestWidget {
-    hw_idx: usize,
     ratio: f32,
     release: f32,
     shift: f32,
@@ -54,10 +53,9 @@ impl Widget for TestWidget {
     type UpstreamMsg = Message;
     type Snapshot = ();
 
-    fn new(hw_idx: usize) -> (Self, WidgetView) {
+    fn new(_hw_idx: usize) -> (Self, WidgetView) {
         (
             Self {
-                hw_idx,
                 ratio: 0.0,
                 release: 0.0,
                 shift: 0.0,
@@ -75,7 +73,6 @@ impl Widget for TestWidget {
     }
 
     upstream_bindings! {
-        ring_index: hw_idx,
         state {
             Param::Ratio => ratio,
             Param::Release => release,
@@ -430,8 +427,11 @@ fn ring(outcome: &UpstreamOutcome) -> Option<v1m::EncoderRingMsg> {
 #[test]
 fn formatted_routes_update_multiple_displays_and_raw_state() {
     let (mut widget, mut view) = TestWidget::new(4);
-    let outcome =
-        widget.handle_message_from_upstream(&mut view, message(Param::Ratio(0.7), Some("7:1")));
+    let outcome = widget.handle_message_from_upstream(
+        &mut view,
+        Some(4),
+        message(Param::Ratio(0.7), Some("7:1")),
+    );
     assert_eq!(widget.ratio, 0.7);
     assert_eq!(widget.hook_calls, 1);
     assert_eq!(view.line1_text(), "7:1");
@@ -454,8 +454,11 @@ fn formatted_routes_update_multiple_displays_and_raw_state() {
     assert_eq!(view.line1_text(), "7:1");
 
     let (_, mut no_format_view) = TestWidget::new(0);
-    let outcome =
-        widget.handle_message_from_upstream(&mut no_format_view, message(Param::Ratio(0.2), None));
+    let outcome = widget.handle_message_from_upstream(
+        &mut no_format_view,
+        Some(4),
+        message(Param::Ratio(0.2), None),
+    );
     assert_eq!(widget.ratio, 0.2);
     assert_eq!(no_format_view.line1_text(), "normal label");
     assert_eq!(no_format_view.line2_text(), "normal persistent");
@@ -466,8 +469,11 @@ fn formatted_routes_update_multiple_displays_and_raw_state() {
 #[test]
 fn ephemeral_restore_preserves_persistent_labels() {
     let (mut widget, mut view) = TestWidget::new(0);
-    let outcome = widget
-        .handle_message_from_upstream(&mut view, message(Param::Ratio(0.7), Some("temporary")));
+    let outcome = widget.handle_message_from_upstream(
+        &mut view,
+        Some(4),
+        message(Param::Ratio(0.7), Some("temporary")),
+    );
     for cmd in outcome.scheduled_msgs {
         if let SchedulerCmd::Schedule { msg, .. } = cmd {
             widget.handle_scheduled_msg(&mut view, msg);
@@ -482,19 +488,26 @@ fn ephemeral_restore_preserves_persistent_labels() {
 #[test]
 fn persistent_text_replaces_ephemeral_and_raw_does_not_require_formatting() {
     let (mut widget, mut view) = TestWidget::new(0);
-    widget.handle_message_from_upstream(&mut view, message(Param::Ratio(0.7), Some("temporary")));
-    let outcome = widget
-        .handle_message_from_upstream(&mut view, message(Param::Release(0.4), Some("persistent")));
+    widget.handle_message_from_upstream(
+        &mut view,
+        Some(4),
+        message(Param::Ratio(0.7), Some("temporary")),
+    );
+    let outcome = widget.handle_message_from_upstream(
+        &mut view,
+        Some(4),
+        message(Param::Release(0.4), Some("persistent")),
+    );
     assert_eq!(widget.release, 0.4);
     assert_eq!(view.line2_text(), "persistent");
     assert!(matches!(
         outcome.scheduled_msgs.as_slice(),
         [SchedulerCmd::Cancel { .. }]
     ));
-    widget.handle_message_from_upstream(&mut view, message(Param::Other(0.25), None));
+    widget.handle_message_from_upstream(&mut view, Some(4), message(Param::Other(0.25), None));
     assert_eq!(view.line1_text(), "0.25");
     view.set_active_layer(Layer::Shift);
-    widget.handle_message_from_upstream(&mut view, message(Param::Shift(-0.5), None));
+    widget.handle_message_from_upstream(&mut view, Some(4), message(Param::Shift(-0.5), None));
     assert_eq!(view.line1_text(), "temporary");
     assert_eq!(view.line2_text(), "-0.5");
 }
@@ -502,32 +515,47 @@ fn persistent_text_replaces_ephemeral_and_raw_does_not_require_formatting() {
 #[test]
 fn ring_respects_active_layer_and_pressed_overrides() {
     let (mut widget, mut view) = TestWidget::new(3);
-    let outcome = widget.handle_message_from_upstream(&mut view, message(Param::Shift(0.5), None));
+    let outcome =
+        widget.handle_message_from_upstream(&mut view, Some(4), message(Param::Shift(0.5), None));
     assert!(ring(&outcome).is_none());
     view.press_state = PressState::Pressed;
     assert!(
-        ring(&widget.handle_message_from_upstream(&mut view, message(Param::Ratio(0.5), None)))
-            .is_some()
+        ring(&widget.handle_message_from_upstream(
+            &mut view,
+            Some(4),
+            message(Param::Ratio(0.5), None)
+        ))
+        .is_some()
     );
-    let output = widget.handle_message_from_upstream(&mut view, message(Param::Release(0.5), None));
+    let output =
+        widget.handle_message_from_upstream(&mut view, Some(4), message(Param::Release(0.5), None));
     assert!(matches!(
         ring(&output).unwrap().mode,
         v1m::EncoderRingMode::Point
     ));
     assert!(
-        ring(&widget.handle_message_from_upstream(&mut view, message(Param::Ratio(0.6), None)))
-            .is_none()
+        ring(&widget.handle_message_from_upstream(
+            &mut view,
+            Some(4),
+            message(Param::Ratio(0.6), None)
+        ))
+        .is_none()
     );
     view.set_active_layer(Layer::Shift);
-    let output = widget.handle_message_from_upstream(&mut view, message(Param::Shift(0.5), None));
+    let output =
+        widget.handle_message_from_upstream(&mut view, Some(4), message(Param::Shift(0.5), None));
     assert!(matches!(
         ring(&output).unwrap().mode,
         v1m::EncoderRingMode::FromCenter
     ));
     view.set_active_layer(Layer::Disabled);
     assert!(
-        ring(&widget.handle_message_from_upstream(&mut view, message(Param::Shift(0.5), None)))
-            .is_none()
+        ring(&widget.handle_message_from_upstream(
+            &mut view,
+            Some(4),
+            message(Param::Shift(0.5), None)
+        ))
+        .is_none()
     );
 }
 
@@ -542,7 +570,8 @@ fn inactive_ring_feedback_is_cached_for_both_layers_and_press_states() {
         Param::Other(0.8),
     ] {
         assert!(
-            ring(&widget.handle_message_from_upstream(&mut view, message(param, None))).is_none()
+            ring(&widget.handle_message_from_upstream(&mut view, Some(4), message(param, None)))
+                .is_none()
         );
     }
     let check = |view: &WidgetView, expected_mode, value| match view.ring_msg(6) {
@@ -582,26 +611,25 @@ fn inactive_ring_feedback_is_cached_for_both_layers_and_press_states() {
     );
 
     view.set_active_layer(Layer::Normal);
-    let output = widget.handle_message_from_upstream(&mut view, message(Param::Ratio(0.7), None));
+    let output =
+        widget.handle_message_from_upstream(&mut view, Some(4), message(Param::Ratio(0.7), None));
     let msg = ring(&output).unwrap();
-    assert_eq!(msg.idx, 6);
+    assert_eq!(msg.idx, 4);
     assert!(matches!(msg.mode, v1m::EncoderRingMode::FromLeft));
     assert_eq!(msg.val, v1m::map_to_encoder_ring_from_left(0.7));
 }
 
 #[test]
 fn shared_ring_route_emits_only_the_final_selected_state() {
-    struct SharedRingWidget {
-        hw_idx: usize,
-    }
+    struct SharedRingWidget;
 
     impl Widget for SharedRingWidget {
         type UpstreamMsg = Message;
         type Snapshot = ();
 
-        fn new(hw_idx: usize) -> (Self, WidgetView) {
+        fn new(_hw_idx: usize) -> (Self, WidgetView) {
             (
-                Self { hw_idx },
+                Self,
                 WidgetViewBuilder::new()
                     .starting_layer(Layer::Normal)
                     .build(),
@@ -609,7 +637,6 @@ fn shared_ring_route_emits_only_the_final_selected_state() {
         }
 
         upstream_bindings! {
-            ring_index: hw_idx,
             normal {
                 ring => Param::Ratio,
             }
@@ -621,7 +648,8 @@ fn shared_ring_route_emits_only_the_final_selected_state() {
 
     let (mut widget, mut view) = SharedRingWidget::new(4);
     view.press_state = PressState::Pressed;
-    let outcome = widget.handle_message_from_upstream(&mut view, message(Param::Ratio(0.7), None));
+    let outcome =
+        widget.handle_message_from_upstream(&mut view, Some(4), message(Param::Ratio(0.7), None));
     let selected = ring(&outcome).unwrap();
     assert_eq!(selected.idx, 4);
     assert!(matches!(selected.mode, v1m::EncoderRingMode::Point));
@@ -633,6 +661,24 @@ fn shared_ring_route_emits_only_the_final_selected_state() {
             ..
         })
     ));
+}
+
+#[test]
+fn upstream_ring_uses_current_index_and_caches_while_hidden() {
+    let (widget, view) = TestWidget::new(0);
+    let mut widget = WidgetBase::from((widget, view));
+    let first = widget.handle_message_from_upstream(message(Param::Ratio(0.2), None), Some(7));
+    assert_eq!(ring(&first).unwrap().idx, 7);
+    let hidden = widget.handle_message_from_upstream(message(Param::Ratio(0.8), None), None);
+    assert!(ring(&hidden).is_none());
+    let cached = widget.ring_msg(2).unwrap();
+    assert!(matches!(
+        cached.downstream_msgs.as_slice(),
+        [v1m::DownstreamMsg::EncoderRingLED(msg)]
+            if msg.idx == 2 && msg.val == v1m::map_to_encoder_ring_from_left(0.8)
+    ));
+    let remapped = widget.handle_message_from_upstream(message(Param::Ratio(0.5), None), Some(2));
+    assert_eq!(ring(&remapped).unwrap().idx, 2);
 }
 
 #[test]
@@ -682,10 +728,10 @@ fn press_and_shift_transitions_emit_the_selected_ring() {
 #[test]
 fn custom_hook_receives_unknown_and_recognized_messages() {
     let (mut widget, mut view) = TestWidget::new(0);
-    let outcome = widget.handle_message_from_upstream(&mut view, Message::Custom);
+    let outcome = widget.handle_message_from_upstream(&mut view, Some(4), Message::Custom);
     assert!(outcome.dirty.contains(Dirty::COLOR));
     assert_eq!(widget.hook_calls, 1);
-    widget.handle_message_from_upstream(&mut view, message(Param::Ratio(0.5), None));
+    widget.handle_message_from_upstream(&mut view, Some(4), message(Param::Ratio(0.5), None));
     assert_eq!(widget.hook_calls, 2);
     assert_eq!(widget.ratio, 0.5);
 }
@@ -696,6 +742,7 @@ fn routes_from_multiple_bound_param_types() {
     view.set_active_layer(Layer::Shift);
     widget.handle_message_from_upstream(
         &mut view,
+        Some(4),
         Message::Other(BoundParam::with_formatted(
             OtherParam::Level(0.25),
             Some("level".into()),
@@ -705,6 +752,7 @@ fn routes_from_multiple_bound_param_types() {
     assert_eq!(view.line2_text(), "level");
     let outcome = widget.handle_message_from_upstream(
         &mut view,
+        Some(4),
         Message::Other(BoundParam::raw_only(OtherParam::Unused)),
     );
     assert!(outcome.downstream_msgs.is_empty());
@@ -720,6 +768,7 @@ fn compressor_widget_turns_from_upstream_state() {
     view.set_active_layer(Layer::Normal);
     let outcome = widget.handle_message_from_upstream(
         &mut view,
+        Some(4),
         ChannelStripMsg::Comp(BoundParam::with_formatted(
             CompMsg::CompRatio(0.7),
             Some("7:1".to_owned()),

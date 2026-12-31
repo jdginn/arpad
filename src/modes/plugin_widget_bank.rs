@@ -106,7 +106,12 @@ pub trait PluginWidget {
 /// The current runtime boundary uses unit snapshots; extend it if generated plugin layouts need
 /// to exchange a plugin-specific shared snapshot.
 pub trait PluginWidgetBank {
-    fn handle_message_from_upstream(&mut self, msg: &track::FXParamValue) -> Vec<UpstreamOutcome>;
+    /// `hw_idx` maps a logical widget index to its current hardware index, if visible.
+    fn handle_message_from_upstream(
+        &mut self,
+        msg: &track::FXParamValue,
+        hw_idx: &dyn Fn(usize) -> Option<usize>,
+    ) -> Vec<UpstreamOutcome>;
     fn handle_scheduled_msg(&mut self, msg: SchedulableMsg) -> Vec<PluginWidgetOutcome>;
     fn handle_snapshot(&mut self, snapshot: &()) -> Vec<PluginWidgetOutcome>;
     fn at_index(&mut self, index: usize) -> Option<&mut dyn PluginWidget>;
@@ -118,7 +123,7 @@ pub trait PluginWidgetBank {
 }
 
 trait TypedPluginWidget<M>: PluginWidget {
-    fn handle_typed_message(&mut self, msg: M) -> UpstreamOutcome;
+    fn handle_typed_message(&mut self, msg: M, hw_idx: Option<usize>) -> UpstreamOutcome;
     fn handle_typed_snapshot(&mut self, snapshot: &()) -> Option<PluginWidgetOutcome>;
     fn handle_typed_scheduled_msg(&mut self, msg: SchedulableMsg) -> Option<PluginWidgetOutcome>;
 }
@@ -179,8 +184,8 @@ impl<M: 'static> PluginWidget for TypedPluginWidgetAdapter<M> {
 }
 
 impl<M: 'static> TypedPluginWidget<M> for TypedPluginWidgetAdapter<M> {
-    fn handle_typed_message(&mut self, msg: M) -> UpstreamOutcome {
-        self.widget.handle_message_from_upstream(msg)
+    fn handle_typed_message(&mut self, msg: M, hw_idx: Option<usize>) -> UpstreamOutcome {
+        self.widget.handle_message_from_upstream(msg, hw_idx)
     }
 
     fn handle_typed_snapshot(&mut self, snapshot: &()) -> Option<PluginWidgetOutcome> {
@@ -228,14 +233,19 @@ impl<M: Clone + 'static> TypedPluginWidgetBank<M> {
 }
 
 impl<M: Clone + 'static> PluginWidgetBank for TypedPluginWidgetBank<M> {
-    fn handle_message_from_upstream(&mut self, msg: &track::FXParamValue) -> Vec<UpstreamOutcome> {
+    fn handle_message_from_upstream(
+        &mut self,
+        msg: &track::FXParamValue,
+        hw_idx: &dyn Fn(usize) -> Option<usize>,
+    ) -> Vec<UpstreamOutcome> {
         let Some(msg) = (self.decode_feedback)(msg) else {
             return Vec::new();
         };
 
         self.widgets
             .iter_mut()
-            .map(|widget| widget.handle_typed_message(msg.clone()))
+            .enumerate()
+            .map(|(index, widget)| widget.handle_typed_message(msg.clone(), hw_idx(index)))
             .collect()
     }
 
@@ -316,11 +326,23 @@ mod tests {
             None
         }
 
-        fn handle_message_from_upstream(&mut self, msg: TestMsg) -> UpstreamOutcome {
+        fn handle_message_from_upstream(
+            &mut self,
+            msg: TestMsg,
+            hw_idx: Option<usize>,
+        ) -> UpstreamOutcome {
             if let TestMsg::Feedback { formatted, .. } = msg {
                 self.messages.borrow_mut().push(formatted);
             }
-            UpstreamOutcome::default().dirty(Dirty::LINE1)
+            let outcome = UpstreamOutcome::default().dirty(Dirty::LINE1);
+            match hw_idx {
+                Some(idx) => outcome.downstream(widget::encoder_ring_msg(
+                    idx,
+                    0.5,
+                    crate::midi::v1m::EncoderRingMode::FromLeft,
+                )),
+                None => outcome,
+            }
         }
 
         fn handle_snapshot(&mut self, _snapshot: &()) -> Option<DownstreamOutcome<TestMsg, ()>> {
@@ -406,7 +428,7 @@ mod tests {
         let messages = Rc::new(RefCell::new(Vec::new()));
         let mut bank = test_bank(messages.clone());
 
-        let outcomes = bank.handle_message_from_upstream(&feedback(4));
+        let outcomes = bank.handle_message_from_upstream(&feedback(4), &Some);
 
         assert_eq!(outcomes.len(), 2);
         assert!(
@@ -418,7 +440,36 @@ mod tests {
             &*messages.borrow(),
             &[Some("half".into()), Some("half".into())]
         );
-        assert!(bank.handle_message_from_upstream(&feedback(5)).is_empty());
+        assert!(
+            bank.handle_message_from_upstream(&feedback(5), &Some)
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn feedback_uses_current_mapping_and_still_reaches_hidden_widgets() {
+        let messages = Rc::new(RefCell::new(Vec::new()));
+        let mut bank = test_bank(messages.clone());
+        let outcomes = bank.handle_message_from_upstream(&feedback(4), &|slot| match slot {
+            0 => Some(6),
+            _ => None,
+        });
+        assert!(matches!(
+            outcomes[0].downstream_msgs.as_slice(),
+            [crate::midi::v1m::DownstreamMsg::EncoderRingLED(msg)] if msg.idx == 6
+        ));
+        assert!(outcomes[1].downstream_msgs.is_empty());
+        assert_eq!(messages.borrow().len(), 2);
+
+        let outcomes = bank.handle_message_from_upstream(&feedback(4), &|slot| match slot {
+            1 => Some(1),
+            _ => None,
+        });
+        assert!(outcomes[0].downstream_msgs.is_empty());
+        assert!(matches!(
+            outcomes[1].downstream_msgs.as_slice(),
+            [crate::midi::v1m::DownstreamMsg::EncoderRingLED(msg)] if msg.idx == 1
+        ));
     }
 
     #[test]

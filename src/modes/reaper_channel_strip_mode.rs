@@ -20,6 +20,44 @@ use crate::track;
 
 type BoxedWidget<M, S> = Box<dyn WidgetDyn<M, S>>;
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::modes::reaper_fx::tdrvos_slick_eqge_vst::Param;
+
+    #[derive(Default)]
+    struct TestIo(Vec<v1m::DownstreamMsg>);
+
+    impl ToV1m for TestIo {
+        fn send_to_v1m(&mut self, msg: v1m::DownstreamMsg) {
+            self.0.push(msg);
+        }
+    }
+
+    #[test]
+    fn upstream_rings_follow_the_visible_channel_offset() {
+        let mut mode = ChannelStripMode::new(8, 2, Uuid::nil());
+        let mut io = TestIo::default();
+        mode.handle_widget_feedback(ChannelStripMsg::EnableEq, &mut io);
+        mode.handle_widget_feedback(Param::LOWGain(0.7).into(), &mut io);
+        assert!(io.0.is_empty());
+
+        mode.handle_widget_feedback(Param::MIDFreq(0.6).into(), &mut io);
+        assert!(matches!(
+            io.0.as_slice(),
+            [v1m::DownstreamMsg::EncoderRingLED(msg)]
+                if msg.idx == 0 && msg.val == v1m::map_to_encoder_ring_from_left(0.6)
+        ));
+
+        let cached = mode.widgets.at_index(1).ring_msg(1).unwrap();
+        assert!(matches!(
+            cached.downstream_msgs.as_slice(),
+            [v1m::DownstreamMsg::EncoderRingLED(msg)]
+                if msg.val == v1m::map_to_encoder_ring_from_left(0.7)
+        ));
+    }
+}
+
 // struct WidgetBank<M, S> {
 //     widgets: Vec<BoxedWidget<M, S>>,
 // }
@@ -345,6 +383,21 @@ impl ChannelStripMode {
             self.timer_cmd_tx.send(m).unwrap();
         }
     }
+
+    fn handle_widget_feedback(&mut self, msg: ChannelStripMsg, io: &mut dyn ToV1m) {
+        let outcomes = Widgets::SLOTS
+            .into_iter()
+            .map(|slot| {
+                let idx = self.visible_ring_idx(slot);
+                self.widgets
+                    .at_index(slot)
+                    .handle_message_from_upstream(msg.clone(), idx)
+            })
+            .collect::<Vec<_>>();
+        for outcome in outcomes {
+            self.apply_upstream_outcome(outcome, io);
+        }
+    }
 }
 
 impl ModeHandler for ChannelStripMode {
@@ -468,16 +521,7 @@ impl ModeHandler for ChannelStripMode {
                         match router.translate_message_from_upstream(msg) {
                             Ok(translated_msgs) => {
                                 for translated_msg in translated_msgs {
-                                    let outcomes = self
-                                        .widgets
-                                        .iter_mut()
-                                        .map(|w| {
-                                            w.handle_message_from_upstream(translated_msg.clone())
-                                        })
-                                        .collect::<Vec<_>>();
-                                    outcomes.iter().for_each(|outcome| {
-                                        self.apply_upstream_outcome(outcome.clone(), io)
-                                    });
+                                    self.handle_widget_feedback(translated_msg, io);
                                 }
                             }
                             Err(error) => eprintln!("channel strip routing failed: {error:?}"),
