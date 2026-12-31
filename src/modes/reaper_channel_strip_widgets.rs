@@ -9,10 +9,16 @@ use crate::modes::reaper_channel_strip_router::{
 use crate::modes::reaper_fx::tdrvos_slick_eqge_vst as Slick;
 use crate::modes::widget;
 use crate::modes::widget::{
-    Dirty, EncoderTurn, Layer, Widget, WidgetView, WidgetViewBuilder, apply_accel,
-    apply_accel_center, encoder_ring_msg,
+    Dirty, EncoderRing, EncoderTurn, Layer, PressState, Widget, WidgetView, WidgetViewBuilder,
+    apply_accel, apply_accel_center,
 };
 use widget_macros::{gesture_bindings, upstream_bindings};
+
+fn set_shared_ring(view: &mut WidgetView, ring: EncoderRing) -> bool {
+    let normal_selected = view.set_ring(Layer::Normal, PressState::NotPressed, ring);
+    let shift_selected = view.set_ring(Layer::Shift, PressState::NotPressed, ring);
+    normal_selected || shift_selected
+}
 
 // Scribble strips:
 //
@@ -1353,6 +1359,21 @@ impl Widget for SatWidget {
     fn new(hw_idx: usize) -> (Self, WidgetView) {
         const DEFAULT_SAT_TYPE: SaturationType = SaturationType::Tape;
         const DEFAULT_SAT_IN: SaturationBypass = SaturationBypass::IN;
+        let mut view = WidgetViewBuilder::new()
+            .line1_normal("Saturation")
+            .line2_normal(DEFAULT_SAT_TYPE.as_str())
+            .line1_shift("Saturation")
+            .line2_shift(DEFAULT_SAT_IN.as_str())
+            .color_normal(color::ORANGE)
+            .color_shift(color::ORANGE)
+            .build();
+        set_shared_ring(
+            &mut view,
+            EncoderRing {
+                value: 0.5,
+                mode: FromLeft,
+            },
+        );
         (
             Self {
                 hw_idx,
@@ -1360,14 +1381,7 @@ impl Widget for SatWidget {
                 sat_in: SaturationBypass::IN,
                 sat_type: SaturationType::Tape,
             },
-            WidgetViewBuilder::new()
-                .line1_normal("Saturation")
-                .line2_normal(DEFAULT_SAT_TYPE.as_str())
-                .line1_shift("Saturation")
-                .line2_shift(DEFAULT_SAT_IN.as_str())
-                .color_normal(color::ORANGE)
-                .color_shift(color::ORANGE)
-                .build(),
+            view,
         )
     }
     fn on_shift_click(&mut self, view: &mut WidgetView) -> Option<DownstreamOutcome> {
@@ -1384,29 +1398,41 @@ impl Widget for SatWidget {
     }
     fn handle_encoder_turn_normal(
         &mut self,
-        _: &mut WidgetView,
+        view: &mut WidgetView,
         turn: EncoderTurn,
     ) -> Option<DownstreamOutcome> {
         self.sat_drive = apply_accel_center(self.sat_drive, turn);
-        Some(
-            DownstreamOutcome::default()
-                .upstream(SaturationMsg::Saturation(self.sat_drive).into())
-                .downstream(encoder_ring_msg(self.hw_idx, self.sat_drive, FromLeft))
-                .dirty(Dirty::LINE1),
-        )
+        let ring = EncoderRing {
+            value: self.sat_drive,
+            mode: FromLeft,
+        };
+        let outcome = DownstreamOutcome::default()
+            .upstream(SaturationMsg::Saturation(self.sat_drive).into())
+            .dirty(Dirty::LINE1);
+        Some(if set_shared_ring(view, ring) {
+            outcome.downstream(ring.to_msg(self.hw_idx))
+        } else {
+            outcome
+        })
     }
     fn handle_encoder_turn_shift(
         &mut self,
-        _: &mut WidgetView,
+        view: &mut WidgetView,
         turn: EncoderTurn,
     ) -> Option<DownstreamOutcome> {
         self.sat_drive = apply_accel_center(self.sat_drive, turn);
-        Some(
-            DownstreamOutcome::default()
-                .upstream(SaturationMsg::Saturation(self.sat_drive).into())
-                .downstream(encoder_ring_msg(self.hw_idx, self.sat_drive, FromLeft))
-                .dirty(Dirty::LINE1),
-        )
+        let ring = EncoderRing {
+            value: self.sat_drive,
+            mode: FromLeft,
+        };
+        let outcome = DownstreamOutcome::default()
+            .upstream(SaturationMsg::Saturation(self.sat_drive).into())
+            .dirty(Dirty::LINE1);
+        Some(if set_shared_ring(view, ring) {
+            outcome.downstream(ring.to_msg(self.hw_idx))
+        } else {
+            outcome
+        })
     }
     fn handle_encoder_turn_pressed(
         &mut self,
@@ -1461,6 +1487,22 @@ impl Widget for GainWidget {
     type Snapshot = ChannelStripSnapshot;
 
     fn new(hw_idx: usize) -> (Self, WidgetView) {
+        let mut view = WidgetViewBuilder::new()
+            .line1_normal("Gain")
+            .line2_normal("Trim")
+            .line1_shift("Gain")
+            .line2_shift("Trim")
+            .color_normal(color::BLACK)
+            .color_shift(color::BLACK)
+            .starting_layer(Layer::Normal)
+            .build();
+        set_shared_ring(
+            &mut view,
+            EncoderRing {
+                value: 0.5,
+                mode: FromCenter,
+            },
+        );
         (
             Self {
                 hw_idx,
@@ -1468,44 +1510,48 @@ impl Widget for GainWidget {
                 interface_gain: 0.5,
                 trim: 0.5,
             },
-            WidgetViewBuilder::new()
-                .line1_normal("Gain")
-                .line2_normal("Trim")
-                .line1_shift("Gain")
-                .line2_shift("Trim")
-                .color_normal(color::BLACK)
-                .color_shift(color::BLACK)
-                .starting_layer(Layer::Normal)
-                .build(),
+            view,
         )
     }
 
     // TODO:
     fn handle_encoder_turn_normal(
         &mut self,
-        _: &mut WidgetView,
+        view: &mut WidgetView,
         turn: EncoderTurn,
     ) -> Option<DownstreamOutcome> {
         self.gain = apply_accel_center(self.gain, turn);
-        Some(
-            DownstreamOutcome::default()
-                .upstream(GainMsg::Gain(self.gain).into())
-                .downstream(encoder_ring_msg(self.hw_idx, self.gain, FromCenter))
-                .dirty(Dirty::LINE1),
-        )
+        let ring = EncoderRing {
+            value: self.gain,
+            mode: FromCenter,
+        };
+        let outcome = DownstreamOutcome::default()
+            .upstream(GainMsg::Gain(self.gain).into())
+            .dirty(Dirty::LINE1);
+        Some(if set_shared_ring(view, ring) {
+            outcome.downstream(ring.to_msg(self.hw_idx))
+        } else {
+            outcome
+        })
     }
     fn handle_encoder_turn_shift(
         &mut self,
-        _: &mut WidgetView,
+        view: &mut WidgetView,
         turn: EncoderTurn,
     ) -> Option<DownstreamOutcome> {
         self.gain = apply_accel_center(self.gain, turn);
-        Some(
-            DownstreamOutcome::default()
-                .upstream(GainMsg::Gain(self.gain).into())
-                .downstream(encoder_ring_msg(self.hw_idx, self.gain, FromCenter))
-                .dirty(Dirty::LINE1),
-        )
+        let ring = EncoderRing {
+            value: self.gain,
+            mode: FromCenter,
+        };
+        let outcome = DownstreamOutcome::default()
+            .upstream(GainMsg::Gain(self.gain).into())
+            .dirty(Dirty::LINE1);
+        Some(if set_shared_ring(view, ring) {
+            outcome.downstream(ring.to_msg(self.hw_idx))
+        } else {
+            outcome
+        })
     }
     fn handle_encoder_turn_pressed(
         &mut self,
@@ -1558,5 +1604,103 @@ impl Widget for GainWidget {
             // },
             _ => UpstreamOutcome::default(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::midi::v1m;
+    use crate::modes::widget::{DownstreamOutcome, WidgetBase, WidgetDyn};
+
+    fn ring_from_outcome(
+        outcome: DownstreamOutcome<ChannelStripMsg, ChannelStripSnapshot>,
+    ) -> v1m::EncoderRingMsg {
+        outcome
+            .downstream_msgs
+            .into_iter()
+            .find_map(|msg| match msg {
+                v1m::DownstreamMsg::EncoderRingLED(ring) => Some(ring),
+                _ => None,
+            })
+            .expect("outcome should contain an encoder ring update")
+    }
+
+    fn assert_ring(
+        ring: v1m::EncoderRingMsg,
+        idx: usize,
+        mode: v1m::EncoderRingMode,
+        value: f32,
+        map_value: fn(f32) -> u8,
+    ) {
+        assert_eq!(ring.idx, idx as i32);
+        assert_eq!(
+            std::mem::discriminant(&ring.mode),
+            std::mem::discriminant(&mode)
+        );
+        assert_eq!(ring.val, map_value(value));
+    }
+
+    fn assert_shared_ring_transitions(
+        widget: &mut dyn WidgetDyn<ChannelStripMsg, ChannelStripSnapshot>,
+        mode: v1m::EncoderRingMode,
+        map_value: fn(f32) -> u8,
+    ) {
+        let initial = ring_from_outcome(widget.ring_msg(3).unwrap());
+        assert_ring(initial, 3, mode, 0.5, map_value);
+
+        let normal_turn = widget
+            .handle_encoder_turn(EncoderTurn::Inc { accel: 1 })
+            .unwrap();
+        assert_ring(ring_from_outcome(normal_turn), 3, mode, 0.51, map_value);
+
+        let shift = widget.handle_shift_press(Some(3)).unwrap();
+        assert_ring(ring_from_outcome(shift), 3, mode, 0.51, map_value);
+
+        let shift_turn = widget
+            .handle_encoder_turn(EncoderTurn::Inc { accel: 1 })
+            .unwrap();
+        assert_ring(ring_from_outcome(shift_turn), 3, mode, 0.52, map_value);
+
+        let release_shift = widget.handle_shift_release(Some(3)).unwrap();
+        assert_ring(ring_from_outcome(release_shift), 3, mode, 0.52, map_value);
+
+        let press = widget.handle_encoder_click(Some(3)).unwrap();
+        assert_ring(ring_from_outcome(press), 3, mode, 0.52, map_value);
+
+        let pressed_turn = widget
+            .handle_encoder_turn(EncoderTurn::Inc { accel: 1 })
+            .unwrap();
+        assert!(
+            pressed_turn
+                .downstream_msgs
+                .iter()
+                .all(|msg| !matches!(msg, v1m::DownstreamMsg::EncoderRingLED(_)))
+        );
+
+        let release = widget.handle_encoder_click(Some(3)).unwrap();
+        assert_ring(ring_from_outcome(release), 3, mode, 0.52, map_value);
+    }
+
+    #[test]
+    fn saturation_ring_is_cached_for_both_layers_and_press_states() {
+        let (widget, view) = SatWidget::new(3);
+        let mut widget = WidgetBase::from((widget, view));
+        widget
+            .handle_message_from_upstream(ChannelStripMsg::EnableSaturation(SaturationType::Tape));
+
+        assert_shared_ring_transitions(&mut widget, FromLeft, v1m::map_to_encoder_ring_from_left);
+    }
+
+    #[test]
+    fn gain_ring_is_cached_for_both_layers_and_press_states() {
+        let (widget, view) = GainWidget::new(3);
+        let mut widget = WidgetBase::from((widget, view));
+
+        assert_shared_ring_transitions(
+            &mut widget,
+            FromCenter,
+            v1m::map_to_encoder_ring_from_center,
+        );
     }
 }
