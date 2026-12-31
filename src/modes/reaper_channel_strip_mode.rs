@@ -34,6 +34,25 @@ mod tests {
         }
     }
 
+    impl DownstreamIo for TestIo {
+        fn send_to_reaper(&self, _msg: track::TrackMsg) {}
+    }
+
+    #[test]
+    fn compressor_enable_is_broadcast_to_other_widgets() {
+        let mut mode = ChannelStripMode::new(8, 8, Uuid::nil());
+        let mut io = TestIo::default();
+        let outcome = mode
+            .widgets
+            .at_index(10)
+            .handle_encoder_click(Some(10))
+            .unwrap();
+        mode.apply_downstream_outcome(outcome, &mut io);
+
+        assert_eq!(mode.widgets.at_index(11).line1_text(), "CompRat");
+        assert_eq!(mode.widgets.at_index(12).line1_text(), "CompMkp");
+    }
+
     #[test]
     fn upstream_rings_follow_the_visible_channel_offset() {
         let mut mode = ChannelStripMode::new(8, 2, Uuid::nil());
@@ -346,6 +365,17 @@ impl ChannelStripMode {
             }
         }
         for m in outcome.upstream_msgs {
+            if matches!(
+                m,
+                ChannelStripMsg::EnableComp1(_)
+                    | ChannelStripMsg::DisableComp1
+                    | ChannelStripMsg::EnableComp2(_)
+                    | ChannelStripMsg::DisableComp2
+                    | ChannelStripMsg::CompType(_)
+                    | ChannelStripMsg::Comp2Type(_)
+            ) {
+                self.handle_widget_feedback(m.clone(), io);
+            }
             let translated_messages = self
                 .routers
                 .entry(self.selected_track_guid)

@@ -781,10 +781,6 @@ impl Widget for CompThreshWidget {
         Some(
             DownstreamOutcome::default()
                 .upstream(ChannelStripMsg::EnableComp1(self.comp1_type))
-                .snapshot(ChannelStripSnapshot {
-                    comp1_enabled: Some(self.comp1_enabled),
-                    ..Default::default()
-                })
                 .dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR),
         )
     }
@@ -798,38 +794,8 @@ impl Widget for CompThreshWidget {
         Some(
             DownstreamOutcome::default()
                 .upstream(ChannelStripMsg::EnableComp2(self.comp2_type))
-                .snapshot(ChannelStripSnapshot {
-                    comp2_enabled: Some(self.comp2_enabled),
-                    ..Default::default()
-                })
                 .dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR),
         )
-    }
-
-    fn handle_snapshot(
-        &mut self,
-        view: &mut WidgetView,
-        snapshot: &ChannelStripSnapshot,
-    ) -> Option<DownstreamOutcome> {
-        if let Some(comp1_enabled) = snapshot.comp1_enabled {
-            self.comp1_enabled = comp1_enabled;
-            if view.layer() == Layer::Disabled && self.comp1_enabled {
-                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal));
-            }
-        }
-        if let Some(comp2_enabled) = snapshot.comp2_enabled {
-            self.comp2_enabled = comp2_enabled;
-        }
-        if let Some(comp1_type) = snapshot.comp1_type {
-            self.comp1_type = comp1_type;
-        }
-        if let Some(comp2_type) = snapshot.comp2_type {
-            self.comp2_type = comp2_type;
-        }
-
-        // TODO: may need to change how we display Atk?
-
-        None
     }
 
     fn handle_encoder_turn_normal(
@@ -881,20 +847,34 @@ impl Widget for CompThreshWidget {
         msg: ChannelStripMsg,
     ) -> UpstreamOutcome {
         match msg {
-            ChannelStripMsg::EnableComp1(_) => {
+            ChannelStripMsg::EnableComp1(comp_type) => {
+                self.comp1_enabled = true;
+                self.comp1_type = comp_type;
                 UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal));
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             ChannelStripMsg::DisableComp1 => {
+                self.comp1_enabled = false;
                 UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Disabled));
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             // TODO: need to do something about this but it gets a little tricky
-            ChannelStripMsg::EnableComp2(_) => {
+            ChannelStripMsg::EnableComp2(comp_type) => {
+                self.comp2_enabled = true;
+                self.comp2_type = comp_type;
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             ChannelStripMsg::DisableComp2 => {
+                self.comp2_enabled = false;
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
+            }
+            ChannelStripMsg::CompType(comp_type) => {
+                self.comp1_type = comp_type;
+                UpstreamOutcome::default()
+            }
+            ChannelStripMsg::Comp2Type(comp_type) => {
+                self.comp2_type = comp_type;
+                UpstreamOutcome::default()
             }
             // ChannelStripMsg::CompFormatted(msg) => match msg {
             //     CompMsgFormatted::CompThresh(formatted) => UpstreamOutcome::default()
@@ -961,26 +941,6 @@ impl Widget for CompRatWidget {
         )
     }
 
-    fn handle_snapshot(
-        &mut self,
-        view: &mut WidgetView,
-        snapshot: &ChannelStripSnapshot,
-    ) -> Option<DownstreamOutcome> {
-        if let Some(comp1_enabled) = snapshot.comp1_enabled
-            && view.layer() == Layer::Disabled
-            && comp1_enabled
-        {
-            UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal));
-        }
-        if let Some(comp1_type) = snapshot.comp1_type {
-            self.comp1_type = comp1_type;
-        }
-        if let Some(comp2_type) = snapshot.comp2_type {
-            self.comp2_type = comp2_type;
-        }
-        None
-    }
-
     gesture_bindings! {
         normal        => continuous comp1_ratio: CompMsg::CompRatio,
         pressed       => continuous comp1_release: CompMsg::CompRelease,
@@ -1014,7 +974,8 @@ impl Widget for CompRatWidget {
         outcome: UpstreamOutcome,
     ) -> UpstreamOutcome {
         match msg {
-            ChannelStripMsg::EnableComp1(_) => {
+            ChannelStripMsg::EnableComp1(comp_type) => {
+                self.comp1_type = *comp_type;
                 view.set_active_layer(Layer::Normal);
                 outcome.dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
@@ -1022,11 +983,20 @@ impl Widget for CompRatWidget {
                 view.set_active_layer(Layer::Disabled);
                 outcome.dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
-            ChannelStripMsg::EnableComp2(_) => {
+            ChannelStripMsg::EnableComp2(comp_type) => {
+                self.comp2_type = *comp_type;
                 outcome.dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             ChannelStripMsg::DisableComp2 => {
                 outcome.dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
+            }
+            ChannelStripMsg::CompType(comp_type) => {
+                self.comp1_type = *comp_type;
+                outcome
+            }
+            ChannelStripMsg::Comp2Type(comp_type) => {
+                self.comp2_type = *comp_type;
+                outcome
             }
             _ => outcome,
         }
@@ -1068,26 +1038,6 @@ impl Widget for CompMkpWidget {
                 .color_shift(COMP2_COLOR)
                 .build(),
         )
-    }
-
-    fn handle_snapshot(
-        &mut self,
-        view: &mut WidgetView,
-        snapshot: &ChannelStripSnapshot,
-    ) -> Option<DownstreamOutcome> {
-        if let Some(comp1_enabled) = snapshot.comp1_enabled
-            && view.layer() == Layer::Disabled
-            && comp1_enabled
-        {
-            UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal));
-        }
-        if let Some(comp1_type) = snapshot.comp1_type {
-            self.comp1_type = comp1_type;
-        }
-        if let Some(comp2_type) = snapshot.comp2_type {
-            self.comp2_type = comp2_type;
-        }
-        None
     }
 
     fn handle_encoder_turn_normal(
@@ -1139,7 +1089,8 @@ impl Widget for CompMkpWidget {
         msg: ChannelStripMsg,
     ) -> UpstreamOutcome {
         match msg {
-            ChannelStripMsg::EnableComp1(_) => {
+            ChannelStripMsg::EnableComp1(comp_type) => {
+                self.comp1_type = comp_type;
                 UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal));
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
@@ -1148,11 +1099,20 @@ impl Widget for CompMkpWidget {
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             // TODO: need to do something about this but it gets a little tricky
-            ChannelStripMsg::EnableComp2(_) => {
+            ChannelStripMsg::EnableComp2(comp_type) => {
+                self.comp2_type = comp_type;
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             ChannelStripMsg::DisableComp2 => {
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
+            }
+            ChannelStripMsg::CompType(comp_type) => {
+                self.comp1_type = comp_type;
+                UpstreamOutcome::default()
+            }
+            ChannelStripMsg::Comp2Type(comp_type) => {
+                self.comp2_type = comp_type;
+                UpstreamOutcome::default()
             }
             // ChannelStripMsg::CompFormatted(msg) => match msg {
             //     CompMsgFormatted::CompMakeup(formatted) => UpstreamOutcome::default()
@@ -1223,26 +1183,6 @@ impl Widget for CompTypeWidget {
                 .color_shift(COMP2_COLOR)
                 .build(),
         )
-    }
-
-    fn handle_snapshot(
-        &mut self,
-        view: &mut WidgetView,
-        snapshot: &ChannelStripSnapshot,
-    ) -> Option<DownstreamOutcome> {
-        if let Some(comp1_enabled) = snapshot.comp1_enabled
-            && view.layer() == Layer::Disabled
-            && comp1_enabled
-        {
-            UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal));
-        }
-        if let Some(comp1_type) = snapshot.comp1_type {
-            self.comp1_type = comp1_type;
-        }
-        if let Some(comp2_type) = snapshot.comp2_type {
-            self.comp2_type = comp2_type;
-        }
-        None
     }
 
     fn on_click(&mut self, view: &mut WidgetView) -> Option<DownstreamOutcome> {
@@ -1319,7 +1259,8 @@ impl Widget for CompTypeWidget {
         msg: ChannelStripMsg,
     ) -> UpstreamOutcome {
         match msg {
-            ChannelStripMsg::EnableComp1(_) => {
+            ChannelStripMsg::EnableComp1(comp_type) => {
+                self.comp1_type = comp_type;
                 UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal));
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
@@ -1328,11 +1269,20 @@ impl Widget for CompTypeWidget {
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             // TODO: need to do something about this but it gets a little tricky
-            ChannelStripMsg::EnableComp2(_) => {
+            ChannelStripMsg::EnableComp2(comp_type) => {
+                self.comp2_type = comp_type;
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
             }
             ChannelStripMsg::DisableComp2 => {
                 UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
+            }
+            ChannelStripMsg::CompType(comp_type) => {
+                self.comp1_type = comp_type;
+                UpstreamOutcome::default()
+            }
+            ChannelStripMsg::Comp2Type(comp_type) => {
+                self.comp2_type = comp_type;
+                UpstreamOutcome::default()
             }
             _ => UpstreamOutcome::default(),
         }
