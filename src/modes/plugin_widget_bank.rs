@@ -91,10 +91,10 @@ impl<'a> PluginInstanceRouter<'a> {
 
 /// Plugin-neutral interface used by the mode to operate one widget.
 pub trait PluginWidget {
-    fn handle_encoder_click(&mut self) -> Option<PluginWidgetOutcome>;
+    fn handle_encoder_click(&mut self, hw_idx: Option<usize>) -> Option<PluginWidgetOutcome>;
     fn handle_encoder_turn(&mut self, turn: EncoderTurn) -> Option<PluginWidgetOutcome>;
-    fn handle_shift_press(&mut self) -> Option<PluginWidgetOutcome>;
-    fn handle_shift_release(&mut self) -> Option<PluginWidgetOutcome>;
+    fn handle_shift_press(&mut self, hw_idx: Option<usize>) -> Option<PluginWidgetOutcome>;
+    fn handle_shift_release(&mut self, hw_idx: Option<usize>) -> Option<PluginWidgetOutcome>;
     fn line1_text(&self) -> String;
     fn line2_text(&self) -> String;
     fn color(&self) -> RgbColor;
@@ -145,8 +145,8 @@ impl<M> TypedPluginWidgetAdapter<M> {
 }
 
 impl<M: 'static> PluginWidget for TypedPluginWidgetAdapter<M> {
-    fn handle_encoder_click(&mut self) -> Option<PluginWidgetOutcome> {
-        let outcome = self.widget.handle_encoder_click()?;
+    fn handle_encoder_click(&mut self, hw_idx: Option<usize>) -> Option<PluginWidgetOutcome> {
+        let outcome = self.widget.handle_encoder_click(hw_idx)?;
         Some(self.map_outcome(outcome))
     }
 
@@ -155,13 +155,13 @@ impl<M: 'static> PluginWidget for TypedPluginWidgetAdapter<M> {
         Some(self.map_outcome(outcome))
     }
 
-    fn handle_shift_press(&mut self) -> Option<PluginWidgetOutcome> {
-        let outcome = self.widget.handle_shift_press()?;
+    fn handle_shift_press(&mut self, hw_idx: Option<usize>) -> Option<PluginWidgetOutcome> {
+        let outcome = self.widget.handle_shift_press(hw_idx)?;
         Some(self.map_outcome(outcome))
     }
 
-    fn handle_shift_release(&mut self) -> Option<PluginWidgetOutcome> {
-        let outcome = self.widget.handle_shift_release()?;
+    fn handle_shift_release(&mut self, hw_idx: Option<usize>) -> Option<PluginWidgetOutcome> {
+        let outcome = self.widget.handle_shift_release(hw_idx)?;
         Some(self.map_outcome(outcome))
     }
 
@@ -331,7 +331,10 @@ mod tests {
             )
         }
 
-        fn handle_encoder_click(&mut self) -> Option<DownstreamOutcome<TestMsg, ()>> {
+        fn handle_encoder_click(
+            &mut self,
+            _hw_idx: Option<usize>,
+        ) -> Option<DownstreamOutcome<TestMsg, ()>> {
             None
         }
 
@@ -347,11 +350,17 @@ mod tests {
             )
         }
 
-        fn handle_shift_press(&mut self) -> Option<DownstreamOutcome<TestMsg, ()>> {
+        fn handle_shift_press(
+            &mut self,
+            _hw_idx: Option<usize>,
+        ) -> Option<DownstreamOutcome<TestMsg, ()>> {
             None
         }
 
-        fn handle_shift_release(&mut self) -> Option<DownstreamOutcome<TestMsg, ()>> {
+        fn handle_shift_release(
+            &mut self,
+            _hw_idx: Option<usize>,
+        ) -> Option<DownstreamOutcome<TestMsg, ()>> {
             None
         }
 

@@ -144,7 +144,7 @@ fn pressed_display_overrides_fall_back_per_layer_and_redraw_on_press() {
     view.set_color_pressed(Layer::Normal, DARK_BLUE);
     let mut widget = WidgetBase::from((widget, view));
 
-    let press = widget.handle_encoder_click().unwrap();
+    let press = widget.handle_encoder_click(None).unwrap();
     assert!(
         press
             .dirty
@@ -154,13 +154,13 @@ fn pressed_display_overrides_fall_back_per_layer_and_redraw_on_press() {
     assert_eq!(widget.line2_text(), "normal persistent");
     assert_eq!(widget.color().blue, DARK_BLUE.blue);
 
-    widget.handle_shift_press();
+    widget.handle_shift_press(None);
     assert_eq!(widget.line1_text(), "shift label");
     assert_eq!(widget.line2_text(), "shift pressed");
-    widget.handle_shift_release();
+    widget.handle_shift_release(None);
     assert_eq!(widget.line1_text(), "pressed");
 
-    let release = widget.handle_encoder_click().unwrap();
+    let release = widget.handle_encoder_click(None).unwrap();
     assert!(
         release
             .dirty
@@ -633,6 +633,50 @@ fn shared_ring_route_emits_only_the_final_selected_state() {
             ..
         })
     ));
+}
+
+#[test]
+fn press_and_shift_transitions_emit_the_selected_ring() {
+    let (widget, mut view) = TestWidget::new(0);
+    let rings = [
+        (Layer::Normal, PressState::NotPressed, 0.1),
+        (Layer::Normal, PressState::Pressed, 0.4),
+        (Layer::Shift, PressState::NotPressed, 0.7),
+        (Layer::Shift, PressState::Pressed, 1.0),
+    ];
+    for (layer, press, value) in rings {
+        view.set_ring(
+            layer,
+            press,
+            EncoderRing {
+                value,
+                mode: v1m::EncoderRingMode::Point,
+            },
+        );
+    }
+    let mut widget = WidgetBase::from((widget, view));
+    let sent = |outcome: Option<DownstreamOutcome<Message, ()>>| {
+        outcome
+            .unwrap()
+            .downstream_msgs
+            .into_iter()
+            .map(|msg| match msg {
+                v1m::DownstreamMsg::EncoderRingLED(ring) => (ring.idx, ring.val),
+                other => panic!("unexpected message: {other:?}"),
+            })
+            .collect::<Vec<_>>()
+    };
+
+    let ring = |value| (5, v1m::map_to_encoder_ring_from_left(value));
+
+    assert_eq!(sent(widget.handle_encoder_click(Some(5))), [ring(0.4)]);
+    assert_eq!(sent(widget.handle_shift_press(Some(5))), [ring(1.0)]);
+    assert_eq!(sent(widget.handle_encoder_click(Some(5))), [ring(0.7)]);
+    assert_eq!(sent(widget.handle_shift_release(Some(5))), [ring(0.1)]);
+
+    // Hidden widgets still change state, but stay silent.
+    assert_eq!(sent(widget.handle_shift_press(None)), []);
+    assert_eq!(sent(widget.handle_shift_release(Some(5))), [ring(0.1)]);
 }
 
 #[test]

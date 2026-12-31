@@ -60,6 +60,9 @@ struct Widgets {
 }
 
 impl Widgets {
+    /// Logical slots that hold a widget; slot 8 is intentionally empty.
+    const SLOTS: [usize; 15] = [0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15];
+
     fn new() -> Self {
         Widgets {
             low_freq: widgets::LowFreqWidget::new(0).into(),
@@ -251,6 +254,34 @@ impl ChannelStripMode {
         // Update hardware to reflect all widgets in default state
         self.apply_downstream_outcome(DownstreamOutcome::default().dirty(Dirty::all()), io);
         self
+    }
+
+    /// The ring index to hand to the widget in `slot`, or `None` if it is banked out of view.
+    /// This is the slot itself; applying the outcome translates it to a hardware index.
+    fn visible_ring_idx(&self, slot: usize) -> Option<usize> {
+        (self.channel_offset..self.channel_offset + self.num_channels)
+            .contains(&slot)
+            .then_some(slot)
+    }
+
+    fn handle_shift(&mut self, pressed: bool, io: &mut dyn DownstreamIo) {
+        let visible: Vec<_> = Widgets::SLOTS
+            .into_iter()
+            .map(|slot| (slot, self.visible_ring_idx(slot)))
+            .collect();
+        let mut outcomes = Vec::new();
+        for (slot, ring_idx) in visible {
+            let widget = self.widgets.at_index(slot);
+            let outcome = if pressed {
+                widget.handle_shift_press(ring_idx)
+            } else {
+                widget.handle_shift_release(ring_idx)
+            };
+            outcomes.extend(outcome);
+        }
+        for outcome in outcomes {
+            self.apply_downstream_outcome(outcome, io);
+        }
     }
 
     fn apply_downstream_outcome(&mut self, outcome: DownstreamOutcome, io: &mut dyn DownstreamIo) {
@@ -470,35 +501,19 @@ impl ModeHandler for ChannelStripMode {
         match msg {
             // Messages that touch widgets
             v1m::UpstreamMsg::FlipPress => {
-                let mut outcomes = Vec::new();
-                for w in self.widgets.iter_mut() {
-                    if let Some(outcome) = w.handle_shift_press() {
-                        outcomes.push(outcome);
-                    }
-                }
-                for outcome in outcomes {
-                    self.apply_downstream_outcome(outcome, io);
-                }
+                self.handle_shift(true, io);
                 ModeAction::None
             }
             v1m::UpstreamMsg::FlipRelease => {
-                let mut outcomes = Vec::new();
-                for w in self.widgets.iter_mut() {
-                    if let Some(outcome) = w.handle_shift_release() {
-                        outcomes.push(outcome);
-                    }
-                }
-                for outcome in outcomes {
-                    self.apply_downstream_outcome(outcome, io);
-                }
+                self.handle_shift(false, io);
                 ModeAction::None
             }
             // TODO: add banking for 8 widgets at a time
             v1m::UpstreamMsg::EncoderClick(msg) => {
-                let widget = self
-                    .widgets
-                    .at_index(msg.idx as usize + self.channel_offset);
-                if let Some(outcome) = widget.handle_encoder_click() {
+                let slot = msg.idx as usize + self.channel_offset;
+                let ring_idx = self.visible_ring_idx(slot);
+                let widget = self.widgets.at_index(slot);
+                if let Some(outcome) = widget.handle_encoder_click(ring_idx) {
                     self.apply_downstream_outcome(outcome, io);
                 }
                 ModeAction::None

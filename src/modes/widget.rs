@@ -203,10 +203,12 @@ pub trait WidgetDyn<M, S> {
 
     fn handle_snapshot(&mut self, snapshot: &S) -> Option<DownstreamOutcome<M, S>>;
 
-    fn handle_encoder_click(&mut self) -> Option<DownstreamOutcome<M, S>>;
+    /// `hw_idx` is the ring to refresh if the selected state changes. Pass `None` for hidden
+    /// widgets, which update their state without emitting ring messages.
+    fn handle_encoder_click(&mut self, hw_idx: Option<usize>) -> Option<DownstreamOutcome<M, S>>;
     fn handle_encoder_turn(&mut self, turn: EncoderTurn) -> Option<DownstreamOutcome<M, S>>;
-    fn handle_shift_press(&mut self) -> Option<DownstreamOutcome<M, S>>;
-    fn handle_shift_release(&mut self) -> Option<DownstreamOutcome<M, S>>;
+    fn handle_shift_press(&mut self, hw_idx: Option<usize>) -> Option<DownstreamOutcome<M, S>>;
+    fn handle_shift_release(&mut self, hw_idx: Option<usize>) -> Option<DownstreamOutcome<M, S>>;
     fn line1_text(&self) -> String;
     fn line2_text(&self) -> String;
     fn color(&self) -> RgbColor;
@@ -221,6 +223,19 @@ pub struct WidgetBase<W: Widget> {
 impl<W: Widget> From<(W, WidgetView)> for WidgetBase<W> {
     fn from((widget, view): (W, WidgetView)) -> Self {
         Self { widget, view }
+    }
+}
+
+impl<W: Widget> WidgetBase<W> {
+    fn with_ring(
+        &self,
+        outcome: DownstreamOutcome<W::UpstreamMsg, W::Snapshot>,
+        hw_idx: Option<usize>,
+    ) -> DownstreamOutcome<W::UpstreamMsg, W::Snapshot> {
+        match hw_idx {
+            Some(idx) => outcome.downstream(self.view.ring_msg(idx)),
+            None => outcome,
+        }
     }
 }
 
@@ -255,8 +270,12 @@ impl<W: Widget> WidgetDyn<W::UpstreamMsg, W::Snapshot> for WidgetBase<W> {
         self.widget.handle_snapshot(&mut self.view, snapshot)
     }
 
-    fn handle_encoder_click(&mut self) -> Option<DownstreamOutcome<W::UpstreamMsg, W::Snapshot>> {
-        if !self.view.encoder_pressed {
+    fn handle_encoder_click(
+        &mut self,
+        hw_idx: Option<usize>,
+    ) -> Option<DownstreamOutcome<W::UpstreamMsg, W::Snapshot>> {
+        let previous_press_state = self.view.press_state;
+        let outcome = if !self.view.encoder_pressed {
             let outcome = match self.view.active_layer {
                 Layer::Disabled => self.widget.on_click_disabled(&mut self.view),
                 Layer::DisabledShift => self.widget.on_shift_click_disabled(&mut self.view),
@@ -299,6 +318,11 @@ impl<W: Widget> WidgetDyn<W::UpstreamMsg, W::Snapshot> for WidgetBase<W> {
             };
             self.view.encoder_pressed = false;
             outcome
+        };
+        if self.view.press_state == previous_press_state {
+            outcome
+        } else {
+            outcome.map(|outcome| self.with_ring(outcome, hw_idx))
         }
     }
 
@@ -328,26 +352,36 @@ impl<W: Widget> WidgetDyn<W::UpstreamMsg, W::Snapshot> for WidgetBase<W> {
         }
     }
 
-    fn handle_shift_press(&mut self) -> Option<DownstreamOutcome<W::UpstreamMsg, W::Snapshot>> {
+    fn handle_shift_press(
+        &mut self,
+        hw_idx: Option<usize>,
+    ) -> Option<DownstreamOutcome<W::UpstreamMsg, W::Snapshot>> {
         match self.view.active_layer {
             Layer::Disabled => None,
             Layer::DisabledShift => None,
             Layer::Normal => {
                 self.view.active_layer = Layer::Shift;
-                Some(DownstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR))
+                let outcome =
+                    DownstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR);
+                Some(self.with_ring(outcome, hw_idx))
             }
             Layer::Shift => None,
         }
     }
 
-    fn handle_shift_release(&mut self) -> Option<DownstreamOutcome<W::UpstreamMsg, W::Snapshot>> {
+    fn handle_shift_release(
+        &mut self,
+        hw_idx: Option<usize>,
+    ) -> Option<DownstreamOutcome<W::UpstreamMsg, W::Snapshot>> {
         match self.view.active_layer {
             Layer::Disabled => None,
             Layer::DisabledShift => None,
             Layer::Normal => None,
             Layer::Shift => {
                 self.view.active_layer = Layer::Normal;
-                Some(DownstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR))
+                let outcome =
+                    DownstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR);
+                Some(self.with_ring(outcome, hw_idx))
             }
         }
     }
