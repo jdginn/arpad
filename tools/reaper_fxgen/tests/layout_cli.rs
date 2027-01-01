@@ -152,3 +152,143 @@ fn validation_diagnostics_identify_the_layout_file() {
         "{error}"
     );
 }
+
+#[test]
+fn generate_allow_list_uses_fx_generator_name_matching_and_preserves_excluded_layouts() {
+    let dir = TestDir::new();
+    let source = r#"
+- fx_name: "AU: Shared (Cockos)"
+  params: []
+- fx_name: "VST3: Shared (Cockos)"
+  params: []
+- fx_name: "AU: Other (Unknown Developer)"
+  params: []
+- fx_name: "AU: Excluded"
+  params: []
+"#;
+    let source_path = dir.0.join("source.yaml");
+    let allow_path = dir.0.join("allow.txt");
+    fs::write(&source_path, source).unwrap();
+    fs::write(
+        &allow_path,
+        "# Plugin names\n\n VST: Shared (Cockos) \nAU: Other (Unknown Developer)\n",
+    )
+    .unwrap();
+    let excluded = layout::filename("AU: Excluded");
+    fs::create_dir(dir.0.join("custom")).unwrap();
+    let excluded_custom = dir.0.join("custom").join(&excluded);
+    fs::write(&excluded_custom, "not a valid layout").unwrap();
+
+    let output = Command::new(env!("CARGO_BIN_EXE_fx_layout"))
+        .arg("generate")
+        .arg(&source_path)
+        .arg("--generated-dir")
+        .arg(dir.0.join("generated"))
+        .arg("--custom-dir")
+        .arg(dir.0.join("custom"))
+        .arg("-a")
+        .arg(&allow_path)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    for name in [
+        "AU: Shared (Cockos)",
+        "VST3: Shared (Cockos)",
+        "AU: Other (Unknown Developer)",
+    ] {
+        assert!(
+            dir.0
+                .join("generated")
+                .join(layout::filename(name))
+                .is_file(),
+            "{name}"
+        );
+    }
+    assert!(!dir.0.join("generated").join(&excluded).exists());
+    assert_eq!(
+        fs::read_to_string(excluded_custom).unwrap(),
+        "not a valid layout"
+    );
+    assert!(!String::from_utf8_lossy(&output.stderr).contains("no corresponding FX in source"));
+    assert!(!dir.run("validate", source, None).status.success());
+
+    let existing = dir
+        .0
+        .join("generated")
+        .join(layout::filename("AU: Shared (Cockos)"));
+    let before = fs::read_to_string(&existing).unwrap();
+    fs::write(&allow_path, "# no FX selected\n").unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_fx_layout"))
+        .arg("generate")
+        .arg(&source_path)
+        .arg("--generated-dir")
+        .arg(dir.0.join("generated"))
+        .arg("--custom-dir")
+        .arg(dir.0.join("custom"))
+        .arg("--allow-list")
+        .arg(&allow_path)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(fs::read_to_string(existing).unwrap(), before);
+}
+
+#[test]
+fn generate_fails_on_unreadable_allow_list_before_writing() {
+    let dir = TestDir::new();
+    let source = dir.0.join("source.yaml");
+    fs::write(&source, include_str!("fixtures/layout_fx.yaml")).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_fx_layout"))
+        .arg("generate")
+        .arg(&source)
+        .arg("--generated-dir")
+        .arg(dir.0.join("generated"))
+        .arg("--custom-dir")
+        .arg(dir.0.join("custom"))
+        .arg("--allow-list")
+        .arg(dir.0.join("missing-list.txt"))
+        .output()
+        .unwrap();
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success());
+    assert!(
+        error.contains("reading allow-list") && error.contains("missing-list.txt"),
+        "{error}"
+    );
+    assert!(!dir.0.join("generated").exists());
+}
+
+#[test]
+fn generate_rejects_filename_collision_with_excluded_fx() {
+    let dir = TestDir::new();
+    let source = dir.0.join("source.yaml");
+    let allow = dir.0.join("allow.txt");
+    fs::write(
+        &source,
+        "- fx_name: 'AU: Alpha-Beta'\n  params: []\n- fx_name: 'AU: Alpha Beta'\n  params: []\n",
+    )
+    .unwrap();
+    fs::write(&allow, "Alpha-Beta\n").unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_fx_layout"))
+        .arg("generate")
+        .arg(&source)
+        .arg("--generated-dir")
+        .arg(dir.0.join("generated"))
+        .arg("--custom-dir")
+        .arg(dir.0.join("custom"))
+        .arg("--allow-list")
+        .arg(&allow)
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("same layout filename"));
+    assert!(!dir.0.join("generated").exists());
+}

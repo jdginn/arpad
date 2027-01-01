@@ -1,4 +1,5 @@
 use clap::{Parser, Subcommand};
+use reaper_fxgen::fx_name::{read_allow_list, split_fx_name};
 use reaper_fxgen::layout::{self, Diagnostics, Fx, Layout};
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -17,6 +18,9 @@ enum Command {
     /// Refresh generated layouts and validate generated and custom layouts.
     Generate {
         source: PathBuf,
+        /// File listing FX base names to generate, one per line.
+        #[arg(short, long)]
+        allow_list: Option<PathBuf>,
         #[arg(long, default_value = "src/fx/layouts/generated")]
         generated_dir: PathBuf,
         #[arg(long, default_value = "src/fx/layouts/custom")]
@@ -44,10 +48,13 @@ fn report(fx: &str, context: &str, diagnostics: Diagnostics) -> bool {
     diagnostics.errors.is_empty()
 }
 
-fn read_source(path: &Path) -> Result<Vec<Fx>, String> {
+fn read_source(
+    path: &Path,
+    allow_names: Option<&HashSet<String>>,
+) -> Result<(Vec<Fx>, HashSet<String>), String> {
     let data = fs::read_to_string(path)
         .map_err(|error| format!("reading FX source {}: {error}", path.display()))?;
-    let effects: Vec<Fx> = serde_yaml::from_str(&data)
+    let mut effects: Vec<Fx> = serde_yaml::from_str(&data)
         .map_err(|error| format!("parsing FX source {}: {error}", path.display()))?;
     let mut names = HashSet::new();
     let mut files = HashMap::new();
@@ -67,6 +74,12 @@ fn read_source(path: &Path) -> Result<Vec<Fx>, String> {
                 layout::filename(&fx.fx_name)
             ));
         }
+    }
+    let known_files = files.into_keys().collect();
+    if let Some(allow_names) = allow_names {
+        effects.retain(|fx| allow_names.contains(&split_fx_name(&fx.fx_name).0));
+    }
+    for fx in &effects {
         let mut param_names = HashSet::new();
         for param in &fx.params {
             if !param_names.insert(&param.name) {
@@ -79,7 +92,7 @@ fn read_source(path: &Path) -> Result<Vec<Fx>, String> {
             }
         }
     }
-    Ok(effects)
+    Ok((effects, known_files))
 }
 
 fn read_layout(path: &Path) -> Result<Layout, String> {
@@ -111,7 +124,12 @@ fn write_generated(path: &Path, layout: &Layout) -> Result<(), String> {
     fs::write(path, data).map_err(|error| format!("writing layout {}: {error}", path.display()))
 }
 
-fn validate_directory(effects: &[Fx], directory: &Path, required: bool) -> Result<bool, String> {
+fn validate_directory(
+    effects: &[Fx],
+    known_files: &HashSet<String>,
+    directory: &Path,
+    required: bool,
+) -> Result<bool, String> {
     match fs::metadata(directory) {
         Ok(metadata) if metadata.is_dir() => {}
         Err(error) if !required && error.kind() == io::ErrorKind::NotFound => return Ok(true),
@@ -128,10 +146,6 @@ fn validate_directory(effects: &[Fx], directory: &Path, required: bool) -> Resul
             ))
         }
     }
-    let expected: HashSet<_> = effects
-        .iter()
-        .map(|fx| layout::filename(&fx.fx_name))
-        .collect();
     for entry in fs::read_dir(directory)
         .map_err(|error| format!("listing layout directory {}: {error}", directory.display()))?
     {
@@ -142,7 +156,7 @@ fn validate_directory(effects: &[Fx], directory: &Path, required: bool) -> Resul
             )
         })?;
         if let Some(name) = entry.file_name().to_str() {
-            if name.starts_with("fx_") && name.ends_with(".yaml") && !expected.contains(name) {
+            if name.starts_with("fx_") && name.ends_with(".yaml") && !known_files.contains(name) {
                 eprintln!(
                     "warning: {}: no corresponding FX in source; preserved",
                     entry.path().display()
@@ -209,8 +223,10 @@ fn run(
     generated_dir: &Path,
     custom_dir: &Path,
     widgets: Option<usize>,
+    allow_list: Option<&Path>,
 ) -> Result<bool, String> {
-    let effects = read_source(source)?;
+    let allow_names = allow_list.map(read_allow_list).transpose()?;
+    let (effects, known_files) = read_source(source, allow_names.as_ref())?;
     if let Some(count) = widgets {
         if count < 2 {
             return Err(format!(
@@ -265,8 +281,8 @@ fn run(
             }
         }
     }
-    let generated_ok = validate_directory(&effects, generated_dir, true)?;
-    let custom_ok = validate_directory(&effects, custom_dir, false)?;
+    let generated_ok = validate_directory(&effects, &known_files, generated_dir, true)?;
+    let custom_ok = validate_directory(&effects, &known_files, custom_dir, false)?;
     Ok(generation_ok && generated_ok && custom_ok)
 }
 
@@ -274,15 +290,22 @@ fn main() {
     let result = match Cli::parse().command {
         Command::Generate {
             source,
+            allow_list,
             generated_dir,
             custom_dir,
             widgets,
-        } => run(&source, &generated_dir, &custom_dir, Some(widgets)),
+        } => run(
+            &source,
+            &generated_dir,
+            &custom_dir,
+            Some(widgets),
+            allow_list.as_deref(),
+        ),
         Command::Validate {
             source,
             generated_dir,
             custom_dir,
-        } => run(&source, &generated_dir, &custom_dir, None),
+        } => run(&source, &generated_dir, &custom_dir, None, None),
     };
     match result {
         Ok(true) => {}

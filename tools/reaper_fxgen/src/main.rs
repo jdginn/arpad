@@ -1,4 +1,5 @@
 use clap::Parser;
+use reaper_fxgen::fx_name::{read_allow_list, split_fx_name, DeveloperName, PluginType};
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
@@ -99,82 +100,6 @@ enum ParamKind {
 struct EnumVariant {
     repr: String,
     raw_index: usize,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-enum PluginType {
-    VST,
-    AU,
-    AAX,
-    LV2,
-    CLAP,
-    Container,
-    Other(String),
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-enum DeveloperName {
-    Apple,
-    Airwindows,
-    Cockos,
-    Unknown,
-}
-
-fn plugin_type_from_prefix(prefix: &str) -> PluginType {
-    match prefix {
-        "VST" | "VST3" => PluginType::VST,
-        "AU" | "AUi" => PluginType::AU,
-        "AAX" => PluginType::AAX,
-        "LV2" => PluginType::LV2,
-        "CLAP" => PluginType::CLAP,
-        "Container" => PluginType::Container,
-        other => PluginType::Other(other.to_string()),
-    }
-}
-
-fn developer_from_str(s: &str) -> Option<DeveloperName> {
-    Some(match s {
-        "Apple" => DeveloperName::Apple,
-        "Airwindows" => DeveloperName::Airwindows,
-        "Cockos" => DeveloperName::Cockos,
-        _ => return None,
-    })
-}
-
-fn split_fx_name(input: &str) -> (String, PluginType, DeveloperName) {
-    let s = input.trim();
-
-    if s == "Container" {
-        return (
-            "Container".to_string(),
-            PluginType::Container,
-            DeveloperName::Unknown,
-        );
-    }
-
-    let (plugin_type, rest) = if let Some((prefix, rest)) = s.split_once(':') {
-        (plugin_type_from_prefix(prefix.trim()), rest.trim())
-    } else {
-        (PluginType::Other(String::new()), s)
-    };
-
-    let (name, developer) = if let Some(stripped) = rest.strip_suffix(')') {
-        if let Some(open_paren) = stripped.rfind('(') {
-            let dev_candidate = stripped[open_paren + 1..].trim();
-            if let Some(dev) = developer_from_str(dev_candidate) {
-                let name = stripped[..open_paren].trim_end().to_string();
-                (name, dev)
-            } else {
-                (rest.to_string(), DeveloperName::Unknown)
-            }
-        } else {
-            (rest.to_string(), DeveloperName::Unknown)
-        }
-    } else {
-        (rest.to_string(), DeveloperName::Unknown)
-    };
-
-    (name, plugin_type, developer)
 }
 
 fn params_equal(p1: &[FxParam], p2: &[RawFxParam]) -> bool {
@@ -839,23 +764,6 @@ fn format_code(code: &str) -> Result<String, String> {
     write_result.map_err(|error| format!("writing generated code to rustfmt: {error}"))?;
     String::from_utf8(output.stdout)
         .map_err(|error| format!("decoding rustfmt output as UTF-8: {error}"))
-}
-
-fn read_allow_list(path: &Path) -> Result<HashSet<String>, String> {
-    let contents = fs::read_to_string(path)
-        .map_err(|error| format!("reading allow-list {}: {error}", path.display()))?;
-    let mut allow_names = HashSet::new();
-
-    for line in contents.lines() {
-        let line = line.trim();
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        let (name, _, _) = split_fx_name(line);
-        allow_names.insert(name);
-    }
-
-    Ok(allow_names)
 }
 
 fn collect_files_recursively(dir: &Path) -> Result<Vec<PathBuf>, String> {

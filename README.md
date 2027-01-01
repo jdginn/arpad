@@ -102,6 +102,11 @@ cargo run -p reaper_fxgen --bin fx_layout -- validate /path/to/fx_dump.yaml
 ```
 
 Add `--widgets 24` to `generate` to use 24 widgets instead of the default 16.
+Add `--allow-list /path/to/allow.txt` to `generate` to limit generation and
+its validation to the listed FX names, using the same matching rules as
+`reaper_fxgen`. Existing layouts for excluded FX are left unchanged. The
+source must still have unique names and layout filenames; the standalone
+`validate` command checks every FX in the source.
 By default, paths are relative to the current working directory:
 `src/fx/layouts/generated` and `src/fx/layouts/custom`. Override them with
 `--generated-dir` and `--custom-dir`. Generated files are refreshed on each
