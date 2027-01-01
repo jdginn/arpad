@@ -7,6 +7,8 @@ use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+mod widget_gen;
+
 #[derive(Parser)]
 struct Cli {
     /// Path to the fx_dump yaml file
@@ -17,6 +19,15 @@ struct Cli {
     /// Output directory for generated Rust modules
     #[clap(short, long, default_value = "generated_fx")]
     out_dir: PathBuf,
+    /// Generate widgets instead of FX types in this directory.
+    #[clap(long, requires_all = ["layout_generated_dir", "layout_custom_dir"])]
+    widget_output_dir: Option<PathBuf>,
+    /// Directory containing generated YAML layouts.
+    #[clap(long, requires = "widget_output_dir")]
+    layout_generated_dir: Option<PathBuf>,
+    /// Directory containing optional custom YAML layouts.
+    #[clap(long, requires = "widget_output_dir")]
+    layout_custom_dir: Option<PathBuf>,
 }
 
 #[derive(Debug, Deserialize, Clone)]
@@ -194,10 +205,10 @@ fn plugin_type_suffix(pt: &PluginType) -> &'static str {
 fn rust_keywords() -> &'static [&'static str] {
     &[
         "as", "break", "const", "continue", "crate", "else", "enum", "extern", "false", "fn",
-        "for", "gen", "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut", "pub", "ref",
-        "return", "self", "Self", "static", "struct", "super", "trait", "true", "type", "unsafe",
-        "use", "where", "while", "async", "await", "dyn", "abstract", "become", "box", "do",
-        "final", "macro", "override", "priv", "try", "typeof", "unsized", "virtual", "yield",
+        "for", "gen", "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut", "pub",
+        "ref", "return", "self", "Self", "static", "struct", "super", "trait", "true", "type",
+        "unsafe", "use", "where", "while", "async", "await", "dyn", "abstract", "become", "box",
+        "do", "final", "macro", "override", "priv", "try", "typeof", "unsized", "virtual", "yield",
     ]
 }
 
@@ -918,6 +929,22 @@ fn main() {
 
     let raw_fx_list: Vec<RawFx> = serde_yaml::from_str(&yaml).expect("Failed to parse YAML");
     let processed_fx_list = process_yaml_fx(raw_fx_list, allow_names);
+
+    if let Some(output_dir) = &cli.widget_output_dir {
+        let source_fx: Vec<reaper_fxgen::layout::Fx> =
+            serde_yaml::from_str(&yaml).expect("Failed to parse layout source YAML");
+        if let Err(error) = widget_gen::generate(
+            &processed_fx_list,
+            &source_fx,
+            cli.layout_generated_dir.as_deref().unwrap(),
+            cli.layout_custom_dir.as_deref().unwrap(),
+            output_dir,
+        ) {
+            eprintln!("error: {error}");
+            std::process::exit(1);
+        }
+        return;
+    }
 
     prepare_output_directory(&cli.out_dir).expect("Failed preparing output directory");
 

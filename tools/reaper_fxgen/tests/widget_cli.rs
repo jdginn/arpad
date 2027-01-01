@@ -1,0 +1,198 @@
+use reaper_fxgen::layout::{self, Accel, Fx, Layout, Ring};
+use std::fs;
+use std::io::Write;
+use std::path::PathBuf;
+use std::process::{Command, Output, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+static NEXT: AtomicUsize = AtomicUsize::new(0);
+
+struct TestDir(PathBuf);
+
+impl TestDir {
+    fn new() -> Self {
+        let path = std::env::temp_dir().join(format!(
+            "arpad-fx-widget-test-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed),
+        ));
+        fs::create_dir(&path).unwrap();
+        let source = include_str!("fixtures/layout_fx.yaml");
+        fs::write(path.join("source.yaml"), source).unwrap();
+        fs::create_dir(path.join("layouts")).unwrap();
+        for fx in serde_yaml::from_str::<Vec<Fx>>(source).unwrap() {
+            let (layout, _) = layout::generate(&fx, 4).unwrap();
+            fs::write(
+                path.join("layouts").join(layout::filename(&fx.fx_name)),
+                serde_yaml::to_string(&layout).unwrap(),
+            )
+            .unwrap();
+        }
+        Self(path)
+    }
+
+    fn run(&self) -> Output {
+        Command::new(env!("CARGO_BIN_EXE_reaper_fxgen"))
+            .arg(self.0.join("source.yaml"))
+            .arg("--widget-output-dir")
+            .arg(self.0.join("widgets"))
+            .arg("--layout-generated-dir")
+            .arg(self.0.join("layouts"))
+            .arg("--layout-custom-dir")
+            .arg(self.0.join("custom-layouts"))
+            .output()
+            .unwrap()
+    }
+}
+
+impl Drop for TestDir {
+    fn drop(&mut self) {
+        fs::remove_dir_all(&self.0).unwrap();
+    }
+}
+
+fn format_rust(source: &str) -> String {
+    let mut process = Command::new("rustfmt")
+        .args(["--emit", "stdout"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    process
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(source.as_bytes())
+        .unwrap();
+    let output = process.wait_with_output().unwrap();
+    assert!(output.status.success());
+    String::from_utf8(output.stdout).unwrap()
+}
+
+#[test]
+fn generated_widgets_match_compiled_fixture() {
+    let dir = TestDir::new();
+    let filename = layout::filename("AU: MJUCjr (Klanghelm)");
+    let mut custom: Layout =
+        serde_yaml::from_str(&fs::read_to_string(dir.0.join("layouts").join(&filename)).unwrap())
+            .unwrap();
+    custom.pages[0].assignments[0].name_override = Some("My gain".into());
+    custom.pages[0].assignments[0].ring = Some(Ring::FromCenter);
+    custom.pages[0].assignments[0].accel = Some(Accel::Center);
+    fs::create_dir(dir.0.join("custom-layouts")).unwrap();
+    fs::write(
+        dir.0.join("custom-layouts").join(&filename),
+        serde_yaml::to_string(&custom).unwrap(),
+    )
+    .unwrap();
+    let output = dir.run();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let widget = fs::read_to_string(dir.0.join("widgets/generated/mju_cjr.rs")).unwrap();
+    assert_eq!(
+        widget,
+        format_rust(include_str!(
+            "../../../tests/fixtures/widget_codegen/widgets.rs"
+        ))
+    );
+    let multipage = fs::read_to_string(dir.0.join("widgets/generated/tdr_molotok.rs")).unwrap();
+    assert!(multipage.contains("pub const PAGE_COUNT: usize = 4;"));
+    let registry = fs::read_to_string(dir.0.join("widgets/mod.rs")).unwrap();
+    assert!(registry.contains("\"AU: MJUCjr (Klanghelm)\" => mju_cjr::create_page(page)"));
+
+    let output = Command::new(env!("CARGO_BIN_EXE_reaper_fxgen"))
+        .arg(dir.0.join("source.yaml"))
+        .arg("--out-dir")
+        .arg(dir.0.join("fx"))
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let fx = fs::read_to_string(dir.0.join("fx/mju_cjr.rs")).unwrap();
+    assert_eq!(
+        fx,
+        format_rust(include_str!("../../../tests/fixtures/widget_codegen/fx.rs"))
+    );
+}
+
+#[test]
+fn custom_layout_and_rust_override_defaults_without_being_overwritten() {
+    let dir = TestDir::new();
+    let fx_name = "AU: MJUCjr (Klanghelm)";
+    let filename = layout::filename(fx_name);
+    let mut custom: Layout =
+        serde_yaml::from_str(&fs::read_to_string(dir.0.join("layouts").join(&filename)).unwrap())
+            .unwrap();
+    custom.pages[0].assignments[0].name_override = Some("My gain".into());
+    custom.pages[0].assignments[0].ring = Some(Ring::FromCenter);
+    custom.pages[0].assignments[0].accel = Some(Accel::Center);
+    fs::create_dir(dir.0.join("custom-layouts")).unwrap();
+    fs::write(
+        dir.0.join("custom-layouts").join(&filename),
+        serde_yaml::to_string(&custom).unwrap(),
+    )
+    .unwrap();
+    fs::create_dir_all(dir.0.join("widgets/custom")).unwrap();
+    let custom_rust = dir.0.join("widgets/custom/mju_cjr.rs");
+    fs::write(&custom_rust, "// handwritten").unwrap();
+
+    let output = dir.run();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let generated = fs::read_to_string(dir.0.join("widgets/generated/mju_cjr.rs")).unwrap();
+    assert!(generated.contains(".line1_normal(\"My gain\")"));
+    assert!(generated.contains("accel: center_normalized"));
+    assert!(generated.contains("mode: FromCenter, normalized: true"));
+    assert_eq!(fs::read_to_string(&custom_rust).unwrap(), "// handwritten");
+    let registry = fs::read_to_string(dir.0.join("widgets/mod.rs")).unwrap();
+    assert!(registry.contains("#[path = \"custom/mju_cjr.rs\"]"));
+
+    custom.pages[0].assignments[0].param = "missing".into();
+    fs::write(
+        dir.0.join("custom-layouts").join(&filename),
+        serde_yaml::to_string(&custom).unwrap(),
+    )
+    .unwrap();
+    let output = dir.run();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("missing from source"));
+    assert_eq!(fs::read_to_string(&custom_rust).unwrap(), "// handwritten");
+    assert_eq!(
+        fs::read_to_string(dir.0.join("widgets/generated/mju_cjr.rs")).unwrap(),
+        generated
+    );
+}
+
+#[test]
+fn module_name_collisions_fail_before_writing_widgets() {
+    let dir = TestDir::new();
+    let source = r#"
+- fx_name: "JS: Alpha-Beta"
+  params: []
+- fx_name: "JS: Alpha Beta"
+  params: []
+"#;
+    fs::write(dir.0.join("source.yaml"), source).unwrap();
+    let effects: Vec<Fx> = serde_yaml::from_str(source).unwrap();
+    let (layout, _) = layout::generate(&effects[0], 4).unwrap();
+    fs::write(
+        dir.0
+            .join("layouts")
+            .join(layout::filename(&effects[0].fx_name)),
+        serde_yaml::to_string(&layout).unwrap(),
+    )
+    .unwrap();
+    let output = dir.run();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("duplicate FX module name"));
+    assert!(!dir.0.join("widgets/mod.rs").exists());
+}

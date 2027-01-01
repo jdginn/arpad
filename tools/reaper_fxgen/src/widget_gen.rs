@@ -1,0 +1,475 @@
+use super::{format_code, pascal_to_snake, rust_keywords, Fx, FxParam, ParamKind};
+use reaper_fxgen::layout::{self, Accel, Assignment, Gesture, Layout, Ring};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::fmt::Write as _;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+struct Selected<'a> {
+    fx: &'a Fx,
+    layout: Layout,
+    module: String,
+    custom_rust: bool,
+}
+
+fn read_layout(path: &Path) -> Result<Layout, String> {
+    let data = fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
+    serde_yaml::from_str(&data).map_err(|error| format!("{}: {error}", path.display()))
+}
+
+fn check_layout(layout: &Layout, source: &layout::Fx, path: &Path) -> Result<(), String> {
+    let diagnostics = layout::validate(layout, source);
+    for warning in diagnostics.warnings {
+        eprintln!("warning: {}: {warning}", path.display());
+    }
+    if diagnostics.errors.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "{}: {}",
+            path.display(),
+            diagnostics.errors.join("; ")
+        ))
+    }
+}
+
+fn regular_file_exists(path: &Path) -> Result<bool, String> {
+    match fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.file_type().is_file() => Ok(true),
+        Ok(_) => Err(format!("{} is not a regular file", path.display())),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(format!("{}: {error}", path.display())),
+    }
+}
+
+fn check_optional_dir(path: &Path) -> Result<(), String> {
+    match fs::symlink_metadata(path) {
+        Ok(_) if path.is_dir() => Ok(()),
+        Ok(_) => Err(format!("{} is not a directory", path.display())),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(format!("{}: {error}", path.display())),
+    }
+}
+
+pub(super) fn generate(
+    effects: &[Fx],
+    source: &[layout::Fx],
+    layouts: &Path,
+    custom_layouts: &Path,
+    output: &Path,
+) -> Result<(), String> {
+    if layouts == custom_layouts {
+        return Err("generated and custom layout directories must differ".into());
+    }
+    if !layouts.is_dir() {
+        return Err(format!("{} is not a layout directory", layouts.display()));
+    }
+    check_optional_dir(custom_layouts)?;
+    check_optional_dir(&output.join("custom"))?;
+    if custom_layouts.is_dir() {
+        let generated =
+            fs::canonicalize(layouts).map_err(|error| format!("{}: {error}", layouts.display()))?;
+        let custom = fs::canonicalize(custom_layouts)
+            .map_err(|error| format!("{}: {error}", custom_layouts.display()))?;
+        if generated == custom {
+            return Err("generated and custom layout directories must differ".into());
+        }
+    }
+
+    let mut sources = HashMap::new();
+    for fx in source {
+        if sources.insert(fx.fx_name.as_str(), fx).is_some() {
+            return Err(format!("duplicate FX name {:?}", fx.fx_name));
+        }
+    }
+    let mut module_names = HashSet::new();
+    let mut layout_names = HashMap::new();
+    for fx in effects {
+        let module = pascal_to_snake(&fx.repr);
+        if rust_keywords().contains(&module.as_str()) || !module_names.insert(module.clone()) {
+            return Err(format!("invalid or duplicate FX module name {module:?}"));
+        }
+        let filename = layout::filename(&fx.fx_name);
+        if let Some(other) = layout_names.insert(filename.clone(), &fx.fx_name) {
+            return Err(format!(
+                "FX names {other:?} and {:?} produce the same layout filename",
+                fx.fx_name
+            ));
+        }
+    }
+
+    let mut selected = Vec::new();
+    for fx in effects {
+        let module = pascal_to_snake(&fx.repr);
+        let filename = layout::filename(&fx.fx_name);
+        let source_fx = sources
+            .get(fx.fx_name.as_str())
+            .ok_or_else(|| format!("missing source FX {:?}", fx.fx_name))?;
+        let generated_path = layouts.join(&filename);
+        let generated = read_layout(&generated_path)?;
+        check_layout(&generated, source_fx, &generated_path)?;
+        let custom_path = custom_layouts.join(&filename);
+        let chosen = if regular_file_exists(&custom_path)? {
+            let custom = read_layout(&custom_path)?;
+            check_layout(&custom, source_fx, &custom_path)?;
+            custom
+        } else {
+            generated
+        };
+        let custom_rust = regular_file_exists(&output.join("custom").join(format!("{module}.rs")))?;
+        selected.push(Selected {
+            fx,
+            layout: chosen,
+            module,
+            custom_rust,
+        });
+    }
+
+    let generated_dir = output.join("generated");
+    fs::create_dir_all(&generated_dir)
+        .map_err(|error| format!("{}: {error}", generated_dir.display()))?;
+    let metadata = fs::symlink_metadata(&generated_dir)
+        .map_err(|error| format!("{}: {error}", generated_dir.display()))?;
+    if !metadata.file_type().is_dir() {
+        return Err(format!(
+            "{} is not a regular directory",
+            generated_dir.display()
+        ));
+    }
+    let custom_dir = output.join("custom");
+    if custom_dir.is_dir() {
+        let generated = fs::canonicalize(&generated_dir)
+            .map_err(|error| format!("{}: {error}", generated_dir.display()))?;
+        let custom = fs::canonicalize(&custom_dir)
+            .map_err(|error| format!("{}: {error}", custom_dir.display()))?;
+        if generated == custom {
+            return Err("generated and custom Rust directories must differ".into());
+        }
+    }
+
+    let mut files: Vec<(PathBuf, String)> = Vec::new();
+    let mut registry = String::new();
+    writeln!(registry, "// Generated by reaper_fxgen; do not edit.").unwrap();
+    for item in &selected {
+        let dir = if item.custom_rust {
+            "custom"
+        } else {
+            "generated"
+        };
+        writeln!(
+            registry,
+            "#[path = {path:?}] pub mod {module};",
+            path = format!("{dir}/{}.rs", item.module),
+            module = item.module,
+        )
+        .unwrap();
+        files.push((
+            generated_dir.join(format!("{}.rs", item.module)),
+            render(item.fx, &item.layout, &item.module)?,
+        ));
+    }
+    writeln!(
+        registry,
+        "pub fn page_count(fx_name: &str) -> Option<usize> {{ match fx_name {{"
+    )
+    .unwrap();
+    for item in &selected {
+        writeln!(
+            registry,
+            "{:?} => Some({}::PAGE_COUNT),",
+            item.fx.fx_name, item.module
+        )
+        .unwrap();
+    }
+    writeln!(registry, "_ => None, }} }}").unwrap();
+    writeln!(registry, "pub fn create_page(fx_name: &str, page: usize) -> Option<Box<dyn crate::modes::plugin_widget_bank::PluginWidgetBank>> {{ match fx_name {{").unwrap();
+    for item in &selected {
+        writeln!(
+            registry,
+            "{:?} => {}::create_page(page),",
+            item.fx.fx_name, item.module
+        )
+        .unwrap();
+    }
+    writeln!(registry, "_ => None, }} }}").unwrap();
+    files.push((output.join("mod.rs"), format_code(&registry)));
+    for (path, _) in &files {
+        regular_file_exists(path)?;
+    }
+    for (path, contents) in files {
+        fs::write(&path, contents).map_err(|error| format!("{}: {error}", path.display()))?;
+    }
+    Ok(())
+}
+
+fn field(param: &FxParam) -> String {
+    format!("param_{}", param.index)
+}
+
+fn is_float_toggle(param: &FxParam) -> bool {
+    matches!(param.name.as_str(), "ReaperBypass" | "ReaperDelta")
+        && matches!(param.kind, ParamKind::Continuous)
+}
+
+fn binding_kind(param: &FxParam) -> &'static str {
+    if is_float_toggle(param) {
+        "toggle"
+    } else {
+        match param.kind {
+            ParamKind::Continuous => "continuous",
+            ParamKind::Toggle { .. } => "toggle",
+            ParamKind::Enum { .. } => "enum",
+        }
+    }
+}
+
+fn initial_value(param: &FxParam) -> Result<String, String> {
+    match &param.kind {
+        ParamKind::Continuous => Ok("0.0".into()),
+        ParamKind::Toggle {
+            enum_name,
+            true_repr,
+            ..
+        } => Ok(format!("fx::{enum_name}::{true_repr}")),
+        ParamKind::Enum {
+            enum_name,
+            variants,
+        } => variants
+            .first()
+            .map(|variant| format!("fx::{enum_name}::{}", variant.repr))
+            .ok_or_else(|| format!("{}: enum has no values", param.name)),
+    }
+}
+
+fn gesture_name(gesture: Gesture) -> &'static str {
+    match gesture {
+        Gesture::Normal => "normal",
+        Gesture::Shift => "shift",
+        Gesture::Click => "click",
+        Gesture::ShiftClick => "shift_click",
+    }
+}
+
+fn render(fx: &Fx, layout: &Layout, module: &str) -> Result<String, String> {
+    let params: HashMap<_, _> = fx
+        .params
+        .iter()
+        .map(|param| (param.name.as_str(), param))
+        .collect();
+    let mut code = String::new();
+    writeln!(
+        code,
+        "// Generated by reaper_fxgen; copy to custom before editing."
+    )
+    .unwrap();
+    writeln!(code, "use crate::modes::reaper_fx::{module} as fx;").unwrap();
+    writeln!(
+        code,
+        "use crate::modes::bound_param::{{BoundParam, TryExtractImpl}};"
+    )
+    .unwrap();
+    writeln!(code, "use crate::modes::plugin_widget_bank::{{ParamEdit, PluginWidgetBank, TypedPluginWidgetBank}};").unwrap();
+    writeln!(
+        code,
+        "use crate::modes::widget::{{Layer, Widget, WidgetBase, WidgetView, WidgetViewBuilder}};"
+    )
+    .unwrap();
+    writeln!(code, "use crate::track;").unwrap();
+    writeln!(
+        code,
+        "use widget_macros::{{gesture_bindings, upstream_bindings}};"
+    )
+    .unwrap();
+    writeln!(
+        code,
+        "#[derive(Clone, Debug)] struct Message(BoundParam<fx::Param>);"
+    )
+    .unwrap();
+    writeln!(code, "impl From<fx::Param> for Message {{ fn from(param: fx::Param) -> Self {{ Self(BoundParam::raw_only(param)) }} }}").unwrap();
+    writeln!(code, "impl TryExtractImpl<fx::Param> for Message {{ fn try_extract_impl(&self) -> Option<BoundParam<fx::Param>> {{ Some(self.0.clone()) }} }}").unwrap();
+    writeln!(code, "fn decode(msg: &track::FXParamValue) -> Option<Message> {{ Some(Message(BoundParam::with_formatted(fx::decode_trackmsg(msg.clone())?, msg.formatted_value.clone()))) }}").unwrap();
+    writeln!(code, "fn encode(msg: Message) -> ParamEdit {{ match fx::encode_trackmsg(uuid::Uuid::nil(), 0, msg.0.raw) {{ track::TrackMsg::FXParamValue(value) => ParamEdit {{ param_index: value.param_index, value: value.value }}, _ => unreachable!(\"FX encoder must return FXParamValue\"), }} }}").unwrap();
+    if layout.pages.iter().flat_map(|p| &p.assignments).any(|a| {
+        params
+            .get(a.param.as_str())
+            .is_some_and(|p| is_float_toggle(p))
+    }) {
+        writeln!(code, "trait NormalizedToggle {{ fn next(self) -> Self; }}").unwrap();
+        writeln!(code, "impl NormalizedToggle for f32 {{ fn next(self) -> Self {{ if self >= 0.5 {{ 0.0 }} else {{ 1.0 }} }} }}").unwrap();
+    }
+    for (page_index, page) in layout.pages.iter().enumerate() {
+        for widget in 1..=layout.widget_count {
+            let assignments: Vec<_> = page
+                .assignments
+                .iter()
+                .filter(|a| a.widget == widget)
+                .collect();
+            render_widget(&mut code, page_index, widget, &assignments, &params)?;
+        }
+    }
+    writeln!(
+        code,
+        "pub const PAGE_COUNT: usize = {};",
+        layout.pages.len()
+    )
+    .unwrap();
+    writeln!(
+        code,
+        "pub fn create_page(page: usize) -> Option<Box<dyn PluginWidgetBank>> {{"
+    )
+    .unwrap();
+    writeln!(
+        code,
+        "let mut bank = TypedPluginWidgetBank::new(decode, encode); match page {{"
+    )
+    .unwrap();
+    for page in 0..layout.pages.len() {
+        writeln!(code, "{page} => {{").unwrap();
+        for widget in 1..=layout.widget_count {
+            writeln!(
+                code,
+                "bank.push(WidgetBase::from(WidgetP{}W{}::new()));",
+                page + 1,
+                widget
+            )
+            .unwrap();
+        }
+        writeln!(code, "}},").unwrap();
+    }
+    writeln!(code, "_ => return None, }} Some(Box::new(bank)) }}").unwrap();
+    Ok(format_code(&code))
+}
+
+fn render_widget(
+    code: &mut String,
+    page: usize,
+    widget: usize,
+    assignments: &[&Assignment],
+    params: &HashMap<&str, &FxParam>,
+) -> Result<(), String> {
+    let mut fields = BTreeMap::new();
+    for assignment in assignments {
+        let param = params
+            .get(assignment.param.as_str())
+            .ok_or_else(|| format!("missing generated FX parameter {:?}", assignment.param))?;
+        fields.insert(param.index, *param);
+    }
+    let name = format!("WidgetP{}W{widget}", page + 1);
+    writeln!(code, "struct {name} {{").unwrap();
+    for param in fields.values() {
+        let ty = match &param.kind {
+            ParamKind::Continuous => param.repr.as_str(),
+            ParamKind::Toggle { enum_name, .. } | ParamKind::Enum { enum_name, .. } => enum_name,
+        };
+        writeln!(code, "{}: fx::{ty},", field(param)).unwrap();
+    }
+    writeln!(
+        code,
+        "}} impl Widget for {name} {{ type UpstreamMsg = Message;"
+    )
+    .unwrap();
+    writeln!(code, "fn new() -> (Self, WidgetView) {{ (Self {{").unwrap();
+    for param in fields.values() {
+        writeln!(code, "{}: {},", field(param), initial_value(param)?).unwrap();
+    }
+    writeln!(
+        code,
+        "}}, WidgetViewBuilder::new().starting_layer(Layer::Normal)"
+    )
+    .unwrap();
+    for assignment in assignments {
+        let method = match assignment.gesture {
+            Gesture::Normal => "line1_normal",
+            Gesture::Shift => "line1_shift",
+            Gesture::Click => "line2_normal",
+            Gesture::ShiftClick => "line2_shift",
+        };
+        let label = assignment
+            .name_override
+            .as_deref()
+            .unwrap_or(&assignment.param);
+        writeln!(code, ".{method}({label:?})").unwrap();
+    }
+    writeln!(code, ".build()) }}").unwrap();
+    if !assignments.is_empty() {
+        writeln!(code, "    gesture_bindings! {{").unwrap();
+        for assignment in assignments {
+            let param = params[assignment.param.as_str()];
+            let gesture = gesture_name(assignment.gesture);
+            let kind = binding_kind(param);
+            write!(
+                code,
+                "        {gesture} => {kind} {}: fx::Param::{}",
+                field(param),
+                param.repr
+            )
+            .unwrap();
+            if let Some(accel) = assignment.accel {
+                let accel = match accel {
+                    Accel::Left => "left",
+                    Accel::Center => "center_normalized",
+                };
+                write!(code, " {{ accel: {accel} }}").unwrap();
+            }
+            writeln!(code, ",").unwrap();
+        }
+        writeln!(code, "    }}\n    upstream_bindings! {{\n        state {{").unwrap();
+        for param in fields.values() {
+            writeln!(
+                code,
+                "            fx::Param::{} => {},",
+                param.repr,
+                field(param)
+            )
+            .unwrap();
+        }
+        writeln!(code, "        }}").unwrap();
+        for (layer, gestures) in [
+            ("normal", [Gesture::Normal, Gesture::Click]),
+            ("shift", [Gesture::Shift, Gesture::ShiftClick]),
+        ] {
+            writeln!(code, "        {layer} {{").unwrap();
+            for assignment in assignments.iter().filter(|a| gestures.contains(&a.gesture)) {
+                let param = params[assignment.param.as_str()];
+                let is_turn = matches!(assignment.gesture, Gesture::Normal | Gesture::Shift);
+                let line = if is_turn { "line1" } else { "line2" };
+                let controls_ring =
+                    is_turn || !assignments.iter().any(|a| a.gesture == gestures[0]);
+                if controls_ring {
+                    let mode = match assignment.ring.unwrap_or(Ring::FromLeft) {
+                        Ring::FromLeft => "FromLeft",
+                        Ring::FromCenter => "FromCenter",
+                        Ring::Point => "Point",
+                        Ring::Width => "Width",
+                    };
+                    let normalized = if matches!(assignment.ring, Some(Ring::FromCenter)) {
+                        ", normalized: true"
+                    } else {
+                        ""
+                    };
+                    let value_method = if matches!(param.kind, ParamKind::Continuous) {
+                        ""
+                    } else {
+                        ", value: to_raw"
+                    };
+                    writeln!(
+                        code,
+                        "            ring => fx::Param::{} {{ mode: {mode}{normalized}{value_method} }},",
+                        param.repr
+                    )
+                    .unwrap();
+                }
+                if is_turn {
+                    writeln!(code, "            {line} => fx::Param::{},", param.repr).unwrap();
+                } else {
+                    writeln!(code, "            {line} => fx::Param::{} {{ duration: std::time::Duration::from_secs(2) }},", param.repr).unwrap();
+                }
+            }
+            writeln!(code, "        }}").unwrap();
+        }
+        writeln!(code, "    }}").unwrap();
+    }
+    writeln!(code, "}}").unwrap();
+    Ok(())
+}

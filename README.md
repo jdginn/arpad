@@ -93,7 +93,8 @@ Part of the reason a pure rust implementation works well in 2026 (we believe bet
 ### FX widget layouts
 
 The `fx_layout` tool creates a generated YAML layout per FX and validates both
-generated and custom layouts. The FX widget mode does not consume them yet.
+generated and custom layouts. Widget Rust can be generated from these layouts;
+an FX widget mode does not yet consume the resulting banks.
 
 ```bash
 cargo run -p reaper_fxgen --bin fx_layout -- generate /path/to/fx_dump.yaml --generated-dir fx-layouts/generated --custom-dir fx-layouts/custom
@@ -105,8 +106,7 @@ Generated files are refreshed on each `generate`; put user-edited layouts in
 the separate custom directory. Custom files are optional and are not changed
 by generation. Validation requires a generated layout for each source FX,
 validates custom layouts when present, and warns about files with no matching
-FX in either directory. The future runtime consumer should prefer a custom
-layout and fall back to its generated counterpart; it does not exist yet.
+FX in either directory.
 Each page reserves its whole rightmost widget for `ReaperBypass` (normal
 click), `ReaperWet` (shift turn), and `ReaperDelta` (shift click). The two
 REAPER click controls are treated as toggles even if the source doesn't mark
@@ -148,6 +148,41 @@ incompatible assignments, duplicate names, and conflicting slots. When
 deliberately adopting a changed source, review the custom layout and update its
 `source_params` snapshot from the current dump before validating. Since
 assignments use unique names, there are no indices to update.
+
+### FX widget Rust
+
+Generate the FX parameter modules and widget banks from the same FX dump and
+allow-list, so their module and parameter names agree:
+
+```bash
+cargo run -p reaper_fxgen -- /path/to/fx_dump.yaml --out-dir /path/to/reaper_fx
+cargo run -p reaper_fxgen -- /path/to/fx_dump.yaml \
+  --widget-output-dir /path/to/plugin_widgets \
+  --layout-generated-dir fx-layouts/generated --layout-custom-dir fx-layouts/custom
+```
+
+Discrete choices are assumed to occupy evenly spaced normalized OSC values in
+their source index order. Toggle endpoints retain their generated variant
+mapping.
+
+The second command generates widgets only; it does not rewrite FX parameter
+modules. For each FX it validates the generated layout and any custom layout,
+then uses the custom layout if present. Changes to YAML require regenerating
+and recompiling. A generated module contains ordinary `Widget` implementations
+using `gesture_bindings!` and `upstream_bindings!`; it provides one bank per
+page, including empty widget positions. Fields start at zero or the first
+discrete choice; callers must populate each page with FX feedback before
+relying on its state.
+
+Widget output has `generated/`, optional `custom/`, and a generated `mod.rs`.
+To customize Rust handlers, copy a generated module to the matching filename
+under `custom/`, edit it, and rerun the widget generator. It leaves custom
+modules untouched and selects them in `mod.rs` instead of the generated
+versions. A custom module must expose `PAGE_COUNT: usize` and
+`create_page(usize) -> Option<Box<dyn PluginWidgetBank>>`. Include the output
+directory as a module in the application; its `page_count` and `create_page`
+functions select an FX by its exact name. The bank does not implement page
+switching or FX instance routing.
 
 Layout filenames use a readable slug of the FX name (for example,
 `fx_au_airwindows_consolidated_airwindows.yaml`), without a hash. FX names
