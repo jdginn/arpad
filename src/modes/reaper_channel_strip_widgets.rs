@@ -1,8 +1,38 @@
-use crate::midi::v1m;
-use crate::modes::mode_manager::{DownstreamIo, UpstreamIo};
+use crate::midi::v1m::EncoderRingMode::{FromCenter, FromLeft};
+use crate::modes::bound_param::BoundParam;
+use crate::modes::color;
+use crate::modes::color::RgbColor;
 use crate::modes::reaper_channel_strip_router::{
-    BandMode, BypassMode, ChannelStripMsg, CompOrder, CompType, EqPosition, EqType, SaturationType,
+    ChannelStripMsg, CompBypass, CompMsg, CompMsgFormatted, CompOrder, CompType, EqBypass,
+    EqPosition, GainMsg, GainMsgFormatted, SaturationBypass, SaturationMsg, SaturationMsgFormatted,
+    SaturationType, TrimMsg, TrimMsgFormatted,
 };
+use crate::fx::params::tdrvos_slick_eqge_vst as Slick;
+use crate::widget;
+use crate::widget::{
+    Dirty, EncoderRing, EncoderTurn, Layer, PressState, Widget, WidgetView, WidgetViewBuilder,
+    apply_accel, apply_accel_center,
+};
+use widget_macros::{gesture_bindings, upstream_bindings};
+
+fn set_shared_ring(view: &mut WidgetView, ring: EncoderRing) -> bool {
+    let normal_selected = view.set_ring(Layer::Normal, PressState::NotPressed, ring);
+    let shift_selected = view.set_ring(Layer::Shift, PressState::NotPressed, ring);
+    normal_selected || shift_selected
+}
+
+fn update_shared_ring(
+    view: &mut WidgetView,
+    hw_idx: Option<usize>,
+    ring: EncoderRing,
+) -> UpstreamOutcome {
+    let selected = set_shared_ring(view, ring);
+    let outcome = UpstreamOutcome::default();
+    match hw_idx {
+        Some(idx) if selected => outcome.downstream(ring.to_msg(idx)),
+        _ => outcome,
+    }
+}
 
 // Scribble strips:
 //
@@ -56,1516 +86,1566 @@ use crate::modes::reaper_channel_strip_router::{
 //
 // Router links up messages to the appropriate ChannelWidget inputs?
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum ChannelWidgetMode {
-    Disabled,
-    Default,
-    Press,
-    Shift,
-    ShiftPress,
-}
+// Architecture
+// ChannelMode is responsible for processing and dispatching messages from downstream. Router is
+// resopnsible for dispatching messages both to and from upsream.
+//
+// On receiving a message from downstream:
+// - Update state for EACH widget
+//      - Select Press/Release -> update all of them
+//      - Encoder press -> update only the relevant widget
+// - All of this happens in the main thread, all directly by ChannelMode.
+// - For encoder turn messages, call the appropriate widget's message (part of the Widget trait)
+// - Widget holds text for all the modes. Widget updates text accordingly. Widget returns a dirty flag to ChannelMode, which ChannelMode updates
+// - Encoders return a vec of messages to send both upstream and downstream
+//      - Downstream: encoder LED ring messages
+//      - Upstream: ChannelMessages that go to the router
+// - At the top of each loop where ChannelMode processes inputs on its crossbeam channels, check
+// dity bit. If dirty AND we are not in backoff, coalesce text from all widgets and send downstream
+// message(s) accordingly. If either not dirty or in backoff, no action.
+//
+// Notably, we can route all messages from downstream exactly where they need to go, meaning there
+// is no need to send messages to all widgets and do fallthrough to the next widget if the message was irrelevant. Maybe we can do something similar in router for messages from upstream.
+//
+// ChannelMode processes messages from downstream and sets sets WidgetMode. Upstream can never
+// change WidgetMode. WidgetMode is a key driver of scribble strip values.
+//
+// ChannelMode process incoming messages from upstream but delegates their processing to
+// ChannelRouter. ChannelRouter turns these into ChannelMessages. Widgets also send ChannelMessages
+// back to ChannelRouter, who converts them into the appropriate TrackMsg to send upward.
+//
+// Incoming ChannelMessages to a widget _can_ result in additional messages going downstream.
+//
+// IMPORTANT: widgets should NEVER access the upstream/downstream channels direcdtly
 
-#[derive(Clone, Debug)]
-struct ChannelWidgetLabels {
-    disabled: &'static str,
-    default: &'static str,
-    press: &'static str,
-    shift: &'static str,
-    shift_press: &'static str,
-}
+// ----------------------
+// Individual Widget implementations
+// ----------------------
 
-#[derive(Clone, Copy, Debug)]
-struct ChannelWidgetColors {
-    disabled: u32, // Or some better datatype
-    default: u32,
-    press: u32,
-    shift: u32,
-    shift_press: u32,
-}
+pub type ChannelStripWidget = dyn Widget<UpstreamMsg = ChannelStripMsg>;
 
-/// ChannelWidgetCore handles shared logic around mode switching and message passing.
-struct ChannelWidgetCore {
-    mode: ChannelWidgetMode,
-}
+pub type DownstreamOutcome = widget::DownstreamOutcome<ChannelStripMsg>;
+pub type UpstreamOutcome = widget::UpstreamOutcome;
 
-impl ChannelWidgetCore {
-    fn on_mode_change(&mut self) {}
-
-    fn mode_change_button_press(&mut self) -> Vec<ChannelStripMsg> {
-        match self.mode {
-            ChannelWidgetMode::Disabled => {}
-            ChannelWidgetMode::Default => self.mode = ChannelWidgetMode::Press,
-            ChannelWidgetMode::Press => {}
-            ChannelWidgetMode::Shift => self.mode = ChannelWidgetMode::ShiftPress,
-            ChannelWidgetMode::ShiftPress => {}
-        }
-        vec![]
-    }
-
-    fn mode_change_button_release(&mut self) -> Vec<ChannelStripMsg> {
-        // TODO: sometimes this sends a message upstream, sometimes it just changes mode.
-        match self.mode {
-            ChannelWidgetMode::Disabled => {}
-            ChannelWidgetMode::Default => {}
-            ChannelWidgetMode::Press => self.mode = ChannelWidgetMode::Default,
-            ChannelWidgetMode::Shift => {}
-            ChannelWidgetMode::ShiftPress => self.mode = ChannelWidgetMode::Shift,
-        }
-        vec![]
-    }
-
-    fn mode_change_shift_press(&mut self) -> Vec<ChannelStripMsg> {
-        match self.mode {
-            ChannelWidgetMode::Disabled => {}
-            ChannelWidgetMode::Default => self.mode = ChannelWidgetMode::Shift,
-            ChannelWidgetMode::Press => self.mode = ChannelWidgetMode::ShiftPress,
-            ChannelWidgetMode::Shift => {}
-            ChannelWidgetMode::ShiftPress => {}
-        }
-        vec![]
-    }
-
-    fn mode_change_shift_release(&mut self) -> Vec<ChannelStripMsg> {
-        match self.mode {
-            ChannelWidgetMode::Disabled => {}
-            ChannelWidgetMode::Default => {}
-            ChannelWidgetMode::Press => {}
-            ChannelWidgetMode::Shift => self.mode = ChannelWidgetMode::Default,
-            ChannelWidgetMode::ShiftPress => self.mode = ChannelWidgetMode::Press,
-        }
-        vec![]
+fn toggle_eq_on_upstream(
+    view: &mut WidgetView,
+    msg: &ChannelStripMsg,
+    outcome: UpstreamOutcome,
+) -> UpstreamOutcome {
+    match msg {
+        ChannelStripMsg::EnableEq => outcome.dirty(view.set_active_layer(Layer::Normal)),
+        ChannelStripMsg::DisableEq => outcome.dirty(view.set_active_layer(Layer::Disabled)),
+        _ => outcome,
     }
 }
 
-/// ChannelWidetBehavior defines the specific behavior of some specific widget.
-pub trait ChannelWidgetBehavior {
-    const LABELS: ChannelWidgetLabels;
-    const COLORS: ChannelWidgetColors;
-    const INDEX: usize; // Which encoder this widget is associated with (0-15)
-
-    fn new() -> Self
-    where
-        Self: Sized;
-    fn on_encoder_inc_default(&mut self) -> Vec<ChannelStripMsg> {
-        vec![]
-    }
-    fn on_encoder_dec_default(&mut self) -> Vec<ChannelStripMsg> {
-        vec![]
-    }
-    fn on_encoder_inc_press(&mut self) -> Vec<ChannelStripMsg> {
-        vec![]
-    }
-    fn on_encoder_dec_press(&mut self) -> Vec<ChannelStripMsg> {
-        vec![]
-    }
-    fn on_encoder_inc_shift(&mut self) -> Vec<ChannelStripMsg> {
-        vec![]
-    }
-    fn on_encoder_dec_shift(&mut self) -> Vec<ChannelStripMsg> {
-        vec![]
-    }
-    fn on_encoder_inc_shift_press(&mut self) -> Vec<ChannelStripMsg> {
-        vec![]
-    }
-    fn on_encoder_dec_shift_press(&mut self) -> Vec<ChannelStripMsg> {
-        vec![]
-    }
-    fn on_click_default(&mut self) -> Vec<ChannelStripMsg> {
-        vec![]
-    }
-    fn on_click_shift(&mut self) -> Vec<ChannelStripMsg> {
-        vec![]
-    }
-    fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg);
-
-    // TODO: need to expose downstream updates somehow...
+pub struct LowFreqWidget {
+    low_freq: Slick::LOWFreq,
+    hpf_freq: Slick::HPFreq,
+    hpf_mode: Slick::HPMode,
 }
 
-/// ChannelWidget is the full implementation of some widget.
-pub struct ChannelWidget<B: ChannelWidgetBehavior> {
-    core: ChannelWidgetCore,
-    behavior: B,
-}
+impl Widget for LowFreqWidget {
+    type UpstreamMsg = ChannelStripMsg;
 
-impl<B: ChannelWidgetBehavior> ChannelWidget<B> {
-    pub fn new() -> Self {
-        Self {
-            core: ChannelWidgetCore {
-                mode: ChannelWidgetMode::Default,
+    fn new() -> (Self, WidgetView) {
+        const DEFAULT_HP_MODE: Slick::HPMode = Slick::HPMode::Normal;
+        (
+            Self {
+                low_freq: 0.1,
+                hpf_freq: 0.0,
+                hpf_mode: Slick::HPMode::Normal,
             },
-            behavior: B::new(),
-        }
-    }
-
-    // By default, colors and labels switch between static values based on the mode.
-    // In some situations, labels may need to change based on plugin state. In these cases,
-    // override the method.
-    fn color(&self) -> u32 {
-        let colors = B::COLORS;
-        match self.core.mode {
-            ChannelWidgetMode::Disabled => colors.disabled,
-            ChannelWidgetMode::Default => colors.default,
-            ChannelWidgetMode::Press => colors.press,
-            ChannelWidgetMode::Shift => colors.shift,
-            ChannelWidgetMode::ShiftPress => colors.shift_press,
-        }
-    }
-
-    fn label1(&self) -> &'static str {
-        let labels = B::LABELS;
-        match self.core.mode {
-            ChannelWidgetMode::Disabled => labels.disabled,
-            ChannelWidgetMode::Default => labels.default,
-            ChannelWidgetMode::Press => labels.press,
-            ChannelWidgetMode::Shift => labels.shift,
-            ChannelWidgetMode::ShiftPress => labels.shift_press,
-        }
-    }
-
-    fn label3(&self) -> &'static str {
-        let labels = B::LABELS;
-        match self.core.mode {
-            ChannelWidgetMode::Disabled => "",
-            ChannelWidgetMode::Default => labels.press,
-            ChannelWidgetMode::Press => "",
-            ChannelWidgetMode::Shift => labels.shift_press,
-            ChannelWidgetMode::ShiftPress => "",
-        }
-    }
-
-    fn label4(&self) -> &'static str {
-        let labels = B::LABELS;
-        match self.core.mode {
-            ChannelWidgetMode::Disabled => "",
-            ChannelWidgetMode::Default => labels.shift,
-            ChannelWidgetMode::Press => labels.shift_press,
-            ChannelWidgetMode::Shift => "",
-            ChannelWidgetMode::ShiftPress => "",
-        }
-    }
-
-    fn mode_change_button_press(&mut self) -> Vec<ChannelStripMsg> {
-        self.core.mode_change_button_press()
-    }
-    fn mode_change_button_release(&mut self) -> Vec<ChannelStripMsg> {
-        self.core.mode_change_button_release()
-    }
-    fn mode_change_shift_press(&mut self) -> Vec<ChannelStripMsg> {
-        self.core.mode_change_shift_press()
-    }
-    fn mode_change_shift_release(&mut self) -> Vec<ChannelStripMsg> {
-        self.core.mode_change_shift_release()
-    }
-    fn on_encoder_inc_default(&mut self) -> Vec<ChannelStripMsg> {
-        self.behavior.on_encoder_inc_default()
-    }
-    fn on_encoder_dec_default(&mut self) -> Vec<ChannelStripMsg> {
-        self.behavior.on_encoder_dec_default()
-    }
-    fn on_encoder_inc_press(&mut self) -> Vec<ChannelStripMsg> {
-        self.behavior.on_encoder_inc_press()
-    }
-    fn on_encoder_dec_press(&mut self) -> Vec<ChannelStripMsg> {
-        self.behavior.on_encoder_dec_press()
-    }
-    fn on_encoder_inc_shift(&mut self) -> Vec<ChannelStripMsg> {
-        self.behavior.on_encoder_inc_shift()
-    }
-    fn on_encoder_dec_shift(&mut self) -> Vec<ChannelStripMsg> {
-        self.behavior.on_encoder_dec_shift()
-    }
-    fn on_encoder_inc_shift_press(&mut self) -> Vec<ChannelStripMsg> {
-        self.behavior.on_encoder_inc_shift_press()
-    }
-    fn on_encoder_dec_shift_press(&mut self) -> Vec<ChannelStripMsg> {
-        self.behavior.on_encoder_dec_shift_press()
-    }
-    fn on_click_default(&mut self) -> Vec<ChannelStripMsg> {
-        self.behavior.on_click_default()
-    }
-    fn on_click_shift(&mut self) -> Vec<ChannelStripMsg> {
-        self.behavior.on_click_shift()
-    }
-
-    pub fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) {
-        self.behavior.handle_message_from_upstream(msg);
-
-        // TODO: send feedback
-    }
-
-    fn send_feedback(&mut self, io: &mut dyn UpstreamIo) {
-        // FIXME: depends on actually implementing scribble for v1m...
-
-        // TODO: send color, labels, and range info downstream
-        // Pseudocode:
-        // self.core.downstream_tx.send(v1mv1m::DownstreamMsg::SetColor(B::INDEX, self.color()));
-        // self.core.downstream_tx.send(v1mv1m::DownstreamMsg::SetLabel1(B::INDEX, self.label1()));
-        // self.core.downstream_tx.send(v1mv1m::DownstreamMsg::SetLabel3(B::INDEX, self.label3()));
-        // self.core.downstream_tx.send(v1mv1m::DownstreamMsg::SetLabel4(B::INDEX, self.label4()));
-        // self.core.downstream_tx.send(v1mv1m::DownstreamMsg::SetRange(B::INDEX, self.behavior.range())); FIXME: add to trait
-        // self.core.downstream_tx.send(v1mDownstreaMsg::SetLabel2(B::INDEX, self.behavior.label2()) FIXME: add to trait
-
-        // Toy example
-        io.send_to_v1m(
-            v1m::EncoderRingMsg {
-                idx: B::INDEX as i32,
-                mode: v1m::EncoderRingMode::Point,
-                val: 0, // TODO: get from behavior
-            }
-            .into(),
+            WidgetViewBuilder::new()
+                .line1_disabled("EnablEQ")
+                .line2_disabled("")
+                .line1_normal("Low Freq")
+                .line2_normal("DisblEQ")
+                .line1_shift("HP Freq")
+                .line2_shift(DEFAULT_HP_MODE.as_str())
+                .color_normal(color::DARK_BROWN)
+                .color_shift(color::DARK_BROWN)
+                .build(),
         )
     }
 
-    // TODO: this needs to return ChannelStripMsg (and possibly send upstream through a channel?)
-    pub fn handle_message_from_downstream(
+    gesture_bindings! {
+        normal => continuous low_freq: Slick::Param::LOWFreq,
+        shift => continuous hpf_freq: Slick::Param::HPFreq,
+        shift_click => enum hpf_mode: Slick::Param::HPMode,
+    }
+
+    fn on_click_disabled(
         &mut self,
-        msg: v1m::UpstreamMsg,
-    ) -> Vec<ChannelStripMsg> {
-        let index = B::INDEX;
-        match msg {
-            v1m::UpstreamMsg::EncoderPress(msg) => {
-                if msg.idx as usize == index {
-                    self.mode_change_button_press()
-                } else {
-                    vec![]
-                }
-            }
-            v1m::UpstreamMsg::EncoderRelease(msg) => {
-                if msg.idx as usize == index {
-                    self.mode_change_button_release();
-                    match self.core.mode {
-                        ChannelWidgetMode::Default => self.on_click_default(),
-                        ChannelWidgetMode::Shift => self.on_click_shift(),
-                        _ => {
-                            vec![]
-                        }
-                    }
-                } else {
-                    vec![]
-                }
-            }
-            v1m::UpstreamMsg::EncoderTurnInc(msg) => {
-                if msg.idx as usize == index {
-                    match self.core.mode {
-                        ChannelWidgetMode::Disabled => vec![],
-                        ChannelWidgetMode::Default => self.on_encoder_inc_default(),
-                        ChannelWidgetMode::Press => self.on_encoder_inc_press(),
-                        ChannelWidgetMode::Shift => self.on_encoder_inc_shift(),
-                        ChannelWidgetMode::ShiftPress => self.on_encoder_inc_shift_press(),
-                    }
-                } else {
-                    vec![]
-                }
-            }
-            v1m::UpstreamMsg::EncoderTurnDec(msg) => {
-                if msg.idx as usize == index {
-                    match self.core.mode {
-                        ChannelWidgetMode::Disabled => vec![],
-                        ChannelWidgetMode::Default => self.on_encoder_dec_default(),
-                        ChannelWidgetMode::Press => self.on_encoder_dec_press(),
-                        ChannelWidgetMode::Shift => self.on_encoder_dec_shift(),
-                        ChannelWidgetMode::ShiftPress => self.on_encoder_dec_shift_press(),
-                    }
-                } else {
-                    vec![]
-                }
-            }
-            _ => {
-                vec![]
-                // Ignore other messages
-            }
+        _: &mut WidgetView,
+    ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg>> {
+        Some(DownstreamOutcome::default().upstream(ChannelStripMsg::EnableEq))
+    }
+
+    fn on_click(&mut self, _: &mut WidgetView) -> Option<DownstreamOutcome> {
+        Some(DownstreamOutcome::default().upstream(ChannelStripMsg::DisableEq))
+    }
+
+    upstream_bindings! {
+        state {
+           Slick::Param::LOWFreq => low_freq,
+           Slick::Param::HPFreq => hpf_freq,
+           Slick::Param::HPMode => hpf_mode,
+        }
+        normal {
+            ring => Slick::Param::LOWFreq,
+        }
+        shift {
+            line1 => Slick::Param::HPFreq,
+            line2 => Slick::Param::HPMode,
         }
     }
 }
 
-// ----------------------
-// Widget implementations
-// ----------------------
-
-pub struct HPWidgetBehavior {
-    hpf_freq: f32,
-    hpf_slope: f32,
-    eq_type: EqType,
+pub struct LowGainWidget {
+    low_gain: Slick::LOWGain,
+    low_shape: Slick::LOWShape,
+    eq_model: Slick::EQModel,
+    low_bypass: Slick::LOWBypass,
 }
 
-impl ChannelWidgetBehavior for HPWidgetBehavior {
-    const INDEX: usize = 0;
-    const LABELS: ChannelWidgetLabels = ChannelWidgetLabels {
-        disabled: "EQ",
-        default: "HP Filt",
-        press: "Slope",
-        shift: "EQ Type",
-        shift_press: "",
-    };
-    const COLORS: ChannelWidgetColors = ChannelWidgetColors {
-        disabled: 0x000000,
-        default: 0xFF0000,
-        press: 0x00FF00,
-        shift: 0x0000FF,
-        shift_press: 0xFFFF00,
-    };
+impl Widget for LowGainWidget {
+    type UpstreamMsg = ChannelStripMsg;
 
-    fn new() -> Self {
-        Self {
-            hpf_freq: 0.0,
-            hpf_slope: 0.0,
-            eq_type: EqType::Digital,
+    fn new() -> (Self, WidgetView) {
+        const DEFAULT_LOW_SHAPE: Slick::LOWShape = Slick::LOWShape::Shelf;
+        const DEFAULT_EQ_TYPE: Slick::EQModel = Slick::EQModel::American;
+        (
+            Self {
+                low_gain: 0.2,
+                low_shape: DEFAULT_LOW_SHAPE,
+                eq_model: DEFAULT_EQ_TYPE,
+                low_bypass: Slick::LOWBypass::On,
+            },
+            WidgetViewBuilder::new()
+                .line1_normal("LowGain")
+                .line2_normal(DEFAULT_LOW_SHAPE.as_str())
+                .line1_shift(DEFAULT_EQ_TYPE.as_str())
+                .line2_shift(Slick::LOWBypass::On.as_str())
+                .color_normal(color::BROWN)
+                .color_shift(color::BROWN)
+                .build(),
+        )
+    }
+
+    gesture_bindings! {
+        normal => continuous low_gain: Slick::Param::LOWGain,
+        click => enum low_shape: Slick::Param::LOWShape,
+        shift => enum eq_model: Slick::Param::EQModel,
+        shift_click => enum low_bypass: Slick::Param::LOWBypass,
+    }
+
+    upstream_bindings! {
+        state {
+           Slick::Param::LOWGain => low_gain,
+           Slick::Param::LOWShape => low_shape,
+           Slick::Param::EQModel => eq_model,
+           Slick::Param::LOWBypass => low_bypass,
+        }
+        normal {
+            ring => Slick::Param::LOWGain,
+            line1 => Slick::Param::LOWGain,
+            line2 => Slick::Param::LOWShape,
+        }
+        shift {
+            line1 => Slick::Param::EQModel,
+            line2 => Slick::Param::LOWBypass,
         }
     }
 
-    fn on_encoder_inc_default(&mut self) -> Vec<ChannelStripMsg> {
-        self.hpf_freq += 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::HpfFreq(self.hpf_freq)]
-    }
-
-    fn on_encoder_dec_default(&mut self) -> Vec<ChannelStripMsg> {
-        self.hpf_freq -= 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::HpfFreq(self.hpf_freq)]
-    }
-
-    fn on_encoder_inc_press(&mut self) -> Vec<ChannelStripMsg> {
-        self.hpf_slope += 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::HpfSlope(self.hpf_slope)]
-    }
-
-    fn on_encoder_dec_press(&mut self) -> Vec<ChannelStripMsg> {
-        self.hpf_slope -= 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::HpfSlope(self.hpf_slope)]
-    }
-
-    fn on_encoder_inc_shift(&mut self) -> Vec<ChannelStripMsg> {
-        // Cycle through EQ types
-        self.eq_type = match self.eq_type {
-            EqType::Digital => EqType::Digital,
-        };
-        vec![ChannelStripMsg::EqType(self.eq_type)]
-    }
-
-    fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) {
-        match msg {
-            ChannelStripMsg::HpfFreq(freq) => self.hpf_freq = freq,
-            ChannelStripMsg::HpfSlope(slope) => self.hpf_slope = slope,
-            ChannelStripMsg::EqType(eq_type) => self.eq_type = eq_type,
-            _ => {}
-        }
-        // TODO
+    fn handle_unbound_upstream(
+        &mut self,
+        view: &mut WidgetView,
+        msg: &ChannelStripMsg,
+        outcome: UpstreamOutcome,
+    ) -> UpstreamOutcome {
+        toggle_eq_on_upstream(view, msg, outcome)
     }
 }
 
-pub struct LowFreqWidgetBehavior {
-    low_freq: f32,
-    low_q: f32,
-    low_slope: f32,
-    low_band_mode: BandMode,
+pub struct MidFreqWidget {
+    freq: f32,
+    shape: Slick::MIDShape,
+    out_stage_drive: Slick::OUTDrive,
 }
 
-impl ChannelWidgetBehavior for LowFreqWidgetBehavior {
-    const INDEX: usize = 1;
-    const LABELS: ChannelWidgetLabels = ChannelWidgetLabels {
-        disabled: "",
-        default: "Low Freq",
-        press: "Low Q / Slope",
-        shift: "Bell/Shelf",
-        shift_press: "",
-    };
-    const COLORS: ChannelWidgetColors = ChannelWidgetColors {
-        disabled: 0x000000,
-        default: 0xFF0000,
-        press: 0x00FF00,
-        shift: 0x0000FF,
-        shift_press: 0xFFFF00,
-    };
+impl Widget for MidFreqWidget {
+    type UpstreamMsg = ChannelStripMsg;
 
-    fn new() -> Self {
-        Self {
-            low_freq: 80.0,
-            low_q: 1.0,
-            low_slope: 1.0,
-            low_band_mode: BandMode::Shelf,
+    fn new() -> (Self, WidgetView) {
+        const DEFAULT_MID_SHAPE: Slick::MIDShape = Slick::MIDShape::Bell;
+        (
+            Self {
+                freq: 0.5,
+                shape: DEFAULT_MID_SHAPE,
+                out_stage_drive: 0.0,
+            },
+            WidgetViewBuilder::new()
+                .line1_normal("MidFreq")
+                .line2_normal(DEFAULT_MID_SHAPE.as_str())
+                .line1_shift("OutDrv")
+                .color_normal(color::BROWN)
+                .color_shift(color::BROWN)
+                .build(),
+        )
+    }
+
+    gesture_bindings! {
+        normal => continuous freq: Slick::Param::MIDFreq {accel: center},
+        click => enum shape: Slick::Param::MIDShape,
+        shift => continuous out_stage_drive: Slick::Param::OUTDrive {reset: 0.0},
+    }
+
+    upstream_bindings! {
+        state {
+           Slick::Param::MIDFreq => freq,
+           Slick::Param::MIDShape => shape,
+           Slick::Param::OUTDrive => out_stage_drive,
+        }
+        normal {
+            ring => Slick::Param::MIDFreq,
+            line1 => Slick::Param::MIDFreq,
+            line2 => Slick::Param::MIDShape,
+        }
+        shift {
+            ring => Slick::Param::OUTDrive,
+            line1 => Slick::Param::OUTDrive,
         }
     }
 
-    fn on_encoder_inc_default(&mut self) -> Vec<ChannelStripMsg> {
-        self.low_freq += 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::LowFreq(self.low_freq)]
-    }
-
-    fn on_encoder_dec_default(&mut self) -> Vec<ChannelStripMsg> {
-        self.low_freq -= 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::LowFreq(self.low_freq)]
-    }
-
-    fn on_encoder_inc_press(&mut self) -> Vec<ChannelStripMsg> {
-        match self.low_band_mode {
-            BandMode::Bell => {
-                self.low_q += 1.0; // TODO: scale appropriately and add limits
-                vec![ChannelStripMsg::LowQ(self.low_q)]
-            }
-            BandMode::Shelf => {
-                self.low_slope += 1.0; // TODO: scale appropriately and add limits
-                vec![ChannelStripMsg::LowSlope(self.low_slope)]
-            }
-        }
-    }
-
-    fn on_encoder_dec_press(&mut self) -> Vec<ChannelStripMsg> {
-        match self.low_band_mode {
-            BandMode::Bell => {
-                self.low_q -= 1.0; // TODO: scale appropriately and add limits
-                vec![ChannelStripMsg::LowQ(self.low_q)]
-            }
-            BandMode::Shelf => {
-                self.low_slope -= 1.0; // TODO: scale appropriately and add limits
-                vec![ChannelStripMsg::LowSlope(self.low_slope)]
-            }
-        }
-    }
-
-    fn on_encoder_inc_shift(&mut self) -> Vec<ChannelStripMsg> {
-        // Cycle through Bell/Shelf
-        self.low_band_mode = match self.low_band_mode {
-            BandMode::Bell => BandMode::Shelf,
-            BandMode::Shelf => BandMode::Bell,
-        };
-        vec![ChannelStripMsg::LowBandMode(self.low_band_mode)]
-    }
-
-    fn on_encoder_dec_shift(&mut self) -> Vec<ChannelStripMsg> {
-        // Cycle through Bell/Shelf
-        self.low_band_mode = match self.low_band_mode {
-            BandMode::Bell => BandMode::Shelf,
-            BandMode::Shelf => BandMode::Bell,
-        };
-        vec![ChannelStripMsg::LowBandMode(self.low_band_mode)]
-    }
-
-    fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) {
-        match msg {
-            ChannelStripMsg::LowFreq(freq) => self.low_freq = freq,
-            ChannelStripMsg::LowQ(q) => self.low_q = q,
-            ChannelStripMsg::LowSlope(slope) => self.low_slope = slope,
-            ChannelStripMsg::LowBandMode(band_mode) => self.low_band_mode = band_mode,
-            _ => {}
-        }
+    fn handle_unbound_upstream(
+        &mut self,
+        view: &mut WidgetView,
+        msg: &ChannelStripMsg,
+        outcome: UpstreamOutcome,
+    ) -> UpstreamOutcome {
+        toggle_eq_on_upstream(view, msg, outcome)
     }
 }
 
-/// | #  | Normal      | Pressed                          | Shift            | Shift+Pressed  | Click          | Shift+Click     |
-/// |----|-------------|----------------------------------|------------------|----------------|--------------- |-----------------|
-/// | 1  | HP filter   | slope                            | EQ type          |                |                |                 |
-/// | 2  | Low freq    | Low Q (bell) / slope (shelf)     | bell/shelf       |                |                |                 |
-/// | 3  | Low gain    |                                  |                  |                | zero Low gain  |                 |
-/// | 4  | LM freq     | LM Q                             |                  |                |                |                 |
-/// | 5  | LM gain     |                                  |                  |                | zero LM gain   |                 |
-/// | 6  | HM freq     | HM Q                             |                  |                |                |                 |
-/// | 7  | HM gain     |                                  |                  |                | zero HM gain   |                 |
-/// | 8  | High freq   | High Q (bell) / slope (slope)    | bell/shelf       |                |                |                 |
-/// | 9  | High gain   |                                  | sides gain       |                | zero High gain | zero sides gain |
-/// | 10 | EQ pos      |                                  | Comp order       |                | bypass EQ      |                 |
-/// | 11 | Comp thresh | Comp SC filter                   | Comp2  thresh    | Comp2 SC filt  |                |                 |
-/// | 12 | Comp ratio  | Comp attack                      | Comp2  ratio     | Comp2 attack   |                |                 |
-/// | 13 | Comp makeup | Comp release                     | Comp2  makeup    | Comp2 release  |                |                 |
-/// | 14 | Comp type   |                                  | Comp2  type      |                | bypass Comp    | bypass Comp2    |
-/// | 15 | Saturation  |                                  | Saturation type  |                | bypass Sat     |                 |
-/// | 16 | Gain        | Interface gain (only if armed)   | Trim             |                |                |                 |
-
-pub struct LowGainWidgetBehavior {
-    low_gain: f32,
+pub struct MidGainWidget {
+    gain: f32,
+    out_stage_type: Slick::OUTStage,
+    mid_bypass: Slick::MIDBypass,
 }
 
-impl ChannelWidgetBehavior for LowGainWidgetBehavior {
-    const INDEX: usize = 2;
-    const LABELS: ChannelWidgetLabels = ChannelWidgetLabels {
-        disabled: "",
-        default: "Low Gain",
-        press: "zero",
-        shift: "",
-        shift_press: "",
-    };
-    const COLORS: ChannelWidgetColors = ChannelWidgetColors {
-        disabled: 0x000000,
-        default: 0xFF0000,
-        press: 0x00FF00,
-        shift: 0x0000FF,
-        shift_press: 0xFFFF00,
-    };
+impl Widget for MidGainWidget {
+    type UpstreamMsg = ChannelStripMsg;
 
-    fn new() -> Self {
-        Self { low_gain: 0.0 }
+    fn new() -> (Self, WidgetView) {
+        const DEFAULT_OUT_STAGE_TYPE: Slick::OUTStage = Slick::OUTStage::Linear;
+        const DEFAULT_MID_BYPASS: Slick::MIDBypass = Slick::MIDBypass::On;
+        (
+            Self {
+                gain: 0.5,
+                out_stage_type: DEFAULT_OUT_STAGE_TYPE,
+                mid_bypass: DEFAULT_MID_BYPASS,
+            },
+            WidgetViewBuilder::new()
+                .line1_normal("MidGain")
+                .line2_normal(DEFAULT_MID_BYPASS.as_str())
+                .line1_shift(DEFAULT_OUT_STAGE_TYPE.as_str())
+                .color_normal(color::DARK_BLUE)
+                .color_shift(color::DARK_BLUE)
+                .build(),
+        )
     }
 
-    fn on_encoder_inc_default(&mut self) -> Vec<ChannelStripMsg> {
-        self.low_gain += 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::LowGain(self.low_gain)]
+    gesture_bindings! {
+        normal => continuous gain: Slick::Param::MIDGain,
+        click => enum mid_bypass: Slick::Param::MIDBypass,
+        shift => enum out_stage_type: Slick::Param::OUTStage,
     }
 
-    fn on_encoder_dec_default(&mut self) -> Vec<ChannelStripMsg> {
-        self.low_gain -= 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::LowGain(self.low_gain)]
-    }
-
-    fn on_click_default(&mut self) -> Vec<ChannelStripMsg> {
-        self.low_gain = 0.0;
-        vec![ChannelStripMsg::LowGain(self.low_gain)]
-    }
-
-    fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) {
-        if let ChannelStripMsg::LowGain(gain) = msg {
-            self.low_gain = gain;
+    upstream_bindings! {
+        state {
+           Slick::Param::MIDGain => gain,
+           Slick::Param::OUTStage => out_stage_type,
+           Slick::Param::MIDBypass => mid_bypass,
         }
-    }
-}
-
-pub struct LmFreqWidgetBehavior {
-    lm_freq: f32,
-    lm_q: f32,
-}
-
-impl ChannelWidgetBehavior for LmFreqWidgetBehavior {
-    const INDEX: usize = 3;
-    const LABELS: ChannelWidgetLabels = ChannelWidgetLabels {
-        disabled: "",
-        default: "LM Freq",
-        press: "LM Q",
-        shift: "",
-        shift_press: "",
-    };
-    const COLORS: ChannelWidgetColors = ChannelWidgetColors {
-        disabled: 0x000000,
-        default: 0xFF0000,
-        press: 0x00FF00,
-        shift: 0x0000FF,
-        shift_press: 0xFFFF00,
-    };
-
-    fn new() -> Self {
-        Self {
-            lm_freq: 800.0,
-            lm_q: 1.0,
+        normal {
+            ring => Slick::Param::MIDGain,
+            line1 => Slick::Param::MIDGain,
+            line2 => Slick::Param::MIDBypass,
+        }
+        shift {
+            line1 => Slick::Param::OUTStage,
         }
     }
 
-    fn on_encoder_inc_default(&mut self) -> Vec<ChannelStripMsg> {
-        self.lm_freq += 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::LmFreq(self.lm_freq)]
-    }
-
-    fn on_encoder_dec_default(&mut self) -> Vec<ChannelStripMsg> {
-        self.lm_freq -= 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::LmFreq(self.lm_freq)]
-    }
-
-    fn on_encoder_inc_press(&mut self) -> Vec<ChannelStripMsg> {
-        self.lm_q += 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::LmQ(self.lm_q)]
-    }
-
-    fn on_encoder_dec_press(&mut self) -> Vec<ChannelStripMsg> {
-        self.lm_q -= 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::LmQ(self.lm_q)]
-    }
-
-    fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) {
-        match msg {
-            ChannelStripMsg::LmFreq(freq) => self.lm_freq = freq,
-            ChannelStripMsg::LmQ(q) => self.lm_q = q,
-            _ => {}
-        }
+    fn handle_unbound_upstream(
+        &mut self,
+        view: &mut WidgetView,
+        msg: &ChannelStripMsg,
+        outcome: UpstreamOutcome,
+    ) -> UpstreamOutcome {
+        toggle_eq_on_upstream(view, msg, outcome)
     }
 }
 
-pub struct LmGainWidgetBehavior {
-    lm_gain: f32,
+pub struct TiltFreqWidget {
+    freq: f32,
+    shape: Slick::TiltType,
+    eq_sat: Slick::EQSat,
 }
 
-impl ChannelWidgetBehavior for LmGainWidgetBehavior {
-    const INDEX: usize = 4;
-    const LABELS: ChannelWidgetLabels = ChannelWidgetLabels {
-        disabled: "",
-        default: "LM Gain",
-        press: "zero",
-        shift: "",
-        shift_press: "",
-    };
-    const COLORS: ChannelWidgetColors = ChannelWidgetColors {
-        disabled: 0x000000,
-        default: 0xFF0000,
-        press: 0x00FF00,
-        shift: 0x0000FF,
-        shift_press: 0xFFFF00,
-    };
+impl Widget for TiltFreqWidget {
+    type UpstreamMsg = ChannelStripMsg;
 
-    fn new() -> Self {
-        Self { lm_gain: 0.0 }
+    fn new() -> (Self, WidgetView) {
+        const DEFAULT_TILT_SHAPE: Slick::TiltType = Slick::TiltType::Normal;
+        const DEFAULT_EQ_SAT: Slick::EQSat = Slick::EQSat::Off;
+        (
+            Self {
+                freq: 0.0,
+                shape: DEFAULT_TILT_SHAPE,
+                eq_sat: DEFAULT_EQ_SAT,
+            },
+            WidgetViewBuilder::new()
+                .line1_normal("TiltFreq")
+                .line2_normal(DEFAULT_TILT_SHAPE.as_str())
+                .line1_shift("EQSat")
+                .line2_shift(DEFAULT_EQ_SAT.as_str())
+                .color_normal(color::DARK_BLUE)
+                .color_shift(color::DARK_BLUE)
+                .build(),
+        )
     }
 
-    fn on_encoder_inc_default(&mut self) -> Vec<ChannelStripMsg> {
-        self.lm_gain += 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::LmGain(self.lm_gain)]
+    gesture_bindings! {
+        normal => continuous freq: Slick::Param::TiltFreq {accel: center},
+        click => enum shape: Slick::Param::TiltType,
+        shift_click => enum eq_sat: Slick::Param::EQSat,
     }
 
-    fn on_encoder_dec_default(&mut self) -> Vec<ChannelStripMsg> {
-        self.lm_gain -= 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::LmGain(self.lm_gain)]
-    }
-
-    fn on_click_default(&mut self) -> Vec<ChannelStripMsg> {
-        self.lm_gain = 0.0;
-        vec![ChannelStripMsg::LmGain(self.lm_gain)]
-    }
-
-    fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) {
-        if let ChannelStripMsg::LmGain(gain) = msg {
-            self.lm_gain = gain;
+    upstream_bindings! {
+        state {
+           Slick::Param::TiltFreq => freq,
+           Slick::Param::TiltType => shape,
+           Slick::Param::EQSat => eq_sat,
         }
-    }
-}
-
-pub struct HmFreqWidgetBehavior {
-    hm_freq: f32,
-    hm_q: f32,
-}
-
-impl ChannelWidgetBehavior for HmFreqWidgetBehavior {
-    const INDEX: usize = 5;
-    const LABELS: ChannelWidgetLabels = ChannelWidgetLabels {
-        disabled: "",
-        default: "HM Freq",
-        press: "HM Q",
-        shift: "",
-        shift_press: "",
-    };
-    const COLORS: ChannelWidgetColors = ChannelWidgetColors {
-        disabled: 0x000000,
-        default: 0xFF0000,
-        press: 0x00FF00,
-        shift: 0x0000FF,
-        shift_press: 0xFFFF00,
-    };
-
-    fn new() -> Self {
-        Self {
-            hm_freq: 1500.0,
-            hm_q: 1.0,
+        normal {
+            ring => Slick::Param::TiltFreq {mode: FromCenter},
+            line1 => Slick::Param::TiltFreq,
+            line2 => Slick::Param::TiltType,
+        }
+        shift {
+            line1 => Slick::Param::EQSat,
         }
     }
 
-    fn on_encoder_inc_default(&mut self) -> Vec<ChannelStripMsg> {
-        self.hm_freq += 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::HmFreq(self.hm_freq)]
-    }
-
-    fn on_encoder_dec_default(&mut self) -> Vec<ChannelStripMsg> {
-        self.hm_freq -= 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::HmFreq(self.hm_freq)]
-    }
-
-    fn on_encoder_inc_press(&mut self) -> Vec<ChannelStripMsg> {
-        self.hm_q += 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::HmQ(self.hm_q)]
-    }
-
-    fn on_encoder_dec_press(&mut self) -> Vec<ChannelStripMsg> {
-        self.hm_q -= 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::HmQ(self.hm_q)]
-    }
-
-    fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) {
-        match msg {
-            ChannelStripMsg::HmFreq(freq) => self.hm_freq = freq,
-            ChannelStripMsg::HmQ(q) => self.hm_q = q,
-            _ => {}
-        }
+    fn handle_unbound_upstream(
+        &mut self,
+        view: &mut WidgetView,
+        msg: &ChannelStripMsg,
+        outcome: UpstreamOutcome,
+    ) -> UpstreamOutcome {
+        toggle_eq_on_upstream(view, msg, outcome)
     }
 }
 
-pub struct HmGainWidgetBehavior {
-    hm_gain: f32,
+pub struct TiltGainWidget {
+    gain: f32,
+    bypass: Slick::TiltBypass,
 }
 
-impl ChannelWidgetBehavior for HmGainWidgetBehavior {
-    const INDEX: usize = 6;
-    const LABELS: ChannelWidgetLabels = ChannelWidgetLabels {
-        disabled: "",
-        default: "HM Gain",
-        press: "zero",
-        shift: "",
-        shift_press: "",
-    };
-    const COLORS: ChannelWidgetColors = ChannelWidgetColors {
-        disabled: 0x000000,
-        default: 0xFF0000,
-        press: 0x00FF00,
-        shift: 0x0000FF,
-        shift_press: 0xFFFF00,
-    };
+impl Widget for TiltGainWidget {
+    type UpstreamMsg = ChannelStripMsg;
 
-    fn new() -> Self {
-        Self { hm_gain: 0.0 }
+    fn new() -> (Self, WidgetView) {
+        const DEFAULT_TILT_BYPASS: Slick::TiltBypass = Slick::TiltBypass::On;
+        (
+            Self {
+                gain: 0.5,
+                bypass: DEFAULT_TILT_BYPASS,
+            },
+            WidgetViewBuilder::new()
+                .line1_normal("TiltGain")
+                .line2_normal(DEFAULT_TILT_BYPASS.as_str())
+                .color_normal(color::GREEN)
+                .color_shift(color::GREEN)
+                .build(),
+        )
     }
 
-    fn on_encoder_inc_default(&mut self) -> Vec<ChannelStripMsg> {
-        self.hm_gain += 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::HmGain(self.hm_gain)]
+    gesture_bindings! {
+        normal => continuous gain: Slick::Param::TiltGain {accel: center},
+        click => enum bypass: Slick::Param::TiltBypass,
     }
 
-    fn on_encoder_dec_default(&mut self) -> Vec<ChannelStripMsg> {
-        self.hm_gain -= 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::HmGain(self.hm_gain)]
-    }
-
-    fn on_click_default(&mut self) -> Vec<ChannelStripMsg> {
-        self.hm_gain = 0.0;
-        vec![ChannelStripMsg::HmGain(self.hm_gain)]
-    }
-
-    fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) {
-        if let ChannelStripMsg::HmGain(gain) = msg {
-            self.hm_gain = gain;
+    upstream_bindings! {
+        state {
+           Slick::Param::TiltGain => gain,
+           Slick::Param::TiltBypass => bypass,
         }
-    }
-}
-
-pub struct HighFreqWidgetBehavior {
-    high_freq: f32,
-    high_q: f32,
-    high_band_mode: BandMode,
-}
-
-impl ChannelWidgetBehavior for HighFreqWidgetBehavior {
-    const INDEX: usize = 7;
-    const LABELS: ChannelWidgetLabels = ChannelWidgetLabels {
-        disabled: "",
-        default: "High Freq",
-        press: "High Q (bell) / slope (shelf)",
-        shift: "Bell/Shelf",
-        shift_press: "",
-    };
-    const COLORS: ChannelWidgetColors = ChannelWidgetColors {
-        disabled: 0x000000,
-        default: 0xFF0000,
-        press: 0x00FF00,
-        shift: 0x0000FF,
-        shift_press: 0xFFFF00,
-    };
-
-    fn new() -> Self {
-        Self {
-            high_freq: 4000.0,
-            high_q: 1.0,
-            high_band_mode: BandMode::Bell,
+        normal {
+            ring => Slick::Param::TiltGain {mode: FromCenter},
+            line1 => Slick::Param::TiltGain,
+            line2 => Slick::Param::TiltBypass,
         }
     }
 
-    fn on_encoder_inc_default(&mut self) -> Vec<ChannelStripMsg> {
-        self.high_freq += 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::HighFreq(self.high_freq)]
-    }
-
-    fn on_encoder_dec_default(&mut self) -> Vec<ChannelStripMsg> {
-        self.high_freq -= 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::HighFreq(self.high_freq)]
-    }
-
-    fn on_encoder_inc_press(&mut self) -> Vec<ChannelStripMsg> {
-        match self.high_band_mode {
-            BandMode::Bell => {
-                self.high_q += 1.0; // TODO: scale appropriately and add limits
-                vec![ChannelStripMsg::HighQ(self.high_q)]
-            }
-            BandMode::Shelf => {
-                // TODO
-                vec![]
-            }
-        }
-    }
-
-    fn on_encoder_dec_press(&mut self) -> Vec<ChannelStripMsg> {
-        match self.high_band_mode {
-            BandMode::Bell => {
-                self.high_q -= 1.0; // TODO: scale appropriately and add limits
-                vec![ChannelStripMsg::HighQ(self.high_q)]
-            }
-            BandMode::Shelf => {
-                // TODO
-                vec![]
-            }
-        }
-    }
-
-    fn on_encoder_inc_shift(&mut self) -> Vec<ChannelStripMsg> {
-        // Cycle through Bell/Shelf
-        self.high_band_mode = match self.high_band_mode {
-            BandMode::Bell => BandMode::Shelf,
-            BandMode::Shelf => BandMode::Bell,
-        };
-        vec![ChannelStripMsg::HighBandMode(self.high_band_mode)]
-    }
-
-    fn on_encoder_dec_shift(&mut self) -> Vec<ChannelStripMsg> {
-        // Cycle through Bell/Shelf
-        self.high_band_mode = match self.high_band_mode {
-            BandMode::Bell => BandMode::Shelf,
-            BandMode::Shelf => BandMode::Bell,
-        };
-        vec![ChannelStripMsg::HighBandMode(self.high_band_mode)]
-    }
-
-    fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) {
-        match msg {
-            ChannelStripMsg::HighFreq(freq) => self.high_freq = freq,
-            ChannelStripMsg::HighQ(q) => self.high_q = q,
-            ChannelStripMsg::HighBandMode(band_mode) => self.high_band_mode = band_mode,
-            _ => {}
-        }
+    fn handle_unbound_upstream(
+        &mut self,
+        view: &mut WidgetView,
+        msg: &ChannelStripMsg,
+        outcome: UpstreamOutcome,
+    ) -> UpstreamOutcome {
+        toggle_eq_on_upstream(view, msg, outcome)
     }
 }
 
-pub struct HighGainWidgetBehavior {
-    high_gain: f32,
-    sides_gain: f32,
+pub struct HiFreqWidget {
+    hi_freq: f32,
+    hi_shape: Slick::HIGHShape,
+    lpf_freq: f32,
+    lpf_shape: Slick::LPMode,
 }
 
-impl ChannelWidgetBehavior for HighGainWidgetBehavior {
-    const INDEX: usize = 8;
-    const LABELS: ChannelWidgetLabels = ChannelWidgetLabels {
-        disabled: "",
-        default: "High Gain",
-        press: "zero",
-        shift: "Sides Gain",
-        shift_press: "zero Sides",
-    };
-    const COLORS: ChannelWidgetColors = ChannelWidgetColors {
-        disabled: 0x000000,
-        default: 0xFF0000,
-        press: 0x00FF00,
-        shift: 0x0000FF,
-        shift_press: 0xFFFF00,
-    };
+impl Widget for HiFreqWidget {
+    type UpstreamMsg = ChannelStripMsg;
 
-    fn new() -> Self {
-        Self {
-            high_gain: 1.0,
-            sides_gain: 1.0,
+    fn new() -> (Self, WidgetView) {
+        const DEFAULT_HI_SHAPE: Slick::HIGHShape = Slick::HIGHShape::Bell;
+        const DEFAULT_LPF_SHAPE: Slick::LPMode = Slick::LPMode::Smooth;
+        (
+            Self {
+                hi_freq: 0.5,
+                hi_shape: DEFAULT_HI_SHAPE,
+                lpf_freq: 0.5,
+                lpf_shape: DEFAULT_LPF_SHAPE,
+            },
+            WidgetViewBuilder::new()
+                .line1_normal("Hi Freq")
+                .line2_normal(DEFAULT_HI_SHAPE.as_str())
+                .line1_shift("LP Freq")
+                .line2_shift(DEFAULT_LPF_SHAPE.as_str())
+                .color_normal(color::RED)
+                .color_shift(color::RED)
+                .build(),
+        )
+    }
+
+    gesture_bindings! {
+        normal => continuous hi_freq: Slick::Param::HIGHFreq,
+        click => enum hi_shape: Slick::Param::HIGHShape,
+        shift => continuous lpf_freq: Slick::Param::LPFreq,
+        shift_click => enum lpf_shape: Slick::Param::LPMode,
+    }
+
+    upstream_bindings! {
+        state {
+           Slick::Param::HIGHFreq => hi_freq,
+           Slick::Param::HIGHShape => hi_shape,
+           Slick::Param::LPFreq => lpf_freq,
+           Slick::Param::LPMode => lpf_shape,
+        }
+        normal {
+            ring => Slick::Param::HIGHFreq {mode: FromLeft},
+            line1 => Slick::Param::HIGHFreq,
+            line2 => Slick::Param::HIGHShape,
+        }
+        shift {
+            ring => Slick::Param::LPFreq {mode: FromLeft},
+            line1 => Slick::Param::LPFreq,
+            line2 => Slick::Param::LPMode,
         }
     }
 
-    fn on_encoder_inc_default(&mut self) -> Vec<ChannelStripMsg> {
-        self.high_gain += 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::HighGain(self.high_gain)]
-    }
-
-    fn on_encoder_dec_default(&mut self) -> Vec<ChannelStripMsg> {
-        self.high_gain -= 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::HighGain(self.high_gain)]
-    }
-
-    fn on_encoder_inc_shift(&mut self) -> Vec<ChannelStripMsg> {
-        self.sides_gain += 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::HighSidesGain(self.sides_gain)]
-    }
-
-    fn on_encoder_dec_shift(&mut self) -> Vec<ChannelStripMsg> {
-        self.sides_gain -= 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::HighSidesGain(self.sides_gain)]
-    }
-
-    fn on_click_default(&mut self) -> Vec<ChannelStripMsg> {
-        self.high_gain = 0.0;
-        vec![ChannelStripMsg::HighGain(self.high_gain)]
-    }
-
-    fn on_click_shift(&mut self) -> Vec<ChannelStripMsg> {
-        self.sides_gain = 0.0;
-        vec![ChannelStripMsg::HighSidesGain(self.sides_gain)]
-    }
-
-    fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) {
-        match msg {
-            ChannelStripMsg::HighGain(gain) => self.high_gain = gain,
-            ChannelStripMsg::HighSidesGain(gain) => self.sides_gain = gain,
-            _ => {}
-        }
+    fn handle_unbound_upstream(
+        &mut self,
+        view: &mut WidgetView,
+        msg: &ChannelStripMsg,
+        outcome: UpstreamOutcome,
+    ) -> UpstreamOutcome {
+        toggle_eq_on_upstream(view, msg, outcome)
     }
 }
 
-pub struct EqPosWidgetBehavior {
+pub struct HiGainWidget {
+    gain: f32,
+    bypass_high: Slick::HIGHBypass,
+    bypass_lpf: Slick::LPBypass,
+}
+
+impl Widget for HiGainWidget {
+    type UpstreamMsg = ChannelStripMsg;
+
+    fn new() -> (Self, WidgetView) {
+        const DEFAULT_BYPASS_HIGH: Slick::HIGHBypass = Slick::HIGHBypass::On;
+        const DEFAULT_BYPASS_LPF: Slick::LPBypass = Slick::LPBypass::On;
+        (
+            Self {
+                gain: 0.0,
+                bypass_high: DEFAULT_BYPASS_HIGH,
+                bypass_lpf: DEFAULT_BYPASS_LPF,
+            },
+            WidgetViewBuilder::new()
+                .line1_normal("Hi Gain")
+                .line2_normal(DEFAULT_BYPASS_HIGH.as_str())
+                .line1_shift("LPF Bypass")
+                .line2_shift(DEFAULT_BYPASS_LPF.as_str())
+                .color_normal(color::RED)
+                .color_shift(color::PINK)
+                .build(),
+        )
+    }
+
+    gesture_bindings! {
+        normal => continuous gain: Slick::Param::HIGHGain {accel: center},
+        click => enum bypass_high: Slick::Param::HIGHBypass,
+        shift_click => enum bypass_lpf: Slick::Param::LPBypass,
+    }
+
+    upstream_bindings! {
+        state {
+           Slick::Param::HIGHGain => gain,
+           Slick::Param::HIGHBypass => bypass_high,
+           Slick::Param::LPBypass => bypass_lpf,
+        }
+        normal {
+            ring => Slick::Param::HIGHGain {mode: FromCenter},
+            line1 => Slick::Param::HIGHGain,
+            line2 => Slick::Param::HIGHBypass,
+        }
+        shift {
+            line2 => Slick::Param::LPBypass,
+        }
+    }
+
+    fn handle_unbound_upstream(
+        &mut self,
+        view: &mut WidgetView,
+        msg: &ChannelStripMsg,
+        outcome: UpstreamOutcome,
+    ) -> UpstreamOutcome {
+        toggle_eq_on_upstream(view, msg, outcome)
+    }
+}
+
+pub struct EqPosWidget {
     eq_pos: EqPosition,
     comp_order: CompOrder,
-    eq_bpyass: BypassMode,
 }
 
-impl ChannelWidgetBehavior for EqPosWidgetBehavior {
-    const INDEX: usize = 9;
-    const LABELS: ChannelWidgetLabels = ChannelWidgetLabels {
-        disabled: "EQ Pos",
-        default: "EQ Pos",
-        press: "EQ Bypass",
-        shift: "Comp Order",
-        shift_press: "",
-    };
-    const COLORS: ChannelWidgetColors = ChannelWidgetColors {
-        disabled: 0x000000,
-        default: 0xFF0000,
-        press: 0x00FF00,
-        shift: 0x0000FF,
-        shift_press: 0xFFFF00,
-    };
+impl Widget for EqPosWidget {
+    type UpstreamMsg = ChannelStripMsg;
 
-    fn new() -> Self {
-        Self {
-            eq_pos: EqPosition::First,
-            comp_order: CompOrder::FtoS,
-            eq_bpyass: BypassMode::Engaged,
-        }
+    fn new() -> (Self, WidgetView) {
+        const DEFAULT_EQ_POS: EqPosition = EqPosition::First;
+        const DEFAULT_COMP_ORDER: CompOrder = CompOrder::C1toC2;
+        (
+            Self {
+                eq_pos: DEFAULT_EQ_POS,
+                comp_order: DEFAULT_COMP_ORDER,
+            },
+            WidgetViewBuilder::new()
+                .line1_normal("EqPos")
+                .line2_normal(DEFAULT_EQ_POS.as_str())
+                .line1_shift("CmpOrdr")
+                .line2_shift(DEFAULT_COMP_ORDER.as_str())
+                .color_normal(color::BLACK)
+                .color_shift(color::BLACK)
+                .starting_layer(Layer::Normal)
+                .build(),
+        )
     }
 
-    fn on_encoder_inc_default(&mut self) -> Vec<ChannelStripMsg> {
-        // Cycle through EQ positions
-        self.eq_pos = match self.eq_pos {
-            EqPosition::First => EqPosition::Middle,
-            EqPosition::Middle => EqPosition::Last,
-            EqPosition::Last => EqPosition::First,
-        };
-        vec![ChannelStripMsg::EqPos(self.eq_pos)]
+    fn handle_encoder_turn_normal(
+        &mut self,
+        view: &mut WidgetView,
+        turn: EncoderTurn,
+    ) -> Option<DownstreamOutcome> {
+        self.eq_pos = self.eq_pos.step(turn);
+        view.set_line2(Layer::Normal, self.eq_pos.as_str());
+        Some(DownstreamOutcome::default().dirty(Dirty::LINE2))
     }
 
-    fn on_encoder_dec_default(&mut self) -> Vec<ChannelStripMsg> {
-        // Cycle through EQ positions
-        self.eq_pos = match self.eq_pos {
-            EqPosition::First => EqPosition::Last,
-            EqPosition::Middle => EqPosition::First,
-            EqPosition::Last => EqPosition::Middle,
-        };
-        vec![ChannelStripMsg::EqPos(self.eq_pos)]
+    fn handle_encoder_turn_shift(
+        &mut self,
+        view: &mut WidgetView,
+        turn: EncoderTurn,
+    ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg>> {
+        self.comp_order = self.comp_order.step(turn);
+        view.set_line2(Layer::Shift, self.comp_order.as_str());
+        Some(DownstreamOutcome::default().dirty(Dirty::LINE2))
     }
 
-    fn on_encoder_inc_shift(&mut self) -> Vec<ChannelStripMsg> {
-        // Cycle through Comp order
-        self.comp_order = match self.comp_order {
-            CompOrder::FtoS => CompOrder::StoF,
-            CompOrder::StoF => CompOrder::FtoS,
-        };
-        vec![ChannelStripMsg::CompOrder(self.comp_order)]
+    fn on_click(&mut self, view: &mut WidgetView) -> Option<DownstreamOutcome> {
+        view.set_line2(Layer::Normal, self.eq_pos.as_str());
+        Some(
+            DownstreamOutcome::default()
+                .upstream(ChannelStripMsg::EqPos(self.eq_pos))
+                .dirty(Dirty::LINE2),
+        )
     }
 
-    fn on_encoder_dec_shift(&mut self) -> Vec<ChannelStripMsg> {
-        // Cycle through Comp order
-        self.comp_order = match self.comp_order {
-            CompOrder::FtoS => CompOrder::StoF,
-            CompOrder::StoF => CompOrder::FtoS,
-        };
-        vec![ChannelStripMsg::CompOrder(self.comp_order)]
-    }
-
-    fn on_click_default(&mut self) -> Vec<ChannelStripMsg> {
-        // Toggle EQ bypass
-        self.eq_bpyass = match self.eq_bpyass {
-            BypassMode::Bypassed => BypassMode::Engaged,
-            BypassMode::Engaged => BypassMode::Bypassed,
-        };
-        vec![ChannelStripMsg::EqBypass(self.eq_bpyass)]
-    }
-
-    fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) {
-        match msg {
-            ChannelStripMsg::EqPos(pos) => self.eq_pos = pos,
-            ChannelStripMsg::CompOrder(order) => self.comp_order = order,
-            ChannelStripMsg::EqBypass(bypass) => self.eq_bpyass = bypass,
-            _ => {}
-        }
+    fn on_shift_click(
+        &mut self,
+        view: &mut WidgetView,
+    ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg>> {
+        view.set_line2(Layer::Shift, self.comp_order.as_str());
+        Some(
+            DownstreamOutcome::default()
+                .upstream(ChannelStripMsg::CompOrder(self.comp_order))
+                .dirty(Dirty::LINE2),
+        )
     }
 }
 
-pub struct CompThreshWidgetBehavior {
-    comp_thresh: f32,
-    comp_sc_filter: f32,
+const COMP1_COLOR: RgbColor = color::AMBER;
+const COMP2_COLOR: RgbColor = color::WHITE;
+const DEFAULT_COMP1_TYPE: CompType = CompType::Eleven76;
+const DEFAULT_COMP2_TYPE: CompType = CompType::LA2A;
+
+pub struct CompThreshWidget {
+    comp1_enabled: bool,
+    comp2_enabled: bool,
+    comp1_thresh: f32,
+    comp1_attack: f32,
     comp2_thresh: f32,
-    comp2_sc_filter: f32,
-}
-
-impl ChannelWidgetBehavior for CompThreshWidgetBehavior {
-    const INDEX: usize = 10;
-    const LABELS: ChannelWidgetLabels = ChannelWidgetLabels {
-        disabled: "Compressor",
-        default: "Comp Thresh",
-        press: "Comp SC Filter",
-        shift: "Comp2 Thresh",
-        shift_press: "Comp2 SC Filter",
-    };
-    const COLORS: ChannelWidgetColors = ChannelWidgetColors {
-        disabled: 0x000000,
-        default: 0xFF0000,
-        press: 0x00FF00,
-        shift: 0x0000FF,
-        shift_press: 0xFFFF00,
-    };
-
-    fn new() -> Self {
-        Self {
-            comp_thresh: -4.0,
-            comp_sc_filter: 60.0,
-            comp2_thresh: -4.0,
-            comp2_sc_filter: 60.0,
-        }
-    }
-
-    fn on_encoder_inc_default(&mut self) -> Vec<ChannelStripMsg> {
-        self.comp_thresh += 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::CompThresh(self.comp_thresh)]
-    }
-
-    fn on_encoder_dec_default(&mut self) -> Vec<ChannelStripMsg> {
-        self.comp_thresh -= 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::CompThresh(self.comp_thresh)]
-    }
-
-    fn on_encoder_inc_press(&mut self) -> Vec<ChannelStripMsg> {
-        self.comp_sc_filter += 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::CompScFilter(self.comp_sc_filter)]
-    }
-
-    fn on_encoder_dec_press(&mut self) -> Vec<ChannelStripMsg> {
-        self.comp_sc_filter -= 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::CompScFilter(self.comp_sc_filter)]
-    }
-
-    fn on_encoder_inc_shift(&mut self) -> Vec<ChannelStripMsg> {
-        self.comp2_thresh += 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::Comp2Thresh(self.comp2_thresh)]
-    }
-
-    fn on_encoder_dec_shift(&mut self) -> Vec<ChannelStripMsg> {
-        self.comp2_thresh -= 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::Comp2Thresh(self.comp2_thresh)]
-    }
-
-    fn on_encoder_inc_shift_press(&mut self) -> Vec<ChannelStripMsg> {
-        self.comp2_sc_filter += 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::Comp2ScFilter(self.comp2_sc_filter)]
-    }
-
-    fn on_encoder_dec_shift_press(&mut self) -> Vec<ChannelStripMsg> {
-        self.comp2_sc_filter -= 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::Comp2ScFilter(self.comp2_sc_filter)]
-    }
-
-    fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) {
-        match msg {
-            ChannelStripMsg::CompThresh(thresh) => self.comp_thresh = thresh,
-            ChannelStripMsg::CompScFilter(filter) => self.comp_sc_filter = filter,
-            ChannelStripMsg::Comp2Thresh(thresh) => self.comp2_thresh = thresh,
-            ChannelStripMsg::Comp2ScFilter(filter) => self.comp2_sc_filter = filter,
-            _ => {}
-        }
-    }
-}
-
-pub struct CompRatioWidgetBehavior {
-    comp_ratio: f32,
-    comp_attack: f32,
-    comp2_ratio: f32,
     comp2_attack: f32,
-}
 
-impl ChannelWidgetBehavior for CompRatioWidgetBehavior {
-    const INDEX: usize = 11;
-    const LABELS: ChannelWidgetLabels = ChannelWidgetLabels {
-        disabled: "",
-        default: "Comp Ratio",
-        press: "Comp Attack",
-        shift: "Comp2 Ratio",
-        shift_press: "Comp2 Attack",
-    };
-    const COLORS: ChannelWidgetColors = ChannelWidgetColors {
-        disabled: 0x000000,
-        default: 0xFF0000,
-        press: 0x00FF00,
-        shift: 0x0000FF,
-        shift_press: 0xFFFF00,
-    };
-
-    fn new() -> Self {
-        Self {
-            comp_ratio: 1.0,
-            comp_attack: 10.0,
-            comp2_ratio: 1.0,
-            comp2_attack: 10.0,
-        }
-    }
-
-    fn on_encoder_inc_default(&mut self) -> Vec<ChannelStripMsg> {
-        self.comp_ratio += 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::CompRatio(self.comp_ratio)]
-    }
-
-    fn on_encoder_dec_default(&mut self) -> Vec<ChannelStripMsg> {
-        self.comp_ratio -= 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::CompRatio(self.comp_ratio)]
-    }
-
-    fn on_encoder_inc_press(&mut self) -> Vec<ChannelStripMsg> {
-        self.comp_attack += 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::CompAttack(self.comp_attack)]
-    }
-
-    fn on_encoder_dec_press(&mut self) -> Vec<ChannelStripMsg> {
-        self.comp_attack -= 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::CompAttack(self.comp_attack)]
-    }
-
-    fn on_encoder_inc_shift(&mut self) -> Vec<ChannelStripMsg> {
-        self.comp2_ratio += 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::Comp2Ratio(self.comp2_ratio)]
-    }
-
-    fn on_encoder_dec_shift(&mut self) -> Vec<ChannelStripMsg> {
-        self.comp2_ratio -= 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::Comp2Ratio(self.comp2_ratio)]
-    }
-
-    fn on_encoder_inc_shift_press(&mut self) -> Vec<ChannelStripMsg> {
-        self.comp2_attack += 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::Comp2Attack(self.comp2_attack)]
-    }
-
-    fn on_encoder_dec_shift_press(&mut self) -> Vec<ChannelStripMsg> {
-        self.comp2_attack -= 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::Comp2Attack(self.comp2_attack)]
-    }
-
-    fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) {
-        match msg {
-            ChannelStripMsg::CompRatio(ratio) => self.comp_ratio = ratio,
-            ChannelStripMsg::CompAttack(attack) => self.comp_attack = attack,
-            ChannelStripMsg::Comp2Ratio(ratio) => self.comp2_ratio = ratio,
-            ChannelStripMsg::Comp2Attack(attack) => self.comp2_attack = attack,
-            _ => {}
-        }
-    }
-}
-
-pub struct CompMakeupWidgetBehavior {
-    comp_makeup: f32,
-    comp_release: f32,
-    comp2_makeup: f32,
-    comp2_release: f32,
-}
-
-impl ChannelWidgetBehavior for CompMakeupWidgetBehavior {
-    const INDEX: usize = 12;
-    const LABELS: ChannelWidgetLabels = ChannelWidgetLabels {
-        disabled: "",
-        default: "Comp Makeup",
-        press: "Comp Release",
-        shift: "Comp2 Makeup",
-        shift_press: "Comp2 Release",
-    };
-    const COLORS: ChannelWidgetColors = ChannelWidgetColors {
-        disabled: 0x000000,
-        default: 0xFF0000,
-        press: 0x00FF00,
-        shift: 0x0000FF,
-        shift_press: 0xFFFF00,
-    };
-
-    fn new() -> Self {
-        Self {
-            comp_makeup: 0.0,
-            comp_release: 100.0,
-            comp2_makeup: 0.0,
-            comp2_release: 100.0,
-        }
-    }
-
-    fn on_encoder_inc_default(&mut self) -> Vec<ChannelStripMsg> {
-        self.comp_makeup += 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::CompMakeup(self.comp_makeup)]
-    }
-
-    fn on_encoder_dec_default(&mut self) -> Vec<ChannelStripMsg> {
-        self.comp_makeup -= 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::CompMakeup(self.comp_makeup)]
-    }
-
-    fn on_encoder_inc_press(&mut self) -> Vec<ChannelStripMsg> {
-        self.comp_release += 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::CompRelease(self.comp_release)]
-    }
-
-    fn on_encoder_dec_press(&mut self) -> Vec<ChannelStripMsg> {
-        self.comp_release -= 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::CompRelease(self.comp_release)]
-    }
-
-    fn on_encoder_inc_shift(&mut self) -> Vec<ChannelStripMsg> {
-        self.comp2_makeup += 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::Comp2Makeup(self.comp2_makeup)]
-    }
-
-    fn on_encoder_dec_shift(&mut self) -> Vec<ChannelStripMsg> {
-        self.comp2_makeup -= 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::Comp2Makeup(self.comp2_makeup)]
-    }
-
-    fn on_encoder_inc_shift_press(&mut self) -> Vec<ChannelStripMsg> {
-        self.comp2_release += 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::Comp2Release(self.comp2_release)]
-    }
-
-    fn on_encoder_dec_shift_press(&mut self) -> Vec<ChannelStripMsg> {
-        self.comp2_release -= 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::Comp2Release(self.comp2_release)]
-    }
-
-    fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) {
-        match msg {
-            ChannelStripMsg::CompMakeup(makeup) => self.comp_makeup = makeup,
-            ChannelStripMsg::CompRelease(release) => self.comp_release = release,
-            ChannelStripMsg::Comp2Makeup(makeup) => self.comp2_makeup = makeup,
-            ChannelStripMsg::Comp2Release(release) => self.comp2_release = release,
-            _ => {}
-        }
-    }
-}
-
-pub struct CompTypeWidgetBehavior {
-    comp_type: CompType,
+    comp1_type: CompType,
     comp2_type: CompType,
-    comp_bypass: BypassMode,
-    comp2_bypass: BypassMode,
 }
 
-impl ChannelWidgetBehavior for CompTypeWidgetBehavior {
-    const INDEX: usize = 13;
-    const LABELS: ChannelWidgetLabels = ChannelWidgetLabels {
-        disabled: "",
-        default: "Comp Type",
-        press: "Bypass Comp",
-        shift: "Comp2 Type",
-        shift_press: "Bypass Comp2",
-    };
-    const COLORS: ChannelWidgetColors = ChannelWidgetColors {
-        disabled: 0x000000,
-        default: 0xFF0000,
-        press: 0x00FF00,
-        shift: 0x0000FF,
-        shift_press: 0xFFFF00,
-    };
+impl Widget for CompThreshWidget {
+    type UpstreamMsg = ChannelStripMsg;
 
-    fn new() -> Self {
-        Self {
-            comp_type: CompType::Digital,
-            comp2_type: CompType::Digital,
-            comp_bypass: BypassMode::Engaged,
-            comp2_bypass: BypassMode::Bypassed,
-        }
+    fn new() -> (Self, WidgetView) {
+        (
+            Self {
+                comp1_enabled: false,
+                comp2_enabled: false,
+                comp1_thresh: 0.5,
+                comp1_attack: 0.5,
+                comp2_thresh: 0.5,
+                comp2_attack: 0.5,
+                comp1_type: DEFAULT_COMP1_TYPE,
+                comp2_type: DEFAULT_COMP2_TYPE,
+            },
+            WidgetViewBuilder::new()
+                .line1_disabled(DEFAULT_COMP1_TYPE.as_str())
+                .line2_disabled("EblCmp1")
+                .line1_disabled_shift(DEFAULT_COMP2_TYPE.as_str())
+                .line2_disabled_shift("EblCmp2")
+                .line1_normal("CompThr")
+                .line2_normal("20ms") //TODO:
+                .line1_shift("Cmp2Thr")
+                .line2_shift("20ms") //TODO:
+                .color_normal(COMP1_COLOR)
+                .color_shift(COMP2_COLOR)
+                .build(),
+        )
     }
 
-    fn on_encoder_inc_default(&mut self) -> Vec<ChannelStripMsg> {
-        // Cycle through Comp types
-        self.comp_type = match self.comp_type {
-            CompType::Digital => CompType::Digital,
-        };
-        vec![ChannelStripMsg::CompType(self.comp_type)]
+    fn on_click_disabled(&mut self, view: &mut WidgetView) -> Option<DownstreamOutcome> {
+        self.comp1_enabled = true;
+        UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal));
+        Some(
+            DownstreamOutcome::default()
+                .upstream(ChannelStripMsg::EnableComp1(self.comp1_type))
+                .dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR),
+        )
     }
 
-    fn on_encoder_dec_default(&mut self) -> Vec<ChannelStripMsg> {
-        // Cycle through Comp types
-        self.comp_type = match self.comp_type {
-            CompType::Digital => CompType::Digital,
-        };
-        vec![ChannelStripMsg::CompType(self.comp_type)]
+    fn on_shift_click_disabled(
+        &mut self,
+        view: &mut WidgetView,
+    ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg>> {
+        self.comp2_enabled = true;
+        UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Shift));
+        Some(
+            DownstreamOutcome::default()
+                .upstream(ChannelStripMsg::EnableComp2(self.comp2_type))
+                .dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR),
+        )
     }
 
-    fn on_click_default(&mut self) -> Vec<ChannelStripMsg> {
-        // Toggle Comp bypass
-        self.comp_bypass = match self.comp_bypass {
-            BypassMode::Bypassed => BypassMode::Engaged,
-            BypassMode::Engaged => BypassMode::Bypassed,
-        };
-        vec![ChannelStripMsg::CompBypass(self.comp_bypass)]
+    fn handle_encoder_turn_normal(
+        &mut self,
+        _: &mut WidgetView,
+        turn: EncoderTurn,
+    ) -> Option<DownstreamOutcome> {
+        self.comp1_thresh = apply_accel(self.comp1_thresh, turn);
+        Some(DownstreamOutcome::default().upstream(CompMsg::CompThresh(self.comp1_thresh).into()))
+    }
+    fn handle_encoder_turn_pressed(
+        &mut self,
+        _: &mut WidgetView,
+        turn: EncoderTurn,
+    ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg>> {
+        self.comp1_attack = apply_accel(self.comp1_attack, turn);
+        Some(
+            DownstreamOutcome::default()
+                .upstream(CompMsg::CompAttack(self.comp1_attack).into())
+                .dirty(Dirty::LINE2),
+        )
+    }
+    fn handle_encoder_turn_shift(
+        &mut self,
+        _: &mut WidgetView,
+        turn: EncoderTurn,
+    ) -> Option<DownstreamOutcome> {
+        self.comp2_thresh = apply_accel(self.comp2_thresh, turn);
+        Some(DownstreamOutcome::default().upstream(CompMsg::Comp2Thresh(self.comp2_thresh).into()))
+    }
+    fn handle_encoder_turn_shift_pressed(
+        &mut self,
+        _view: &mut WidgetView,
+        turn: EncoderTurn,
+    ) -> Option<DownstreamOutcome> {
+        self.comp2_attack = apply_accel(self.comp2_attack, turn);
+        Some(
+            DownstreamOutcome::default()
+                .upstream(CompMsg::Comp2Attack(self.comp2_attack).into())
+                .dirty(Dirty::LINE2),
+        )
     }
 
-    fn on_encoder_inc_shift(&mut self) -> Vec<ChannelStripMsg> {
-        // Cycle through Comp2 types
-        self.comp2_type = match self.comp2_type {
-            CompType::Digital => CompType::Digital,
-        };
-        vec![ChannelStripMsg::Comp2Type(self.comp2_type)]
-    }
-
-    fn on_encoder_dec_shift(&mut self) -> Vec<ChannelStripMsg> {
-        // Cycle through Comp2 types
-        self.comp2_type = match self.comp2_type {
-            CompType::Digital => CompType::Digital,
-        };
-        vec![ChannelStripMsg::Comp2Type(self.comp2_type)]
-    }
-
-    fn on_click_shift(&mut self) -> Vec<ChannelStripMsg> {
-        // Toggle Comp2 bypass
-        self.comp2_bypass = match self.comp2_bypass {
-            BypassMode::Bypassed => BypassMode::Engaged,
-            BypassMode::Engaged => BypassMode::Bypassed,
-        };
-        vec![ChannelStripMsg::Comp2Bypass(self.comp2_bypass)]
-    }
-
-    fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) {
+    // TODO: this is probably wrong
+    fn handle_message_from_upstream(
+        &mut self,
+        view: &mut WidgetView,
+        _hw_idx: Option<usize>,
+        msg: ChannelStripMsg,
+    ) -> UpstreamOutcome {
         match msg {
-            ChannelStripMsg::CompType(comp_type) => self.comp_type = comp_type,
-            ChannelStripMsg::CompBypass(bypass) => self.comp_bypass = bypass,
-            ChannelStripMsg::Comp2Type(comp2_type) => self.comp2_type = comp2_type,
-            ChannelStripMsg::Comp2Bypass(bypass) => self.comp2_bypass = bypass,
-            _ => {}
+            ChannelStripMsg::EnableComp1(comp_type) => {
+                self.comp1_enabled = true;
+                self.comp1_type = comp_type;
+                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal));
+                UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
+            }
+            ChannelStripMsg::DisableComp1 => {
+                self.comp1_enabled = false;
+                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Disabled));
+                UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
+            }
+            // TODO: need to do something about this but it gets a little tricky
+            ChannelStripMsg::EnableComp2(comp_type) => {
+                self.comp2_enabled = true;
+                self.comp2_type = comp_type;
+                UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
+            }
+            ChannelStripMsg::DisableComp2 => {
+                self.comp2_enabled = false;
+                UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
+            }
+            ChannelStripMsg::CompType(comp_type) => {
+                self.comp1_type = comp_type;
+                UpstreamOutcome::default()
+            }
+            ChannelStripMsg::Comp2Type(comp_type) => {
+                self.comp2_type = comp_type;
+                UpstreamOutcome::default()
+            }
+            // ChannelStripMsg::CompFormatted(msg) => match msg {
+            //     CompMsgFormatted::CompThresh(formatted) => UpstreamOutcome::default()
+            //         .dirty(Dirty::LINE1)
+            //         .schedule_msgs(self.set_line1_ephemeral(
+            //             Disp::Normal,
+            //             &formatted,
+            //             EPHEMERAL_DURATION,
+            //         )),
+            //     CompMsgFormatted::CompAttack(formatted) => UpstreamOutcome::default()
+            //         .dirty(Dirty::LINE2)
+            //         .schedule_msgs(self.set_line2_ephemeral(
+            //             Disp::Normal,
+            //             &formatted,
+            //             EPHEMERAL_DURATION,
+            //         )),
+            //     CompMsgFormatted::Comp2Thresh(msg) => UpstreamOutcome::default()
+            //         .dirty(Dirty::LINE1)
+            //         .schedule_msgs(self.set_line1_ephemeral(Disp::Shift, &msg, EPHEMERAL_DURATION)),
+            //     CompMsgFormatted::Comp2Attack(msg) => UpstreamOutcome::default()
+            //         .dirty(Dirty::LINE2)
+            //         .schedule_msgs(self.set_line2_ephemeral(Disp::Shift, &msg, EPHEMERAL_DURATION)),
+            //     _ => UpstreamOutcome::default(),
+            // },
+            _ => UpstreamOutcome::default(),
         }
     }
 }
 
-pub struct SaturationWidgetBehavior {
-    saturation: f32,
-    saturation_type: SaturationType,
-    saturation_bypass: BypassMode,
+pub struct CompRatWidget {
+    comp1_ratio: f32,
+    comp2_ratio: f32,
+    comp1_release: f32,
+    comp2_release: f32,
+
+    comp1_type: CompType,
+    comp2_type: CompType,
 }
 
-impl ChannelWidgetBehavior for SaturationWidgetBehavior {
-    const INDEX: usize = 14;
-    const LABELS: ChannelWidgetLabels = ChannelWidgetLabels {
-        disabled: "Saturation",
-        default: "Saturation",
-        press: "Bypass Sat",
-        shift: "Saturation Type",
-        shift_press: "",
-    };
-    const COLORS: ChannelWidgetColors = ChannelWidgetColors {
-        disabled: 0x000000,
-        default: 0xFF0000,
-        press: 0x00FF00,
-        shift: 0x0000FF,
-        shift_press: 0xFFFF00,
-    };
+impl Widget for CompRatWidget {
+    type UpstreamMsg = ChannelStripMsg;
 
-    fn new() -> Self {
-        Self {
-            saturation: 0.0,
-            saturation_type: SaturationType::Console,
-            saturation_bypass: BypassMode::Bypassed,
+    fn new() -> (Self, WidgetView) {
+        (
+            Self {
+                comp1_ratio: 0.5,
+                comp2_ratio: 0.5,
+                comp1_release: 0.5,
+                comp2_release: 0.5,
+                comp1_type: DEFAULT_COMP1_TYPE,
+                comp2_type: DEFAULT_COMP2_TYPE,
+            },
+            WidgetViewBuilder::new()
+                .line1_normal("CompRat")
+                .line2_normal("200ms") //TODO:
+                .line1_shift("Cmp2Rat")
+                .line2_shift("200ms") //TODO:
+                .color_normal(COMP1_COLOR)
+                .color_shift(COMP2_COLOR)
+                .build(),
+        )
+    }
+
+    gesture_bindings! {
+        normal        => continuous comp1_ratio: CompMsg::CompRatio,
+        pressed       => continuous comp1_release: CompMsg::CompRelease,
+        shift         => continuous comp2_ratio: CompMsg::Comp2Ratio,
+        shift_pressed => continuous comp2_release: CompMsg::Comp2Release,
+    }
+
+    upstream_bindings! {
+        state {
+            CompMsg::CompRatio => comp1_ratio,
+            CompMsg::CompRelease => comp1_release,
+            CompMsg::Comp2Ratio => comp2_ratio,
+            CompMsg::Comp2Release => comp2_release,
+        }
+        normal {
+            ring => CompMsg::CompRatio,
+            line1 => CompMsg::CompRatio,
+            line2 => CompMsg::CompRelease,
+        }
+        shift {
+            ring => CompMsg::Comp2Ratio,
+            line1 => CompMsg::Comp2Ratio,
+            line2 => CompMsg::Comp2Release,
         }
     }
 
-    fn on_encoder_inc_default(&mut self) -> Vec<ChannelStripMsg> {
-        self.saturation += 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::Saturation(self.saturation)]
-    }
-
-    fn on_encoder_dec_default(&mut self) -> Vec<ChannelStripMsg> {
-        self.saturation -= 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::Saturation(self.saturation)]
-    }
-
-    fn on_click_default(&mut self) -> Vec<ChannelStripMsg> {
-        // Toggle Saturation bypass
-        self.saturation_bypass = match self.saturation_bypass {
-            BypassMode::Bypassed => BypassMode::Engaged,
-            BypassMode::Engaged => BypassMode::Bypassed,
-        };
-        vec![(ChannelStripMsg::SaturationBypass(self.saturation_bypass))]
-    }
-
-    fn on_encoder_inc_shift(&mut self) -> Vec<ChannelStripMsg> {
-        // Cycle through Saturation types
-        self.saturation_type = match self.saturation_type {
-            SaturationType::Console => SaturationType::Console,
-        };
-        vec![(ChannelStripMsg::SaturationType(self.saturation_type))]
-    }
-
-    fn on_encoder_dec_shift(&mut self) -> Vec<ChannelStripMsg> {
-        // Cycle through Saturation types
-        self.saturation_type = match self.saturation_type {
-            SaturationType::Console => SaturationType::Console,
-        };
-        vec![(ChannelStripMsg::SaturationType(self.saturation_type))]
-    }
-
-    fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) {
+    fn handle_unbound_upstream(
+        &mut self,
+        view: &mut WidgetView,
+        msg: &ChannelStripMsg,
+        outcome: UpstreamOutcome,
+    ) -> UpstreamOutcome {
         match msg {
-            ChannelStripMsg::Saturation(saturation) => self.saturation = saturation,
-            ChannelStripMsg::SaturationType(sat_type) => self.saturation_type = sat_type,
-            ChannelStripMsg::SaturationBypass(bypass) => self.saturation_bypass = bypass,
-            _ => {}
+            ChannelStripMsg::EnableComp1(comp_type) => {
+                self.comp1_type = *comp_type;
+                view.set_active_layer(Layer::Normal);
+                outcome.dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
+            }
+            ChannelStripMsg::DisableComp1 => {
+                view.set_active_layer(Layer::Disabled);
+                outcome.dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
+            }
+            ChannelStripMsg::EnableComp2(comp_type) => {
+                self.comp2_type = *comp_type;
+                outcome.dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
+            }
+            ChannelStripMsg::DisableComp2 => {
+                outcome.dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
+            }
+            ChannelStripMsg::CompType(comp_type) => {
+                self.comp1_type = *comp_type;
+                outcome
+            }
+            ChannelStripMsg::Comp2Type(comp_type) => {
+                self.comp2_type = *comp_type;
+                outcome
+            }
+            _ => outcome,
         }
     }
 }
 
-pub struct GainWidgetBehavior {
+pub struct CompMkpWidget {
+    comp1_makeup: f32,
+    comp2_makeup: f32,
+    comp1_sidechain_freq: f32,
+    comp2_sidechain_freq: f32,
+
+    comp1_type: CompType,
+    comp2_type: CompType,
+}
+
+impl Widget for CompMkpWidget {
+    type UpstreamMsg = ChannelStripMsg;
+
+    fn new() -> (Self, WidgetView) {
+        (
+            Self {
+                comp1_makeup: 0.5,
+                comp2_makeup: 0.5,
+                comp1_sidechain_freq: 0.5,
+                comp2_sidechain_freq: 0.5,
+                comp1_type: DEFAULT_COMP1_TYPE,
+                comp2_type: DEFAULT_COMP2_TYPE,
+            },
+            WidgetViewBuilder::new()
+                .line1_normal("CompMkp")
+                .line2_normal("SideFreq") //TODO:
+                .line1_shift("Cmp2Mkp")
+                .line2_shift("SideFreq") //TODO:
+                .color_normal(COMP1_COLOR)
+                .color_shift(COMP2_COLOR)
+                .build(),
+        )
+    }
+
+    fn handle_encoder_turn_normal(
+        &mut self,
+        _: &mut WidgetView,
+        turn: EncoderTurn,
+    ) -> Option<DownstreamOutcome> {
+        self.comp1_makeup = apply_accel_center(self.comp1_makeup, turn);
+        Some(DownstreamOutcome::default().upstream(CompMsg::CompMakeup(self.comp1_makeup).into()))
+    }
+    fn handle_encoder_turn_pressed(
+        &mut self,
+        _: &mut WidgetView,
+        turn: EncoderTurn,
+    ) -> Option<DownstreamOutcome> {
+        self.comp1_sidechain_freq = apply_accel(self.comp1_sidechain_freq, turn);
+        Some(
+            DownstreamOutcome::default()
+                .upstream(CompMsg::CompScFilter(self.comp1_sidechain_freq).into())
+                .dirty(Dirty::LINE2),
+        )
+    }
+    fn handle_encoder_turn_shift(
+        &mut self,
+        _: &mut WidgetView,
+        turn: EncoderTurn,
+    ) -> Option<DownstreamOutcome> {
+        self.comp2_makeup = apply_accel_center(self.comp2_makeup, turn);
+        Some(DownstreamOutcome::default().upstream(CompMsg::Comp2Makeup(self.comp2_makeup).into()))
+    }
+    fn handle_encoder_turn_shift_pressed(
+        &mut self,
+        _: &mut WidgetView,
+        turn: EncoderTurn,
+    ) -> Option<DownstreamOutcome> {
+        self.comp2_sidechain_freq = apply_accel(self.comp2_sidechain_freq, turn);
+        Some(
+            DownstreamOutcome::default()
+                .upstream(CompMsg::Comp2ScFilter(self.comp2_sidechain_freq).into())
+                .dirty(Dirty::LINE2),
+        )
+    }
+
+    // TODO:
+    fn handle_message_from_upstream(
+        &mut self,
+        view: &mut WidgetView,
+        _hw_idx: Option<usize>,
+        msg: ChannelStripMsg,
+    ) -> UpstreamOutcome {
+        match msg {
+            ChannelStripMsg::EnableComp1(comp_type) => {
+                self.comp1_type = comp_type;
+                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal));
+                UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
+            }
+            ChannelStripMsg::DisableComp1 => {
+                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Disabled));
+                UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
+            }
+            // TODO: need to do something about this but it gets a little tricky
+            ChannelStripMsg::EnableComp2(comp_type) => {
+                self.comp2_type = comp_type;
+                UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
+            }
+            ChannelStripMsg::DisableComp2 => {
+                UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
+            }
+            ChannelStripMsg::CompType(comp_type) => {
+                self.comp1_type = comp_type;
+                UpstreamOutcome::default()
+            }
+            ChannelStripMsg::Comp2Type(comp_type) => {
+                self.comp2_type = comp_type;
+                UpstreamOutcome::default()
+            }
+            // ChannelStripMsg::CompFormatted(msg) => match msg {
+            //     CompMsgFormatted::CompMakeup(formatted) => UpstreamOutcome::default()
+            //         .dirty(Dirty::LINE1)
+            //         .schedule_msgs(self.set_line1_ephemeral(
+            //             Disp::Normal,
+            //             &formatted,
+            //             EPHEMERAL_DURATION,
+            //         )),
+            //     CompMsgFormatted::CompScFilter(formatted) => UpstreamOutcome::default()
+            //         .dirty(Dirty::LINE2)
+            //         .schedule_msgs(self.set_line2_ephemeral(
+            //             Disp::Normal,
+            //             &formatted,
+            //             EPHEMERAL_DURATION,
+            //         )),
+            //     CompMsgFormatted::Comp2Makeup(formatted) => UpstreamOutcome::default()
+            //         .dirty(Dirty::LINE1)
+            //         .schedule_msgs(self.set_line1_ephemeral(
+            //             Disp::Shift,
+            //             &formatted,
+            //             EPHEMERAL_DURATION,
+            //         )),
+            //     CompMsgFormatted::Comp2ScFilter(formatted) => UpstreamOutcome::default()
+            //         .dirty(Dirty::LINE2)
+            //         .schedule_msgs(self.set_line2_ephemeral(
+            //             Disp::Shift,
+            //             &formatted,
+            //             EPHEMERAL_DURATION,
+            //         )),
+            //     _ => UpstreamOutcome::default(),
+            // },
+            _ => UpstreamOutcome::default(),
+        }
+    }
+}
+
+// TODO: this is also wrong
+pub struct CompTypeWidget {
+    comp1_type: CompType,
+    comp2_type: CompType,
+    comp1_in: CompBypass,
+    comp2_in: CompBypass,
+}
+
+impl Widget for CompTypeWidget {
+    type UpstreamMsg = ChannelStripMsg;
+
+    fn new() -> (Self, WidgetView) {
+        const DEFAULT_COMP1_BYPASS: CompBypass = CompBypass::IN;
+        const DEFAULT_COMP2_BYPASS: CompBypass = CompBypass::OUT;
+        (
+            Self {
+                comp1_type: DEFAULT_COMP1_TYPE,
+                comp2_type: DEFAULT_COMP2_TYPE,
+                comp1_in: CompBypass::IN,
+                comp2_in: CompBypass::IN,
+            },
+            WidgetViewBuilder::new()
+                .line1_normal(DEFAULT_COMP1_TYPE.as_str())
+                .line2_normal(DEFAULT_COMP1_BYPASS.as_str())
+                .line1_shift(DEFAULT_COMP2_TYPE.as_str())
+                .line2_shift(DEFAULT_COMP2_BYPASS.as_str())
+                .color_normal(COMP1_COLOR)
+                .color_shift(COMP2_COLOR)
+                .build(),
+        )
+    }
+
+    fn on_click(&mut self, view: &mut WidgetView) -> Option<DownstreamOutcome> {
+        self.comp1_in.next();
+        view.set_line2(Layer::Normal, self.comp1_in.as_str());
+        Some(match self.comp1_in {
+            CompBypass::IN => {
+                self.comp1_in = CompBypass::OUT;
+                DownstreamOutcome::default()
+                    .upstream(ChannelStripMsg::EnableComp1(self.comp1_type))
+                    .dirty(Dirty::LINE2)
+            }
+            CompBypass::OUT => {
+                self.comp1_in = CompBypass::IN;
+                DownstreamOutcome::default()
+                    .upstream(ChannelStripMsg::DisableComp1)
+                    .dirty(Dirty::LINE2)
+            }
+        })
+    }
+
+    fn on_shift_click(&mut self, view: &mut WidgetView) -> Option<DownstreamOutcome> {
+        self.comp2_in.next();
+        view.set_line2(Layer::Shift, self.comp2_in.as_str());
+        Some(match self.comp2_in {
+            CompBypass::IN => {
+                self.comp2_in = CompBypass::OUT;
+                DownstreamOutcome::default()
+                    .upstream(ChannelStripMsg::EnableComp2(self.comp2_type))
+                    .dirty(Dirty::LINE2)
+            }
+            CompBypass::OUT => {
+                self.comp2_in = CompBypass::IN;
+                DownstreamOutcome::default()
+                    .upstream(ChannelStripMsg::DisableComp2)
+                    .dirty(Dirty::LINE2)
+            }
+        })
+    }
+
+    fn handle_encoder_turn_normal(
+        &mut self,
+        _: &mut WidgetView,
+        turn: EncoderTurn,
+    ) -> Option<DownstreamOutcome> {
+        self.comp1_type = self.comp1_type.step(turn);
+        // FIXME:
+        // self.set_line1(Disp::Normal, self.comp1_type.as_str());
+        Some(
+            DownstreamOutcome::default()
+                .upstream(ChannelStripMsg::CompType(self.comp1_type))
+                .dirty(Dirty::LINE1),
+        )
+    }
+    fn handle_encoder_turn_shift(
+        &mut self,
+        _: &mut WidgetView,
+        turn: EncoderTurn,
+    ) -> Option<DownstreamOutcome> {
+        self.comp2_type = self.comp2_type.step(turn);
+        // FIXME:
+        // self.set_line1(Disp::Shift, self.comp2_type.as_str());
+        Some(
+            DownstreamOutcome::default()
+                .upstream(ChannelStripMsg::Comp2Type(self.comp2_type))
+                .dirty(Dirty::LINE1),
+        )
+    }
+
+    fn handle_message_from_upstream(
+        &mut self,
+        view: &mut WidgetView,
+        _hw_idx: Option<usize>,
+        msg: ChannelStripMsg,
+    ) -> UpstreamOutcome {
+        match msg {
+            ChannelStripMsg::EnableComp1(comp_type) => {
+                self.comp1_type = comp_type;
+                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal));
+                UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
+            }
+            ChannelStripMsg::DisableComp1 => {
+                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Disabled));
+                UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
+            }
+            // TODO: need to do something about this but it gets a little tricky
+            ChannelStripMsg::EnableComp2(comp_type) => {
+                self.comp2_type = comp_type;
+                UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
+            }
+            ChannelStripMsg::DisableComp2 => {
+                UpstreamOutcome::default().dirty(Dirty::LINE1 | Dirty::LINE2 | Dirty::COLOR)
+            }
+            ChannelStripMsg::CompType(comp_type) => {
+                self.comp1_type = comp_type;
+                UpstreamOutcome::default()
+            }
+            ChannelStripMsg::Comp2Type(comp_type) => {
+                self.comp2_type = comp_type;
+                UpstreamOutcome::default()
+            }
+            _ => UpstreamOutcome::default(),
+        }
+    }
+}
+
+pub struct SatWidget {
+    sat_drive: f32,
+    sat_in: SaturationBypass,
+    sat_type: SaturationType,
+}
+
+impl Widget for SatWidget {
+    type UpstreamMsg = ChannelStripMsg;
+
+    fn new() -> (Self, WidgetView) {
+        const DEFAULT_SAT_TYPE: SaturationType = SaturationType::Tape;
+        const DEFAULT_SAT_IN: SaturationBypass = SaturationBypass::IN;
+        let mut view = WidgetViewBuilder::new()
+            .line1_normal("Saturation")
+            .line2_normal(DEFAULT_SAT_TYPE.as_str())
+            .line1_shift("Saturation")
+            .line2_shift(DEFAULT_SAT_IN.as_str())
+            .color_normal(color::ORANGE)
+            .color_shift(color::ORANGE)
+            .build();
+        set_shared_ring(
+            &mut view,
+            EncoderRing {
+                value: 0.5,
+                mode: FromLeft,
+            },
+        );
+        (
+            Self {
+                sat_drive: 0.5,
+                sat_in: SaturationBypass::IN,
+                sat_type: SaturationType::Tape,
+            },
+            view,
+        )
+    }
+    fn on_shift_click(&mut self, view: &mut WidgetView) -> Option<DownstreamOutcome> {
+        self.sat_in.next();
+        view.set_line2(Layer::Normal, self.sat_in.as_str());
+        Some(match self.sat_in {
+            SaturationBypass::IN => DownstreamOutcome::default()
+                .upstream(ChannelStripMsg::EnableSaturation(self.sat_type))
+                .dirty(Dirty::LINE2),
+            SaturationBypass::OUT => DownstreamOutcome::default()
+                .upstream(ChannelStripMsg::DisableSaturation)
+                .dirty(Dirty::LINE2),
+        })
+    }
+    fn handle_encoder_turn_normal(
+        &mut self,
+        _: &mut WidgetView,
+        turn: EncoderTurn,
+    ) -> Option<DownstreamOutcome> {
+        self.sat_drive = apply_accel_center(self.sat_drive, turn);
+        Some(
+            DownstreamOutcome::default()
+                .upstream(SaturationMsg::Saturation(self.sat_drive).into())
+                .dirty(Dirty::LINE1),
+        )
+    }
+    fn handle_encoder_turn_shift(
+        &mut self,
+        view: &mut WidgetView,
+        turn: EncoderTurn,
+    ) -> Option<DownstreamOutcome> {
+        self.handle_encoder_turn_normal(view, turn)
+    }
+    fn handle_encoder_turn_pressed(
+        &mut self,
+        _: &mut WidgetView,
+        turn: EncoderTurn,
+    ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg>> {
+        self.sat_type = self.sat_type.step(turn);
+        // FIXME:
+        // self.set_line2(Disp::Normal, self.sat_type.as_str());
+        Some(
+            DownstreamOutcome::default()
+                .upstream(ChannelStripMsg::SaturationType(self.sat_type))
+                .dirty(Dirty::LINE2),
+        )
+    }
+    fn handle_message_from_upstream(
+        &mut self,
+        view: &mut WidgetView,
+        hw_idx: Option<usize>,
+        msg: ChannelStripMsg,
+    ) -> UpstreamOutcome {
+        match msg {
+            ChannelStripMsg::Saturation(BoundParam {
+                raw: SaturationMsg::Saturation(drive),
+                ..
+            }) => {
+                self.sat_drive = drive;
+                let ring = EncoderRing {
+                    value: drive,
+                    mode: FromLeft,
+                };
+                update_shared_ring(view, hw_idx, ring)
+            }
+            ChannelStripMsg::EnableSaturation(_) => {
+                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal))
+            }
+            ChannelStripMsg::DisableSaturation => {
+                UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Disabled))
+            }
+            // ChannelStripMsg::SaturationFormatted(msg) => match msg {
+            //     SaturationMsgFormatted::Saturation(formatted) => UpstreamOutcome::default()
+            //         .dirty(Dirty::LINE1)
+            //         .schedule_msgs(self.set_line1_ephemeral(
+            //             Disp::Normal,
+            //             &formatted,
+            //             EPHEMERAL_DURATION,
+            //         )),
+            //     _ => UpstreamOutcome::default(),
+            // },
+            _ => UpstreamOutcome::default(),
+        }
+    }
+}
+
+pub struct GainWidget {
     gain: f32,
     interface_gain: f32,
     trim: f32,
 }
 
-impl ChannelWidgetBehavior for GainWidgetBehavior {
-    const INDEX: usize = 15;
-    const LABELS: ChannelWidgetLabels = ChannelWidgetLabels {
-        disabled: "Gain",
-        default: "Gain",
-        press: "Interface Gain (if armed)",
-        shift: "Trim",
-        shift_press: "",
-    };
-    const COLORS: ChannelWidgetColors = ChannelWidgetColors {
-        disabled: 0x000000,
-        default: 0xFF0000,
-        press: 0x00FF00,
-        shift: 0x0000FF,
-        shift_press: 0xFFFF00,
-    };
+impl Widget for GainWidget {
+    type UpstreamMsg = ChannelStripMsg;
 
-    fn new() -> Self {
-        Self {
-            gain: 0.0,
-            interface_gain: 0.0,
-            trim: 0.0,
-        }
+    fn new() -> (Self, WidgetView) {
+        let mut view = WidgetViewBuilder::new()
+            .line1_normal("Gain")
+            .line2_normal("Trim")
+            .line1_shift("Gain")
+            .line2_shift("Trim")
+            .color_normal(color::BLACK)
+            .color_shift(color::BLACK)
+            .starting_layer(Layer::Normal)
+            .build();
+        set_shared_ring(
+            &mut view,
+            EncoderRing {
+                value: 0.5,
+                mode: FromCenter,
+            },
+        );
+        (
+            Self {
+                gain: 0.5,
+                interface_gain: 0.5,
+                trim: 0.5,
+            },
+            view,
+        )
     }
 
-    fn on_encoder_inc_default(&mut self) -> Vec<ChannelStripMsg> {
-        self.gain += 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::Gain(self.gain)]
+    // TODO:
+    fn handle_encoder_turn_normal(
+        &mut self,
+        _: &mut WidgetView,
+        turn: EncoderTurn,
+    ) -> Option<DownstreamOutcome> {
+        self.gain = apply_accel_center(self.gain, turn);
+        Some(
+            DownstreamOutcome::default()
+                .upstream(GainMsg::Gain(self.gain).into())
+                .dirty(Dirty::LINE1),
+        )
+    }
+    fn handle_encoder_turn_shift(
+        &mut self,
+        view: &mut WidgetView,
+        turn: EncoderTurn,
+    ) -> Option<DownstreamOutcome> {
+        self.handle_encoder_turn_normal(view, turn)
+    }
+    fn handle_encoder_turn_pressed(
+        &mut self,
+        _: &mut WidgetView,
+        turn: EncoderTurn,
+    ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg>> {
+        self.trim = apply_accel_center(self.trim, turn);
+        Some(
+            DownstreamOutcome::default()
+                .upstream(TrimMsg::Trim(self.trim).into())
+                .dirty(Dirty::LINE2),
+        )
+    }
+    fn handle_encoder_turn_shift_pressed(
+        &mut self,
+        _: &mut WidgetView,
+        turn: EncoderTurn,
+    ) -> Option<widget::DownstreamOutcome<Self::UpstreamMsg>> {
+        self.trim = apply_accel_center(self.trim, turn);
+        Some(
+            DownstreamOutcome::default()
+                .upstream(TrimMsg::Trim(self.trim).into())
+                .dirty(Dirty::LINE2),
+        )
     }
 
-    fn on_encoder_dec_default(&mut self) -> Vec<ChannelStripMsg> {
-        self.gain -= 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::Gain(self.gain)]
-    }
-
-    fn on_encoder_inc_press(&mut self) -> Vec<ChannelStripMsg> {
-        self.interface_gain += 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::InterfaceGain(self.interface_gain)]
-    }
-
-    fn on_encoder_dec_press(&mut self) -> Vec<ChannelStripMsg> {
-        self.interface_gain -= 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::InterfaceGain(self.interface_gain)]
-    }
-
-    fn on_encoder_inc_shift(&mut self) -> Vec<ChannelStripMsg> {
-        self.trim += 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::Trim(self.trim)]
-    }
-
-    fn on_encoder_dec_shift(&mut self) -> Vec<ChannelStripMsg> {
-        self.trim -= 1.0; // TODO: scale appropriately and add limits
-        vec![ChannelStripMsg::Trim(self.trim)]
-    }
-
-    fn handle_message_from_upstream(&mut self, msg: ChannelStripMsg) {
+    fn handle_message_from_upstream(
+        &mut self,
+        view: &mut WidgetView,
+        hw_idx: Option<usize>,
+        msg: ChannelStripMsg,
+    ) -> UpstreamOutcome {
         match msg {
-            ChannelStripMsg::Gain(gain) => self.gain = gain,
-            ChannelStripMsg::InterfaceGain(interface_gain) => self.interface_gain = interface_gain,
-            ChannelStripMsg::Trim(trim) => self.trim = trim,
-            _ => {}
+            ChannelStripMsg::Gain(BoundParam {
+                raw: GainMsg::Gain(gain),
+                ..
+            }) => {
+                self.gain = gain;
+                let ring = EncoderRing {
+                    value: gain,
+                    mode: FromCenter,
+                };
+                update_shared_ring(view, hw_idx, ring)
+            }
+            // ChannelStripMsg::GainFormatted(msg) => match msg {
+            //     GainMsgFormatted::Gain(formatted) => UpstreamOutcome::default()
+            //         .dirty(Dirty::LINE1)
+            //         .schedule_msgs(self.set_line1_ephemeral(
+            //             Disp::Normal,
+            //             &formatted,
+            //             EPHEMERAL_DURATION,
+            //         )),
+            // },
+            // ChannelStripMsg::TrimFormatted(msg) => match msg {
+            //     TrimMsgFormatted::Trim(formatted) => UpstreamOutcome::default()
+            //         .dirty(Dirty::LINE1)
+            //         .schedule_msgs(self.set_line1_ephemeral(
+            //             Disp::Shift,
+            //             &formatted,
+            //             EPHEMERAL_DURATION,
+            //         )),
+            // },
+            _ => UpstreamOutcome::default(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::midi::v1m;
+    use crate::widget::{DownstreamOutcome, WidgetBase, WidgetDyn};
+
+    #[test]
+    fn compressor_messages_update_shared_types_and_enabled_state() {
+        let (mut threshold, mut threshold_view) = CompThreshWidget::new();
+        let (mut ratio, mut ratio_view) = CompRatWidget::new();
+        let (mut makeup, mut makeup_view) = CompMkpWidget::new();
+        let (mut kind, mut kind_view) = CompTypeWidget::new();
+
+        for msg in [
+            ChannelStripMsg::EnableComp1(CompType::Digital),
+            ChannelStripMsg::EnableComp2(CompType::VariMu),
+            ChannelStripMsg::CompType(CompType::Distressor),
+            ChannelStripMsg::Comp2Type(CompType::LA3A),
+        ] {
+            threshold.handle_message_from_upstream(&mut threshold_view, None, msg.clone());
+            ratio.handle_message_from_upstream(&mut ratio_view, None, msg.clone());
+            makeup.handle_message_from_upstream(&mut makeup_view, None, msg.clone());
+            kind.handle_message_from_upstream(&mut kind_view, None, msg);
+        }
+
+        assert!(threshold.comp1_enabled && threshold.comp2_enabled);
+        assert_eq!(threshold_view.layer(), Layer::Normal);
+        for (first, second) in [
+            (threshold.comp1_type, threshold.comp2_type),
+            (ratio.comp1_type, ratio.comp2_type),
+            (makeup.comp1_type, makeup.comp2_type),
+            (kind.comp1_type, kind.comp2_type),
+        ] {
+            assert_eq!(first, CompType::Distressor);
+            assert_eq!(second, CompType::LA3A);
+        }
+
+        threshold.handle_message_from_upstream(
+            &mut threshold_view,
+            None,
+            ChannelStripMsg::DisableComp1,
+        );
+        threshold.handle_message_from_upstream(
+            &mut threshold_view,
+            None,
+            ChannelStripMsg::DisableComp2,
+        );
+        assert!(!threshold.comp1_enabled && !threshold.comp2_enabled);
+        assert_eq!(threshold_view.layer(), Layer::Disabled);
+    }
+
+    fn ring_from_outcome(outcome: DownstreamOutcome<ChannelStripMsg>) -> v1m::EncoderRingMsg {
+        ring_from_msgs(outcome.downstream_msgs)
+    }
+
+    fn ring_from_msgs(msgs: Vec<v1m::DownstreamMsg>) -> v1m::EncoderRingMsg {
+        msgs.into_iter()
+            .find_map(|msg| match msg {
+                v1m::DownstreamMsg::EncoderRingLED(ring) => Some(ring),
+                _ => None,
+            })
+            .expect("outcome should contain an encoder ring update")
+    }
+
+    fn assert_ring(
+        ring: v1m::EncoderRingMsg,
+        idx: usize,
+        mode: v1m::EncoderRingMode,
+        value: f32,
+        map_value: fn(f32) -> u8,
+    ) {
+        assert_eq!(ring.idx, idx as i32);
+        assert_eq!(
+            std::mem::discriminant(&ring.mode),
+            std::mem::discriminant(&mode)
+        );
+        assert_eq!(ring.val, map_value(value));
+    }
+
+    /// Turns the encoder and feeds the resulting local messages back, as the mode does.
+    fn turn_and_loop_back(widget: &mut dyn WidgetDyn<ChannelStripMsg>) -> Vec<v1m::DownstreamMsg> {
+        let outcome = widget
+            .handle_encoder_turn(EncoderTurn::Inc { accel: 1 })
+            .unwrap();
+        assert!(outcome.downstream_msgs.is_empty());
+        outcome
+            .upstream_msgs
+            .into_iter()
+            .flat_map(|msg| {
+                widget
+                    .handle_message_from_upstream(msg, Some(3))
+                    .downstream_msgs
+            })
+            .collect()
+    }
+
+    fn assert_shared_ring_transitions(
+        widget: &mut dyn WidgetDyn<ChannelStripMsg>,
+        mode: v1m::EncoderRingMode,
+        map_value: fn(f32) -> u8,
+    ) {
+        let initial = ring_from_outcome(widget.ring_msg(3).unwrap());
+        assert_ring(initial, 3, mode, 0.5, map_value);
+
+        let normal_turn = turn_and_loop_back(widget);
+        assert_ring(ring_from_msgs(normal_turn), 3, mode, 0.51, map_value);
+
+        let shift = widget.handle_shift_press(Some(3)).unwrap();
+        assert_ring(ring_from_outcome(shift), 3, mode, 0.51, map_value);
+
+        let shift_turn = turn_and_loop_back(widget);
+        assert_ring(ring_from_msgs(shift_turn), 3, mode, 0.52, map_value);
+
+        let release_shift = widget.handle_shift_release(Some(3)).unwrap();
+        assert_ring(ring_from_outcome(release_shift), 3, mode, 0.52, map_value);
+
+        let press = widget.handle_encoder_click(Some(3)).unwrap();
+        assert_ring(ring_from_outcome(press), 3, mode, 0.52, map_value);
+
+        let pressed_turn = widget
+            .handle_encoder_turn(EncoderTurn::Inc { accel: 1 })
+            .unwrap();
+        assert!(
+            pressed_turn
+                .downstream_msgs
+                .iter()
+                .all(|msg| !matches!(msg, v1m::DownstreamMsg::EncoderRingLED(_)))
+        );
+
+        let release = widget.handle_encoder_click(Some(3)).unwrap();
+        assert_ring(ring_from_outcome(release), 3, mode, 0.52, map_value);
+    }
+
+    #[test]
+    fn saturation_ring_is_cached_for_both_layers_and_press_states() {
+        let (widget, view) = SatWidget::new();
+        let mut widget = WidgetBase::from((widget, view));
+        widget.handle_message_from_upstream(
+            ChannelStripMsg::EnableSaturation(SaturationType::Tape),
+            Some(3),
+        );
+
+        assert_shared_ring_transitions(&mut widget, FromLeft, v1m::map_to_encoder_ring_from_left);
+    }
+
+    #[test]
+    fn gain_ring_is_cached_for_both_layers_and_press_states() {
+        let (widget, view) = GainWidget::new();
+        let mut widget = WidgetBase::from((widget, view));
+
+        assert_shared_ring_transitions(
+            &mut widget,
+            FromCenter,
+            v1m::map_to_encoder_ring_from_center,
+        );
     }
 }

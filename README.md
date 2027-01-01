@@ -90,6 +90,139 @@ Part of the reason a pure rust implementation works well in 2026 (we believe bet
 
 ## Code generation
 
+### FX widget layouts
+
+The `fx_layout` tool creates a generated YAML layout per FX and validates both
+generated and custom layouts. Widget Rust can be generated from these layouts;
+an FX widget mode does not yet consume the resulting banks.
+
+```bash
+cargo run -p reaper_fxgen --bin fx_layout -- generate /path/to/fx_dump.yaml
+cargo run -p reaper_fxgen --bin fx_layout -- validate /path/to/fx_dump.yaml
+```
+
+Add `--widgets 24` to `generate` to use 24 widgets instead of the default 16.
+Add `--allow-list /path/to/allow.txt` to `generate` to limit generation and
+its validation to the listed FX names, using the same matching rules as
+`reaper_fxgen`. Existing layouts for excluded FX are left unchanged. The
+source must still have unique names and layout filenames; the standalone
+`validate` command checks every FX in the source.
+By default, paths are relative to the current working directory:
+`src/fx/layouts/generated` and `src/fx/layouts/custom`. Override them with
+`--generated-dir` and `--custom-dir`. Generated files are refreshed on each
+`generate`; put user-edited layouts in the separate custom directory.
+Custom files are optional and are not changed
+by generation. Validation requires a generated layout for each source FX,
+validates custom layouts when present, and warns about files with no matching
+FX in either directory.
+Each page reserves its whole rightmost widget for `ReaperBypass` (normal
+click), `ReaperWet` (shift turn), and `ReaperDelta` (shift click). The two
+REAPER click controls are treated as toggles even if the source doesn't mark
+them as such. Missing reserved names produce warnings and leave the affected
+slots empty. Duplicate parameter names are rejected because assignments refer
+to names; the source generator should make names unique.
+
+Other controls follow source order. Continuous and enum controls
+occupy turns; toggles get separate click widgets, without guessed pairings.
+Normal slots fill before shift slots; additional pages hold overflow. No
+parameters are silently dropped. Display compaction is handled by the widget
+display, not this tool.
+
+Each layout stores the source parameters and pages of assignments. Widget
+numbers are one-based; `param` is the unique source parameter name, so mappings
+do not depend on the ordering of the source table. `name_override` is optional
+and only changes the displayed name; by default the source parameter name is
+used. For example:
+
+```yaml
+widget: 1
+param: Makeup
+name_override: MakeUp
+gesture: normal
+ring: from_center
+accel: center
+```
+
+Gestures are `normal`, `click`, `shift`, and `shift_click`. `ring` accepts
+`from_left`, `from_center`, `point`, or `width`; `accel` accepts `left` or
+`center`. Both overrides apply only to continuous turns. `name_override`, ring,
+and accel are optional. Enum and toggle assignments can also be moved to
+another turn or click; continuous clicks are not supported. The reserved
+REAPER controls must remain in their designated positions on every page.
+
+Validation warns about changes to the source, unmapped parameters, and
+additional pages. It fails on invalid references, changed identities or kinds,
+incompatible assignments, duplicate names, and conflicting slots. When
+deliberately adopting a changed source, review the custom layout and update its
+`source_params` snapshot from the current dump before validating. Since
+assignments use unique names, there are no indices to update.
+
+### FX widget Rust
+
+Generate the FX parameter modules and widget banks from the same FX dump and
+allow-list, so their module and parameter names agree:
+
+```bash
+cargo run -p reaper_fxgen -- /path/to/fx_dump.yaml
+cargo run -p reaper_fxgen -- /path/to/fx_dump.yaml --widgets
+```
+
+If an allow-list is specified, it must be readable; generation fails rather
+than silently including all FX.
+
+Parameter Rust defaults to `src/fx/params`, with generated modules in
+`generated/` and optional overrides in `custom/`. Copy a generated module to
+the corresponding custom filename and rerun generation to select it in
+`mod.rs`; custom modules must expose the same interface used by consumers.
+The generator prompts before clearing existing files in `generated/` and
+never deletes custom files. `--out-dir` overrides the parameter root.
+The existing channel-strip translation adapters live separately in
+`src/fx/channel_strip_adapters`.
+
+Discrete choices are assumed to occupy evenly spaced normalized OSC values in
+their source index order. Toggle endpoints retain their generated variant
+mapping.
+
+The second command generates widgets only; it does not rewrite FX parameter
+modules. For each FX it validates the generated layout and any custom layout,
+then uses the custom layout if present. Changes to YAML require regenerating
+and recompiling. A generated module contains ordinary `Widget` implementations
+using `gesture_bindings!` and `upstream_bindings!`; it provides one bank per
+page, including empty widget positions. Fields start at zero or the first
+discrete choice; callers must populate each page with FX feedback before
+relying on its state.
+
+Widget output defaults to `src/fx/widgets`, with `generated/`, optional
+`custom/`, and a generated `mod.rs`. Override the root with
+`--widget-output-dir`; `--layout-generated-dir` and `--layout-custom-dir`
+override the YAML inputs.
+To customize Rust handlers, copy a generated module to the matching filename
+under `custom/`, edit it, and rerun the widget generator. It leaves custom
+modules untouched and selects them in `mod.rs` instead of the generated
+versions. A custom module must expose `PAGE_COUNT: usize` and
+`create_page(usize) -> Option<Box<dyn PluginWidgetBank>>`. Include the output
+directory as a module in the application; its `page_count` and `create_page`
+functions select an FX by its exact name. The bank does not implement page
+switching. Plugin mode uses the selected track's first FX and its matching
+compiled widget bank; an FX with no bank leaves the widget area empty.
+From volume/pan mode, press Audio Tracks to enter plugin mode. Flip selects
+the shift layer, Bank Left/Right scroll the first layout page, and Global
+returns to volume/pan mode. Additional layout pages are not yet accessible.
+
+Generated pages call `bank.push(...)` for assigned widget slots and `bank.skip()`
+for empty slots. Replace a `skip()` with a `push(...)` to populate that slot in a
+custom Rust module; subsequent slot indices stay unchanged.
+
+Layout filenames use a readable slug of the FX name (for example,
+`fx_au_airwindows_consolidated_airwindows.yaml`), without a hash. FX names
+which normalize to the same filename are rejected and must be resolved rather
+than silently overwriting one another. Keep these directories separate from
+the Rust generator's output directory: the existing Rust generator clears
+that directory when it runs. The tool warns about layout files for FX no
+longer in the source and leaves them untouched.
+
+### OSC routes
+
 To generate osc_routes, run the following command:
 
 ```bash

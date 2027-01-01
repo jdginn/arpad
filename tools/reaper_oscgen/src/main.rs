@@ -110,6 +110,7 @@ struct OscRoute {
     osc_address: String,
     params: Vec<OscParam>,
     arguments: Vec<OscArgument>,
+    readonly_arguments: Option<Vec<OscArgument>>,
     access_tags: HashSet<AccessTag>,
 }
 
@@ -318,9 +319,7 @@ fn write_context_struct_types(code: &mut String, routes: &[OscRoute]) {
         .unwrap();
         // Compose capture logic
         let mut capture_fields = String::new();
-        println!("Context parameters: {:?}", ctx.parameters);
         for (i, param) in ctx.parameters.iter().enumerate() {
-            println!("param {} rust_type: {}", param.name, param.typ.as_str());
             match param.typ.as_str() {
                 "i32" => capture_fields.push_str(&format!(
                     "{}: caps[{}].parse().ok()?, ",
@@ -476,12 +475,6 @@ fn write_node_accessor_multi(code: &mut String, route: OscRoute) {
 }
 
 fn write_node_bind_trait(code: &mut String, node: &OscRoute) {
-    println!("Generating Bind trait for node: {}", node.struct_name());
-    println!(
-        "OscRoute {} with access tags: {:?}",
-        node.struct_name(),
-        node.access_tags,
-    );
     code.push_str(&format!("/// {}\n", node.osc_address));
     code.push_str(&format!(
             "impl Bind<{0}Args> for {1} {{\n    fn bind<F>(&mut self, callback: F)\n    where F: FnMut({0}Args) + 'static {{\n",
@@ -589,6 +582,16 @@ fn write_node(code: &mut String, node: &OscRoute, generated_structs: &mut HashSe
                 arg.description.as_deref().unwrap_or("")
             ));
         }
+        if let Some(readonly_arguments) = &node.readonly_arguments {
+            for arg in readonly_arguments {
+                code.push_str(&format!(
+                    "    pub {}: {}, // {}\n",
+                    sanitize_path_level(&arg.name),
+                    rust_type(&arg.typ),
+                    arg.description.as_deref().unwrap_or("")
+                ));
+            }
+        }
         code.push_str("}\n\n");
         generated_structs.insert(endpoint_args_struct.clone());
     }
@@ -625,7 +628,12 @@ fn write_reaper(code: &mut String, routes: Vec<OscRoute>) {
             // TODO: handle multi-param endpoints and don't assume string
             code.push_str(&format!("    {}_endpoints: ", route.accessor_name(),));
             for param in route.params.iter() {
-                code.push_str(&format!("HashMap<{},", rust_type(param.typ.as_str())));
+                // println!("Adding route {} param {}", route.osc_address, param.name);
+                code.push_str(&format!(
+                    "HashMap<{}, /*{}*/",
+                    rust_type(param.typ.as_str()),
+                    param.name
+                ));
             }
             code.push_str(&route.struct_name().to_string());
             for _ in route.params.iter() {
@@ -875,6 +883,55 @@ fn write_dispatcher(code: &mut String, routes: Vec<OscRoute>) {
                 code.push_str("                }\n");
                 code.push_str("            };\n");
             }
+            if let Some(readonly_arguments) = &node.readonly_arguments {
+                for (j, osc_arg) in readonly_arguments.iter().enumerate() {
+                    let arg_var = format!("_decoded_{}", sanitize_path_level(&osc_arg.name));
+                    let (type_method, type_name) = match osc_arg.typ.as_str() {
+                        "int" => ("int()", "int"),
+                        "float" => ("float()", "float"),
+                        "bool" => ("bool()", "bool"),
+                        "string" => ("string()", "string"),
+                        "uuid" => ("string()", "uuid (as string)"),
+                        _ => panic!("Unknown arg type: {}", osc_arg.typ),
+                    };
+                    code.push_str(&format!(
+                        "            let {} = match msg.args.get({}) {{\n",
+                        arg_var,
+                        j + node.arguments.len()
+                    ));
+                    code.push_str(&format!(
+                        "                Some(_raw_arg_{}) => match _raw_arg_{}.clone().{} {{\n",
+                        j + node.arguments.len(),
+                        j + node.arguments.len(),
+                        type_method
+                    ));
+                    match osc_arg.typ.as_str() {
+                        "uuid" => {
+                            code.push_str("                    Some(v) => Uuid::parse_str(&v).expect(\"Invalid UUID string\"),\n");
+                        }
+                        _ => {
+                            code.push_str("                    Some(v) => v,\n");
+                        }
+                    }
+                    code.push_str("                    None => {\n");
+                    code.push_str(&format!(
+                        "                        log_decode_error(addr, DispatchError::WrongArgumentType {{ expected: \"{}\", got: osc_type_name(_raw_arg_{}) }});\n",
+                        type_name,
+                        j + node.arguments.len()
+                    ));
+                    code.push_str("                        return;\n");
+                    code.push_str("                    }\n");
+                    code.push_str("                },\n");
+                    code.push_str("                None => {\n");
+                    code.push_str(&format!(
+                        "                    log_decode_error(addr, DispatchError::MissingArgument {{ arg_index: {} }});\n",
+                        j + node.arguments.len()
+                    ));
+                    code.push_str("                    return;\n");
+                    code.push_str("                }\n");
+                    code.push_str("            };\n");
+                }
+            }
             // Call handler with all decoded args
             code.push_str(&format!(
                 "            handler({}Args {{",
@@ -884,6 +941,13 @@ fn write_dispatcher(code: &mut String, routes: Vec<OscRoute>) {
                 let arg_name = sanitize_path_level(&osc_arg.name);
                 let arg_var = format!("_decoded_{}", arg_name);
                 code.push_str(&format!(" {}: {},", arg_name, arg_var));
+            }
+            if let Some(readonly_arguments) = &node.readonly_arguments {
+                for osc_arg in readonly_arguments {
+                    let arg_name = sanitize_path_level(&osc_arg.name);
+                    let arg_var = format!("_decoded_{}", arg_name);
+                    code.push_str(&format!(" {}: {},", arg_name, arg_var));
+                }
             }
             code.push_str(" });\n");
         }

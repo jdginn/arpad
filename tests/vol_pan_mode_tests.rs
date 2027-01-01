@@ -19,7 +19,7 @@ use arpad_rust::midi::v1m::{
 };
 use arpad_rust::modes::mode_manager::{IoDirect, ModeAction, ModeHandler, TransitionRequest};
 use arpad_rust::modes::reaper_volume_pan_mode::ReaperVolumePanMode;
-use arpad_rust::track::track::{self as track, TrackMsg};
+use arpad_rust::track::{self as track, TrackMsg};
 
 // EPSILON constant for floating-point threshold testing
 const EPSILON: f32 = 0.01;
@@ -49,6 +49,29 @@ fn setup_vol_pan_mode() -> (
     let io_direct = IoDirect::new(to_reaper_tx, to_v1m_tx);
 
     (mode, to_reaper_rx, to_v1m_rx, io_direct)
+}
+
+#[test]
+fn audio_tracks_enters_plugin_mode_only_with_a_selected_track() {
+    let (mut mode, _, _, mut io) = setup_vol_pan_mode();
+    assert!(matches!(
+        mode.handle_msg_from_downstream(UpstreamMsg::AudioTracksPress, &mut io),
+        ModeAction::None
+    ));
+    let guid = uuid::Uuid::new_v4();
+    mode.handle_msg_from_upstream(
+        track::Selected {
+            track_guid: guid,
+            selected: true,
+        }
+        .into(),
+        &mut io,
+    );
+    assert!(matches!(
+        mode.handle_msg_from_downstream(UpstreamMsg::AudioTracksPress, &mut io),
+        ModeAction::Transition(TransitionRequest::ToReaperPlugin { selected_track_guid })
+            if selected_track_guid == guid
+    ));
 }
 
 // ============================================================================
