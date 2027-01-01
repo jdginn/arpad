@@ -1,0 +1,88 @@
+version: 2
+fx_name: 'VST3: MJUCjr (Klanghelm)'
+widget_count: 16
+source_params:
+- name: Compress
+  index: 0
+  min: 0.0
+  max: 1.0
+- name: Makeup
+  index: 1
+  min: 0.0
+  max: 1.0
+- name: Timing
+  index: 2
+  min: 0.0
+  max: 1.0
+  presumed_enum_values:
+  - index: 0
+    name: fast
+  - index: 1
+    name: slow
+  - index: 2
+    name: auto
+  step_size_large: 0.5
+  step_size_normal: 0.5
+  step_size_small: 0.5
+- name: VuMode
+  index: 3
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: GR
+  toggle_true_variant: VU
+- name: Bypass
+  index: 4
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: Off
+  toggle_true_variant: On
+- name: Bypass_1
+  index: 5
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: Off
+  toggle_true_variant: On
+- name: ReaperBypass
+  index: 6
+  min: 0.0
+  max: 1.0
+- name: ReaperWet
+  index: 7
+  min: 0.0
+  max: 1.0
+- name: ReaperDelta
+  index: 8
+  min: 0.0
+  max: 1.0
+pages:
+- assignments:
+  - widget: 1
+    param: Compress
+    gesture: normal
+  - widget: 2
+    param: Makeup
+    gesture: normal
+  - widget: 3
+    param: Timing
+    gesture: normal
+  - widget: 4
+    param: VuMode
+    gesture: click
+  - widget: 5
+    param: Bypass
+    gesture: click
+  - widget: 6
+    param: Bypass_1
+    gesture: click
+  - widget: 16
+    param: ReaperBypass
+    gesture: click
+  - widget: 16
+    param: ReaperWet
+    gesture: shift
+  - widget: 16
+    param: ReaperDelta
+    gesture: shift_click

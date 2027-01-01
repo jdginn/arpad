@@ -1,0 +1,139 @@
+version: 2
+fx_name: 'VST: ReaEQ (Cockos)'
+widget_count: 16
+source_params:
+- name: Freq-Low Shelf
+  index: 0
+  min: 0.0
+  max: 1.0
+- name: Gain-Low Shelf
+  index: 1
+  min: 0.0
+  max: 1.0
+- name: BW-Low Shelf
+  index: 2
+  min: 0.0
+  max: 1.0
+- name: Freq-Band 2
+  index: 3
+  min: 0.0
+  max: 1.0
+- name: Gain-Band 2
+  index: 4
+  min: 0.0
+  max: 1.0
+- name: BW-Band 2
+  index: 5
+  min: 0.0
+  max: 1.0
+- name: Freq-Band 3
+  index: 6
+  min: 0.0
+  max: 1.0
+- name: Gain-Band 3
+  index: 7
+  min: 0.0
+  max: 1.0
+- name: BW-Band 3
+  index: 8
+  min: 0.0
+  max: 1.0
+- name: Freq-High Shelf 4
+  index: 9
+  min: 0.0
+  max: 1.0
+- name: Gain-High Shelf 4
+  index: 10
+  min: 0.0
+  max: 1.0
+- name: BW-High Shelf 4
+  index: 11
+  min: 0.0
+  max: 1.0
+- name: Freq-High Pass 5
+  index: 12
+  min: 0.0
+  max: 1.0
+- name: Gain-High Pass 5
+  index: 13
+  min: 0.0
+  max: 1.0
+- name: BW-High Pass 5
+  index: 14
+  min: 0.0
+  max: 1.0
+- name: Global Gain
+  index: 15
+  min: 0.0
+  max: 4.0
+- name: ReaperBypass
+  index: 16
+  min: 0.0
+  max: 1.0
+- name: ReaperWet
+  index: 17
+  min: 0.0
+  max: 1.0
+- name: ReaperDelta
+  index: 18
+  min: 0.0
+  max: 1.0
+pages:
+- assignments:
+  - widget: 1
+    param: Freq-Low Shelf
+    gesture: normal
+  - widget: 2
+    param: Gain-Low Shelf
+    gesture: normal
+  - widget: 3
+    param: BW-Low Shelf
+    gesture: normal
+  - widget: 4
+    param: Freq-Band 2
+    gesture: normal
+  - widget: 5
+    param: Gain-Band 2
+    gesture: normal
+  - widget: 6
+    param: BW-Band 2
+    gesture: normal
+  - widget: 7
+    param: Freq-Band 3
+    gesture: normal
+  - widget: 8
+    param: Gain-Band 3
+    gesture: normal
+  - widget: 9
+    param: BW-Band 3
+    gesture: normal
+  - widget: 10
+    param: Freq-High Shelf 4
+    gesture: normal
+  - widget: 11
+    param: Gain-High Shelf 4
+    gesture: normal
+  - widget: 12
+    param: BW-High Shelf 4
+    gesture: normal
+  - widget: 13
+    param: Freq-High Pass 5
+    gesture: normal
+  - widget: 14
+    param: Gain-High Pass 5
+    gesture: normal
+  - widget: 15
+    param: BW-High Pass 5
+    gesture: normal
+  - widget: 1
+    param: Global Gain
+    gesture: shift
+  - widget: 16
+    param: ReaperBypass
+    gesture: click
+  - widget: 16
+    param: ReaperWet
+    gesture: shift
+  - widget: 16
+    param: ReaperDelta
+    gesture: shift_click

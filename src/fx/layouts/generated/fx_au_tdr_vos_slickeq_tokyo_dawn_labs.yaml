@@ -1,0 +1,242 @@
+version: 2
+fx_name: 'AU: TDR VOS SlickEQ (Tokyo Dawn Labs)'
+widget_count: 16
+source_params:
+- name: LOW Gain
+  index: 0
+  min: 0.0
+  max: 1.0
+- name: LOW Freq
+  index: 1
+  min: 0.0
+  max: 1.0
+- name: LOW Shape
+  index: 2
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: off
+  toggle_true_variant: on
+- name: MID Gain
+  index: 3
+  min: 0.0
+  max: 1.0
+- name: MID Freq
+  index: 4
+  min: 0.0
+  max: 1.0
+- name: HIGH Gain
+  index: 5
+  min: 0.0
+  max: 1.0
+- name: HIGH Freq
+  index: 6
+  min: 0.0
+  max: 1.0
+- name: HIGH Shape
+  index: 7
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: off
+  toggle_true_variant: on
+- name: EQ Model
+  index: 8
+  min: 0.0
+  max: 3.0
+  presumed_enum_values:
+  - index: 0
+    name: American
+  - index: 1
+    name: British
+  - index: 2
+    name: German
+  - index: 3
+    name: Soviet
+  step_size_normal: 1.0
+- name: EQ Sat
+  index: 9
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: off
+  toggle_true_variant: on
+- name: HP Freq
+  index: 10
+  min: 0.0
+  max: 1.0
+- name: OUT Stage
+  index: 11
+  min: 0.0
+  max: 4.0
+  presumed_enum_values:
+  - index: 0
+    name: Linear
+  - index: 1
+    name: Silky
+  - index: 2
+    name: Mellow
+  - index: 3
+    name: Deep
+  - index: 4
+    name: Funky
+  step_size_normal: 1.0
+- name: OUT Drive
+  index: 12
+  min: 0.0
+  max: 1.0
+- name: OUT Gain
+  index: 13
+  min: 0.0
+  max: 1.0
+- name: Bypass
+  index: 14
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: off
+  toggle_true_variant: on
+- name: Mode
+  index: 15
+  min: 0.0
+  max: 5.0
+  presumed_enum_values:
+  - index: 0
+    name: Mono
+  - index: 1
+    name: Stereo
+  - index: 2
+    name: Sum
+  - index: 3
+    name: Diff
+  - index: 4
+    name: Left
+  - index: 5
+    name: Right
+  step_size_normal: 1.0
+- name: LOW Bypass
+  index: 16
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: off
+  toggle_true_variant: on
+- name: MID Bypass
+  index: 17
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: off
+  toggle_true_variant: on
+- name: HIGH Bypass
+  index: 18
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: off
+  toggle_true_variant: on
+- name: Auto Gain
+  index: 19
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: off
+  toggle_true_variant: on
+- name: Quality
+  index: 20
+  min: 0.0
+  max: 2.0
+  presumed_enum_values:
+  - index: 0
+    name: Full
+  - index: 1
+    name: Eco
+  - index: 2
+    name: Live
+  step_size_normal: 1.0
+- name: ReaperBypass
+  index: 21
+  min: 0.0
+  max: 1.0
+- name: ReaperWet
+  index: 22
+  min: 0.0
+  max: 1.0
+- name: ReaperDelta
+  index: 23
+  min: 0.0
+  max: 1.0
+pages:
+- assignments:
+  - widget: 1
+    param: LOW Gain
+    gesture: normal
+  - widget: 2
+    param: LOW Freq
+    gesture: normal
+  - widget: 3
+    param: LOW Shape
+    gesture: click
+  - widget: 4
+    param: MID Gain
+    gesture: normal
+  - widget: 5
+    param: MID Freq
+    gesture: normal
+  - widget: 6
+    param: HIGH Gain
+    gesture: normal
+  - widget: 7
+    param: HIGH Freq
+    gesture: normal
+  - widget: 8
+    param: HIGH Shape
+    gesture: click
+  - widget: 9
+    param: EQ Model
+    gesture: normal
+  - widget: 10
+    param: EQ Sat
+    gesture: click
+  - widget: 11
+    param: HP Freq
+    gesture: normal
+  - widget: 12
+    param: OUT Stage
+    gesture: normal
+  - widget: 13
+    param: OUT Drive
+    gesture: normal
+  - widget: 14
+    param: OUT Gain
+    gesture: normal
+  - widget: 15
+    param: Bypass
+    gesture: click
+  - widget: 1
+    param: Mode
+    gesture: shift
+  - widget: 2
+    param: LOW Bypass
+    gesture: shift_click
+  - widget: 3
+    param: MID Bypass
+    gesture: shift_click
+  - widget: 4
+    param: HIGH Bypass
+    gesture: shift_click
+  - widget: 5
+    param: Auto Gain
+    gesture: shift_click
+  - widget: 6
+    param: Quality
+    gesture: shift
+  - widget: 16
+    param: ReaperBypass
+    gesture: click
+  - widget: 16
+    param: ReaperWet
+    gesture: shift
+  - widget: 16
+    param: ReaperDelta
+    gesture: shift_click

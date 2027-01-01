@@ -1,0 +1,777 @@
+version: 2
+fx_name: 'AU: TDR Nova (Tokyo Dawn Labs)'
+widget_count: 16
+source_params:
+- name: Band 1 selected
+  index: 0
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: off
+  toggle_true_variant: on
+- name: Band 1 Active
+  index: 1
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: off
+  toggle_true_variant: on
+- name: Band 1 Gain
+  index: 2
+  min: 0.0
+  max: 1.0
+- name: Band 1 Q
+  index: 3
+  min: 0.0
+  max: 1.0
+- name: Band 1 Frequency
+  index: 4
+  min: 0.0
+  max: 1.0
+- name: Band 1 Type
+  index: 5
+  min: 0.0
+  max: 2.0
+  presumed_enum_values:
+  - index: 0
+    name: Low S
+  - index: 1
+    name: Bell
+  - index: 2
+    name: High S
+  step_size_normal: 1.0
+- name: Band 1 Dyn
+  index: 6
+  min: 0.0
+  max: 2.0
+  presumed_enum_values:
+  - index: 0
+    name: Off
+  - index: 1
+    name: On
+  - index: 2
+    name: Sticky
+  step_size_normal: 1.0
+- name: Band 1 Threshold
+  index: 7
+  min: 0.0
+  max: 1.0
+- name: Band 1 Ratio
+  index: 8
+  min: 0.0
+  max: 1.0
+- name: Band 1 Split
+  index: 9
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: off
+  toggle_true_variant: on
+- name: Band 1 Attack
+  index: 10
+  min: 0.0
+  max: 1.0
+- name: Band 1 Release
+  index: 11
+  min: 0.0
+  max: 1.0
+- name: Band 2 selected
+  index: 12
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: off
+  toggle_true_variant: on
+- name: Band 2 Active
+  index: 13
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: off
+  toggle_true_variant: on
+- name: Band 2 Gain
+  index: 14
+  min: 0.0
+  max: 1.0
+- name: Band 2 Q
+  index: 15
+  min: 0.0
+  max: 1.0
+- name: Band 2 Frequency
+  index: 16
+  min: 0.0
+  max: 1.0
+- name: Band 2 Type
+  index: 17
+  min: 0.0
+  max: 2.0
+  presumed_enum_values:
+  - index: 0
+    name: Low S
+  - index: 1
+    name: Bell
+  - index: 2
+    name: High S
+  step_size_normal: 1.0
+- name: Band 2 Dyn
+  index: 18
+  min: 0.0
+  max: 2.0
+  presumed_enum_values:
+  - index: 0
+    name: Off
+  - index: 1
+    name: On
+  - index: 2
+    name: Sticky
+  step_size_normal: 1.0
+- name: Band 2 Threshold
+  index: 19
+  min: 0.0
+  max: 1.0
+- name: Band 2 Ratio
+  index: 20
+  min: 0.0
+  max: 1.0
+- name: Band 2 Split
+  index: 21
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: off
+  toggle_true_variant: on
+- name: Band 2 Attack
+  index: 22
+  min: 0.0
+  max: 1.0
+- name: Band 2 Release
+  index: 23
+  min: 0.0
+  max: 1.0
+- name: Band 3 selected
+  index: 24
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: off
+  toggle_true_variant: on
+- name: Band 3 Active
+  index: 25
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: off
+  toggle_true_variant: on
+- name: Band 3 Gain
+  index: 26
+  min: 0.0
+  max: 1.0
+- name: Band 3 Q
+  index: 27
+  min: 0.0
+  max: 1.0
+- name: Band 3 Frequency
+  index: 28
+  min: 0.0
+  max: 1.0
+- name: Band 3 Type
+  index: 29
+  min: 0.0
+  max: 2.0
+  presumed_enum_values:
+  - index: 0
+    name: Low S
+  - index: 1
+    name: Bell
+  - index: 2
+    name: High S
+  step_size_normal: 1.0
+- name: Band 3 Dyn
+  index: 30
+  min: 0.0
+  max: 2.0
+  presumed_enum_values:
+  - index: 0
+    name: Off
+  - index: 1
+    name: On
+  - index: 2
+    name: Sticky
+  step_size_normal: 1.0
+- name: Band 3 Threshold
+  index: 31
+  min: 0.0
+  max: 1.0
+- name: Band 3 Ratio
+  index: 32
+  min: 0.0
+  max: 1.0
+- name: Band 3 Split
+  index: 33
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: off
+  toggle_true_variant: on
+- name: Band 3 Attack
+  index: 34
+  min: 0.0
+  max: 1.0
+- name: Band 3 Release
+  index: 35
+  min: 0.0
+  max: 1.0
+- name: Band 4 selected
+  index: 36
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: off
+  toggle_true_variant: on
+- name: Band 4 Active
+  index: 37
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: off
+  toggle_true_variant: on
+- name: Band 4 Gain
+  index: 38
+  min: 0.0
+  max: 1.0
+- name: Band 4 Q
+  index: 39
+  min: 0.0
+  max: 1.0
+- name: Band 4 Frequency
+  index: 40
+  min: 0.0
+  max: 1.0
+- name: Band 4 Type
+  index: 41
+  min: 0.0
+  max: 2.0
+  presumed_enum_values:
+  - index: 0
+    name: Low S
+  - index: 1
+    name: Bell
+  - index: 2
+    name: High S
+  step_size_normal: 1.0
+- name: Band 4 Dyn
+  index: 42
+  min: 0.0
+  max: 2.0
+  presumed_enum_values:
+  - index: 0
+    name: Off
+  - index: 1
+    name: On
+  - index: 2
+    name: Sticky
+  step_size_normal: 1.0
+- name: Band 4 Threshold
+  index: 43
+  min: 0.0
+  max: 1.0
+- name: Band 4 Ratio
+  index: 44
+  min: 0.0
+  max: 1.0
+- name: Band 4 Split
+  index: 45
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: off
+  toggle_true_variant: on
+- name: Band 4 Attack
+  index: 46
+  min: 0.0
+  max: 1.0
+- name: Band 4 Release
+  index: 47
+  min: 0.0
+  max: 1.0
+- name: HP Selected
+  index: 48
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: off
+  toggle_true_variant: on
+- name: HP Active
+  index: 49
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: off
+  toggle_true_variant: on
+- name: HP Frequency
+  index: 50
+  min: 0.0
+  max: 1.0
+- name: HP Type
+  index: 51
+  min: 0.0
+  max: 3.0
+  presumed_enum_values:
+  - index: 0
+    name: 6dB/oct
+  - index: 1
+    name: 12dB/oct
+  - index: 2
+    name: 24dB/oct
+  - index: 3
+    name: 72dB/oct
+  step_size_normal: 1.0
+- name: LP Selected
+  index: 52
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: off
+  toggle_true_variant: on
+- name: LP Active
+  index: 53
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: off
+  toggle_true_variant: on
+- name: LP Frequency
+  index: 54
+  min: 0.0
+  max: 1.0
+- name: LP Type
+  index: 55
+  min: 0.0
+  max: 3.0
+  presumed_enum_values:
+  - index: 0
+    name: 6dB/oct
+  - index: 1
+    name: 12dB/oct
+  - index: 2
+    name: 24dB/oct
+  - index: 3
+    name: 72dB/oct
+  step_size_normal: 1.0
+- name: Wide Band Gain
+  index: 56
+  min: 0.0
+  max: 1.0
+- name: Wide Band Dyn
+  index: 57
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: off
+  toggle_true_variant: on
+- name: Wide Band Threshold
+  index: 58
+  min: 0.0
+  max: 1.0
+- name: Wide Band Ratio
+  index: 59
+  min: 0.0
+  max: 1.0
+- name: Wide Band Attack
+  index: 60
+  min: 0.0
+  max: 1.0
+- name: Wide Band Release
+  index: 61
+  min: 0.0
+  max: 1.0
+- name: Master bypass
+  index: 62
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: off
+  toggle_true_variant: on
+- name: Dynamic delta
+  index: 63
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: off
+  toggle_true_variant: on
+- name: Dry Mix
+  index: 64
+  min: 0.0
+  max: 1.0
+- name: Output Gain
+  index: 65
+  min: 0.0
+  max: 1.0
+- name: EQ Auto Gain
+  index: 66
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: off
+  toggle_true_variant: on
+- name: Quality
+  index: 67
+  min: 0.0
+  max: 2.0
+  presumed_enum_values:
+  - index: 0
+    name: Eco
+  - index: 1
+    name: Precise
+  - index: 2
+    name: Precise-
+  step_size_normal: 1.0
+- name: Channels
+  index: 68
+  min: 0.0
+  max: 6.0
+  presumed_enum_values:
+  - index: 0
+    name: Mono
+  - index: 1
+    name: Stereo
+  - index: 2
+    name: Sum
+  - index: 3
+    name: Diff
+  - index: 4
+    name: Left
+  - index: 5
+    name: Right
+  - index: 6
+    name: Dual Mono
+  step_size_normal: 1.0
+- name: Analyzer Mode
+  index: 69
+  min: 0.0
+  max: 4.0
+  presumed_enum_values:
+  - index: 0
+    name: 'Analyzer: In'
+  - index: 1
+    name: 'Analyzer: Out'
+  - index: 2
+    name: 'Analyzer: SC'
+  - index: 3
+    name: 'Analyzer: Off'
+  - index: 4
+    name: 'Display: Hidden'
+  step_size_normal: 1.0
+- name: Display EQ Range
+  index: 70
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: off
+  toggle_true_variant: on
+- name: Display FFT Floor
+  index: 71
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: off
+  toggle_true_variant: on
+- name: Sidechain Mode
+  index: 72
+  min: 0.0
+  max: 2.0
+  presumed_enum_values:
+  - index: 0
+    name: Int SC
+  - index: 1
+    name: Ext SC
+  - index: 2
+    name: Int SC (Flat)
+  step_size_normal: 1.0
+- name: Analyzer Speed
+  index: 73
+  min: 0.0
+  max: 2.0
+  presumed_enum_values:
+  - index: 0
+    name: Fast
+  - index: 1
+    name: Normal
+  - index: 2
+    name: Original
+  step_size_normal: 1.0
+- name: Solo
+  index: 74
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: off
+  toggle_true_variant: on
+- name: ReaperBypass
+  index: 75
+  min: 0.0
+  max: 1.0
+- name: ReaperWet
+  index: 76
+  min: 0.0
+  max: 1.0
+- name: ReaperDelta
+  index: 77
+  min: 0.0
+  max: 1.0
+pages:
+- assignments:
+  - widget: 1
+    param: Band 1 selected
+    gesture: click
+  - widget: 2
+    param: Band 1 Active
+    gesture: click
+  - widget: 3
+    param: Band 1 Gain
+    gesture: normal
+  - widget: 4
+    param: Band 1 Q
+    gesture: normal
+  - widget: 5
+    param: Band 1 Frequency
+    gesture: normal
+  - widget: 6
+    param: Band 1 Type
+    gesture: normal
+  - widget: 7
+    param: Band 1 Dyn
+    gesture: normal
+  - widget: 8
+    param: Band 1 Threshold
+    gesture: normal
+  - widget: 9
+    param: Band 1 Ratio
+    gesture: normal
+  - widget: 10
+    param: Band 1 Split
+    gesture: click
+  - widget: 11
+    param: Band 1 Attack
+    gesture: normal
+  - widget: 12
+    param: Band 1 Release
+    gesture: normal
+  - widget: 13
+    param: Band 2 selected
+    gesture: click
+  - widget: 14
+    param: Band 2 Active
+    gesture: click
+  - widget: 15
+    param: Band 2 Gain
+    gesture: normal
+  - widget: 1
+    param: Band 2 Q
+    gesture: shift
+  - widget: 2
+    param: Band 2 Frequency
+    gesture: shift
+  - widget: 3
+    param: Band 2 Type
+    gesture: shift
+  - widget: 4
+    param: Band 2 Dyn
+    gesture: shift
+  - widget: 5
+    param: Band 2 Threshold
+    gesture: shift
+  - widget: 6
+    param: Band 2 Ratio
+    gesture: shift
+  - widget: 7
+    param: Band 2 Split
+    gesture: shift_click
+  - widget: 8
+    param: Band 2 Attack
+    gesture: shift
+  - widget: 9
+    param: Band 2 Release
+    gesture: shift
+  - widget: 10
+    param: Band 3 selected
+    gesture: shift_click
+  - widget: 11
+    param: Band 3 Active
+    gesture: shift_click
+  - widget: 12
+    param: Band 3 Gain
+    gesture: shift
+  - widget: 13
+    param: Band 3 Q
+    gesture: shift
+  - widget: 14
+    param: Band 3 Frequency
+    gesture: shift
+  - widget: 15
+    param: Band 3 Type
+    gesture: shift
+  - widget: 16
+    param: ReaperBypass
+    gesture: click
+  - widget: 16
+    param: ReaperWet
+    gesture: shift
+  - widget: 16
+    param: ReaperDelta
+    gesture: shift_click
+- assignments:
+  - widget: 1
+    param: Band 3 Dyn
+    gesture: normal
+  - widget: 2
+    param: Band 3 Threshold
+    gesture: normal
+  - widget: 3
+    param: Band 3 Ratio
+    gesture: normal
+  - widget: 4
+    param: Band 3 Split
+    gesture: click
+  - widget: 5
+    param: Band 3 Attack
+    gesture: normal
+  - widget: 6
+    param: Band 3 Release
+    gesture: normal
+  - widget: 7
+    param: Band 4 selected
+    gesture: click
+  - widget: 8
+    param: Band 4 Active
+    gesture: click
+  - widget: 9
+    param: Band 4 Gain
+    gesture: normal
+  - widget: 10
+    param: Band 4 Q
+    gesture: normal
+  - widget: 11
+    param: Band 4 Frequency
+    gesture: normal
+  - widget: 12
+    param: Band 4 Type
+    gesture: normal
+  - widget: 13
+    param: Band 4 Dyn
+    gesture: normal
+  - widget: 14
+    param: Band 4 Threshold
+    gesture: normal
+  - widget: 15
+    param: Band 4 Ratio
+    gesture: normal
+  - widget: 1
+    param: Band 4 Split
+    gesture: shift_click
+  - widget: 2
+    param: Band 4 Attack
+    gesture: shift
+  - widget: 3
+    param: Band 4 Release
+    gesture: shift
+  - widget: 4
+    param: HP Selected
+    gesture: shift_click
+  - widget: 5
+    param: HP Active
+    gesture: shift_click
+  - widget: 6
+    param: HP Frequency
+    gesture: shift
+  - widget: 7
+    param: HP Type
+    gesture: shift
+  - widget: 8
+    param: LP Selected
+    gesture: shift_click
+  - widget: 9
+    param: LP Active
+    gesture: shift_click
+  - widget: 10
+    param: LP Frequency
+    gesture: shift
+  - widget: 11
+    param: LP Type
+    gesture: shift
+  - widget: 12
+    param: Wide Band Gain
+    gesture: shift
+  - widget: 13
+    param: Wide Band Dyn
+    gesture: shift_click
+  - widget: 14
+    param: Wide Band Threshold
+    gesture: shift
+  - widget: 15
+    param: Wide Band Ratio
+    gesture: shift
+  - widget: 16
+    param: ReaperBypass
+    gesture: click
+  - widget: 16
+    param: ReaperWet
+    gesture: shift
+  - widget: 16
+    param: ReaperDelta
+    gesture: shift_click
+- assignments:
+  - widget: 1
+    param: Wide Band Attack
+    gesture: normal
+  - widget: 2
+    param: Wide Band Release
+    gesture: normal
+  - widget: 3
+    param: Master bypass
+    gesture: click
+  - widget: 4
+    param: Dynamic delta
+    gesture: click
+  - widget: 5
+    param: Dry Mix
+    gesture: normal
+  - widget: 6
+    param: Output Gain
+    gesture: normal
+  - widget: 7
+    param: EQ Auto Gain
+    gesture: click
+  - widget: 8
+    param: Quality
+    gesture: normal
+  - widget: 9
+    param: Channels
+    gesture: normal
+  - widget: 10
+    param: Analyzer Mode
+    gesture: normal
+  - widget: 11
+    param: Display EQ Range
+    gesture: click
+  - widget: 12
+    param: Display FFT Floor
+    gesture: click
+  - widget: 13
+    param: Sidechain Mode
+    gesture: normal
+  - widget: 14
+    param: Analyzer Speed
+    gesture: normal
+  - widget: 15
+    param: Solo
+    gesture: click
+  - widget: 16
+    param: ReaperBypass
+    gesture: click
+  - widget: 16
+    param: ReaperWet
+    gesture: shift
+  - widget: 16
+    param: ReaperDelta
+    gesture: shift_click

@@ -1,0 +1,321 @@
+version: 2
+fx_name: 'VST3: TDR VOS SlickEQ (Tokyo Dawn Labs)'
+widget_count: 16
+source_params:
+- name: LOW Gain
+  index: 0
+  min: 0.0
+  max: 1.0
+- name: LOW Freq
+  index: 1
+  min: 0.0
+  max: 1.0
+- name: LOW Shape
+  index: 2
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: Shelf
+  toggle_true_variant: Bell
+- name: MID Gain
+  index: 3
+  min: 0.0
+  max: 1.0
+- name: MID Freq
+  index: 4
+  min: 0.0
+  max: 1.0
+- name: HIGH Gain
+  index: 5
+  min: 0.0
+  max: 1.0
+- name: HIGH Freq
+  index: 6
+  min: 0.0
+  max: 1.0
+- name: HIGH Shape
+  index: 7
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: Shelf
+  toggle_true_variant: Bell
+- name: EQ Model
+  index: 8
+  min: 0.0
+  max: 1.0
+  presumed_enum_values:
+  - index: 0
+    name: American
+  - index: 1
+    name: British
+  - index: 2
+    name: German
+  - index: 3
+    name: Soviet
+  step_size_large: 0.33333334
+  step_size_normal: 0.33333334
+  step_size_small: 0.33333334
+- name: EQ Sat
+  index: 9
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: Off
+  toggle_true_variant: On
+- name: HP Freq
+  index: 10
+  min: 0.0
+  max: 1.0
+- name: OUT Stage
+  index: 11
+  min: 0.0
+  max: 1.0
+  presumed_enum_values:
+  - index: 0
+    name: Linear
+  - index: 1
+    name: Silky
+  - index: 2
+    name: Mellow
+  - index: 3
+    name: Deep
+  - index: 4
+    name: Funky
+  step_size_large: 0.25
+  step_size_normal: 0.25
+  step_size_small: 0.25
+- name: OUT Drive
+  index: 12
+  min: 0.0
+  max: 1.0
+- name: OUT Gain
+  index: 13
+  min: 0.0
+  max: 1.0
+- name: Bypass
+  index: 14
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: Off
+  toggle_true_variant: On
+- name: Mode
+  index: 15
+  min: 0.0
+  max: 1.0
+  presumed_enum_values:
+  - index: 0
+    name: Mono
+  - index: 1
+    name: Stereo
+  - index: 2
+    name: Sum
+  - index: 3
+    name: Diff
+  - index: 4
+    name: Left
+  - index: 5
+    name: Right
+  step_size_large: 0.2
+  step_size_normal: 0.2
+  step_size_small: 0.2
+- name: LOW Bypass
+  index: 16
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: Off
+  toggle_true_variant: On
+- name: MID Bypass
+  index: 17
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: Off
+  toggle_true_variant: On
+- name: HIGH Bypass
+  index: 18
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: Off
+  toggle_true_variant: On
+- name: Auto Gain
+  index: 19
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: Off
+  toggle_true_variant: On
+- name: Quality
+  index: 20
+  min: 0.0
+  max: 1.0
+  presumed_enum_values:
+  - index: 0
+    name: Full
+  - index: 1
+    name: Eco
+  - index: 2
+    name: Live
+  step_size_large: 0.5
+  step_size_normal: 0.5
+  step_size_small: 0.5
+- name: Program
+  index: 21
+  min: 0.0
+  max: 1.0
+  presumed_enum_values:
+  - index: 0
+    name: Default
+  - index: 1
+    name: E Channel
+  - index: 2
+    name: N 1081
+  - index: 3
+    name: Manny M
+  - index: 4
+    name: W295B +3dB High
+  - index: 5
+    name: Stereo width enhancement
+  - index: 6
+    name: Mastering 1
+  - index: 7
+    name: Freshmaker
+  - index: 8
+    name: Millenium 4.8kHz
+  - index: 9
+    name: Cooltec 5kHz
+  - index: 10
+    name: MEQ 500Hz Bass Trick
+  - index: 11
+    name: Adding Weight
+  - index: 12
+    name: Mojo
+  - index: 13
+    name: German Mastering
+  - index: 14
+    name: Soviet Crisis
+  - index: 15
+    name: 2buss Presence
+  - index: 16
+    name: 2buss Cleaner
+  - index: 17
+    name: Smile
+  - index: 18
+    name: HF Tilt
+  - index: 19
+    name: LF Tilt
+  - index: 20
+    name: USER001
+  - index: 21
+    name: USER002
+  - index: 22
+    name: USER003
+  - index: 23
+    name: USER004
+  - index: 24
+    name: USER005
+  - index: 25
+    name: USER006
+  - index: 26
+    name: USER007
+  - index: 27
+    name: USER008
+  - index: 28
+    name: USER009
+  - index: 29
+    name: USER010
+  step_size_large: 0.03448276
+  step_size_normal: 0.03448276
+  step_size_small: 0.03448276
+- name: ReaperBypass
+  index: 22
+  min: 0.0
+  max: 1.0
+- name: ReaperWet
+  index: 23
+  min: 0.0
+  max: 1.0
+- name: ReaperDelta
+  index: 24
+  min: 0.0
+  max: 1.0
+pages:
+- assignments:
+  - widget: 1
+    param: LOW Gain
+    gesture: normal
+  - widget: 2
+    param: LOW Freq
+    gesture: normal
+  - widget: 3
+    param: LOW Shape
+    gesture: click
+  - widget: 4
+    param: MID Gain
+    gesture: normal
+  - widget: 5
+    param: MID Freq
+    gesture: normal
+  - widget: 6
+    param: HIGH Gain
+    gesture: normal
+  - widget: 7
+    param: HIGH Freq
+    gesture: normal
+  - widget: 8
+    param: HIGH Shape
+    gesture: click
+  - widget: 9
+    param: EQ Model
+    gesture: normal
+  - widget: 10
+    param: EQ Sat
+    gesture: click
+  - widget: 11
+    param: HP Freq
+    gesture: normal
+  - widget: 12
+    param: OUT Stage
+    gesture: normal
+  - widget: 13
+    param: OUT Drive
+    gesture: normal
+  - widget: 14
+    param: OUT Gain
+    gesture: normal
+  - widget: 15
+    param: Bypass
+    gesture: click
+  - widget: 1
+    param: Mode
+    gesture: shift
+  - widget: 2
+    param: LOW Bypass
+    gesture: shift_click
+  - widget: 3
+    param: MID Bypass
+    gesture: shift_click
+  - widget: 4
+    param: HIGH Bypass
+    gesture: shift_click
+  - widget: 5
+    param: Auto Gain
+    gesture: shift_click
+  - widget: 6
+    param: Quality
+    gesture: shift
+  - widget: 7
+    param: Program
+    gesture: shift
+  - widget: 16
+    param: ReaperBypass
+    gesture: click
+  - widget: 16
+    param: ReaperWet
+    gesture: shift
+  - widget: 16
+    param: ReaperDelta
+    gesture: shift_click

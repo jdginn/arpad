@@ -1,0 +1,197 @@
+version: 2
+fx_name: 'VST: ReaComp (Cockos)'
+widget_count: 16
+source_params:
+- name: Threshold
+  index: 0
+  min: 0.0
+  max: 2.0
+- name: Ratio
+  index: 1
+  min: 0.0
+  max: 1.0
+- name: Attack
+  index: 2
+  min: 0.0
+  max: 1.0
+- name: Release
+  index: 3
+  min: 0.0
+  max: 1.0
+- name: Pre-comp
+  index: 4
+  min: 0.0
+  max: 1.0
+- name: resvd
+  index: 5
+  min: 0.0
+  max: 1.0
+- name: Lowpass
+  index: 6
+  min: 0.0
+  max: 1.0
+- name: Hipass
+  index: 7
+  min: 0.0
+  max: 1.0
+- name: SignIn
+  index: 8
+  min: 0.0
+  max: 1.0
+- name: AudIn
+  index: 9
+  min: 0.0
+  max: 1.0
+- name: Dry
+  index: 10
+  min: 0.0
+  max: 2.0
+- name: Wet
+  index: 11
+  min: 0.0
+  max: 2.0
+- name: Filter Preview
+  index: 12
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: '0'
+  toggle_true_variant: '1'
+- name: RMS size
+  index: 13
+  min: 0.0
+  max: 10.0
+- name: Knee
+  index: 14
+  min: 0.0
+  max: 1.0
+- name: Auto Make Up Gain
+  index: 15
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: '0'
+  toggle_true_variant: '1'
+- name: Auto Release
+  index: 16
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: '0'
+  toggle_true_variant: '1'
+- name: Legacy Attack/Knee Options
+  index: 17
+  min: 0.0
+  max: 1.0
+  presumed_enum_values:
+  - index: 0
+    name: '0.00'
+  - index: 1
+    name: '0.25'
+  - index: 2
+    name: '0.50'
+  - index: 3
+    name: '0.75'
+  - index: 4
+    name: '1.00'
+  step_size_large: 0.25
+  step_size_normal: 0.25
+  step_size_small: 0.25
+- name: Deprecated Broken Anti-Alias
+  index: 18
+  min: 0.0
+  max: 1.0
+- name: Multichannel Mode
+  index: 19
+  min: 0.0
+  max: 1.0
+- name: Metering Index
+  index: 20
+  min: 0.0
+  max: 1.0
+- name: ReaperBypass
+  index: 21
+  min: 0.0
+  max: 1.0
+- name: ReaperWet
+  index: 22
+  min: 0.0
+  max: 1.0
+- name: ReaperDelta
+  index: 23
+  min: 0.0
+  max: 1.0
+pages:
+- assignments:
+  - widget: 1
+    param: Threshold
+    gesture: normal
+  - widget: 2
+    param: Ratio
+    gesture: normal
+  - widget: 3
+    param: Attack
+    gesture: normal
+  - widget: 4
+    param: Release
+    gesture: normal
+  - widget: 5
+    param: Pre-comp
+    gesture: normal
+  - widget: 6
+    param: resvd
+    gesture: normal
+  - widget: 7
+    param: Lowpass
+    gesture: normal
+  - widget: 8
+    param: Hipass
+    gesture: normal
+  - widget: 9
+    param: SignIn
+    gesture: normal
+  - widget: 10
+    param: AudIn
+    gesture: normal
+  - widget: 11
+    param: Dry
+    gesture: normal
+  - widget: 12
+    param: Wet
+    gesture: normal
+  - widget: 13
+    param: Filter Preview
+    gesture: click
+  - widget: 14
+    param: RMS size
+    gesture: normal
+  - widget: 15
+    param: Knee
+    gesture: normal
+  - widget: 1
+    param: Auto Make Up Gain
+    gesture: shift_click
+  - widget: 2
+    param: Auto Release
+    gesture: shift_click
+  - widget: 3
+    param: Legacy Attack/Knee Options
+    gesture: shift
+  - widget: 4
+    param: Deprecated Broken Anti-Alias
+    gesture: shift
+  - widget: 5
+    param: Multichannel Mode
+    gesture: shift
+  - widget: 6
+    param: Metering Index
+    gesture: shift
+  - widget: 16
+    param: ReaperBypass
+    gesture: click
+  - widget: 16
+    param: ReaperWet
+    gesture: shift
+  - widget: 16
+    param: ReaperDelta
+    gesture: shift_click

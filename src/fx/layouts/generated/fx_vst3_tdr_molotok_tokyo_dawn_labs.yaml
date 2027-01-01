@@ -1,0 +1,336 @@
+version: 2
+fx_name: 'VST3: TDR Molotok (Tokyo Dawn Labs)'
+widget_count: 16
+source_params:
+- name: SC Filter Freq
+  index: 0
+  min: 0.0
+  max: 1.0
+- name: SC Filter On
+  index: 1
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: Off
+  toggle_true_variant: On
+- name: Attack
+  index: 2
+  min: 0.0
+  max: 1.0
+- name: Mode
+  index: 3
+  min: 0.0
+  max: 1.0
+  presumed_enum_values:
+  - index: 0
+    name: '0.0'
+  - index: 1
+    name: '0.1'
+  - index: 2
+    name: '0.2'
+  - index: 3
+    name: '0.3'
+  - index: 4
+    name: '0.4'
+  - index: 5
+    name: '0.5'
+  - index: 6
+    name: '0.6'
+  - index: 7
+    name: '0.7'
+  - index: 8
+    name: '0.8'
+  - index: 9
+    name: '0.9'
+  - index: 10
+    name: '1.0'
+  step_size_large: 0.1
+  step_size_normal: 0.1
+  step_size_small: 0.1
+- name: Release
+  index: 4
+  min: 0.0
+  max: 1.0
+- name: Ratio
+  index: 5
+  min: 0.0
+  max: 1.0
+- name: Thresh.
+  index: 6
+  min: 0.0
+  max: 1.0
+- name: Knee
+  index: 7
+  min: 0.0
+  max: 1.0
+- name: Makeup
+  index: 8
+  min: 0.0
+  max: 1.0
+- name: DryMix
+  index: 9
+  min: 0.0
+  max: 1.0
+- name: Output
+  index: 10
+  min: 0.0
+  max: 1.0
+- name: Stereo Mode
+  index: 11
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: Mono
+  toggle_true_variant: Stereo
+- name: Quality
+  index: 12
+  min: 0.0
+  max: 1.0
+  presumed_enum_values:
+  - index: 0
+    name: Live
+  - index: 1
+    name: Eco
+  - index: 2
+    name: Precise
+  step_size_large: 0.5
+  step_size_normal: 0.5
+  step_size_small: 0.5
+- name: Bypass
+  index: 13
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: Off
+  toggle_true_variant: On
+- name: Sidechain Mode
+  index: 14
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: Int. SC
+  toggle_true_variant: Ext. SC
+- name: Delta
+  index: 15
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: Off
+  toggle_true_variant: On
+- name: Meter Range
+  index: 16
+  min: 0.0
+  max: 1.0
+  presumed_enum_values:
+  - index: 0
+    name: 2 dB
+  - index: 1
+    name: 3 dB
+  - index: 2
+    name: 4 dB
+  - index: 3
+    name: 6 dB
+  - index: 4
+    name: 9 dB
+  - index: 5
+    name: 12 dB
+  - index: 6
+    name: 18 dB
+  - index: 7
+    name: 24 dB
+  - index: 8
+    name: 32 dB
+  step_size_large: 0.125
+  step_size_normal: 0.125
+  step_size_small: 0.125
+- name: Meter Mode
+  index: 17
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: Relative
+  toggle_true_variant: Absolute
+- name: Meter Source
+  index: 18
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: Internal
+  toggle_true_variant: Effective
+- name: Meter Speed
+  index: 19
+  min: 0.0
+  max: 1.0
+  is_toggle: true
+  toggle_false_variant: Slow
+  toggle_true_variant: Fast
+- name: Program
+  index: 20
+  min: 0.0
+  max: 1.0
+  presumed_enum_values:
+  - index: 0
+    name: Default
+  - index: 1
+    name: PRST001
+  - index: 2
+    name: PRST002
+  - index: 3
+    name: PRST003
+  - index: 4
+    name: PRST004
+  - index: 5
+    name: PRST005
+  - index: 6
+    name: PRST006
+  - index: 7
+    name: PRST007
+  - index: 8
+    name: PRST008
+  - index: 9
+    name: PRST009
+  - index: 10
+    name: PRST010
+  - index: 11
+    name: PRST011
+  - index: 12
+    name: PRST012
+  - index: 13
+    name: PRST013
+  - index: 14
+    name: USER001
+  - index: 15
+    name: USER002
+  - index: 16
+    name: USER003
+  - index: 17
+    name: USER004
+  - index: 18
+    name: USER005
+  - index: 19
+    name: USER006
+  - index: 20
+    name: USER007
+  - index: 21
+    name: USER008
+  - index: 22
+    name: USER009
+  - index: 23
+    name: USER010
+  - index: 24
+    name: USER011
+  - index: 25
+    name: USER012
+  - index: 26
+    name: USER013
+  - index: 27
+    name: USER014
+  - index: 28
+    name: USER015
+  - index: 29
+    name: USER016
+  - index: 30
+    name: USER017
+  - index: 31
+    name: USER018
+  - index: 32
+    name: USER019
+  - index: 33
+    name: USER020
+  - index: 34
+    name: USER021
+  - index: 35
+    name: USER022
+  - index: 36
+    name: USER023
+  - index: 37
+    name: USER024
+  step_size_large: 0.027027028
+  step_size_normal: 0.027027028
+  step_size_small: 0.027027028
+- name: ReaperBypass
+  index: 21
+  min: 0.0
+  max: 1.0
+- name: ReaperWet
+  index: 22
+  min: 0.0
+  max: 1.0
+- name: ReaperDelta
+  index: 23
+  min: 0.0
+  max: 1.0
+pages:
+- assignments:
+  - widget: 1
+    param: SC Filter Freq
+    gesture: normal
+  - widget: 2
+    param: SC Filter On
+    gesture: click
+  - widget: 3
+    param: Attack
+    gesture: normal
+  - widget: 4
+    param: Mode
+    gesture: normal
+  - widget: 5
+    param: Release
+    gesture: normal
+  - widget: 6
+    param: Ratio
+    gesture: normal
+  - widget: 7
+    param: Thresh.
+    gesture: normal
+  - widget: 8
+    param: Knee
+    gesture: normal
+  - widget: 9
+    param: Makeup
+    gesture: normal
+  - widget: 10
+    param: DryMix
+    gesture: normal
+  - widget: 11
+    param: Output
+    gesture: normal
+  - widget: 12
+    param: Stereo Mode
+    gesture: click
+  - widget: 13
+    param: Quality
+    gesture: normal
+  - widget: 14
+    param: Bypass
+    gesture: click
+  - widget: 15
+    param: Sidechain Mode
+    gesture: click
+  - widget: 1
+    param: Delta
+    gesture: shift_click
+  - widget: 2
+    param: Meter Range
+    gesture: shift
+  - widget: 3
+    param: Meter Mode
+    gesture: shift_click
+  - widget: 4
+    param: Meter Source
+    gesture: shift_click
+  - widget: 5
+    param: Meter Speed
+    gesture: shift_click
+  - widget: 6
+    param: Program
+    gesture: shift
+  - widget: 16
+    param: ReaperBypass
+    gesture: click
+  - widget: 16
+    param: ReaperWet
+    gesture: shift
+  - widget: 16
+    param: ReaperDelta
+    gesture: shift_click
