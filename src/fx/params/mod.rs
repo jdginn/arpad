@@ -1,9 +1,9 @@
 use uuid::Uuid;
 
-use crate::modes::bound_param::{Kind, ParamKind};
 use crate::fx::channel_strip_adapters::FxAdapterTyped;
-use crate::widget::EncoderTurn;
+use crate::modes::bound_param::{Kind, ParamKind};
 use crate::track;
+use crate::widget::EncoderTurn;
 use rotary_enum_derive::RotaryEnum;
 
 #[path = "generated/_1175compressor.rs"]

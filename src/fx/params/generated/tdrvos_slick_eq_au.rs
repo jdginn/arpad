@@ -1,9 +1,9 @@
 use uuid::Uuid;
 
-use crate::modes::bound_param::{Kind, ParamKind};
 use crate::fx::channel_strip_adapters::FxAdapterTyped;
-use crate::widget::EncoderTurn;
+use crate::modes::bound_param::{Kind, ParamKind};
 use crate::track;
+use crate::widget::EncoderTurn;
 use rotary_enum_derive::RotaryEnum;
 
 pub const FX_NAME: &str = "AU: TDR VOS SlickEQ (Tokyo Dawn Labs)";
@@ -20,12 +20,12 @@ pub enum LOWShape {
 impl LOWShape {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
+            Self::On => 0.0,
+            Self::Off => 1.0,
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
+        if value >= 0.5 {
             Self::Off
         } else {
             Self::On
@@ -55,12 +55,12 @@ pub enum HIGHShape {
 impl HIGHShape {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
+            Self::On => 0.0,
+            Self::Off => 1.0,
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
+        if value >= 0.5 {
             Self::Off
         } else {
             Self::On
@@ -119,12 +119,12 @@ pub enum EQSat {
 impl EQSat {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
+            Self::On => 0.0,
+            Self::Off => 1.0,
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
+        if value >= 0.5 {
             Self::Off
         } else {
             Self::On
@@ -192,12 +192,12 @@ pub enum Bypass {
 impl Bypass {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
+            Self::On => 0.0,
+            Self::Off => 1.0,
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
+        if value >= 0.5 {
             Self::Off
         } else {
             Self::On
@@ -262,12 +262,12 @@ pub enum LOWBypass {
 impl LOWBypass {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
+            Self::On => 0.0,
+            Self::Off => 1.0,
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
+        if value >= 0.5 {
             Self::Off
         } else {
             Self::On
@@ -289,12 +289,12 @@ pub enum MIDBypass {
 impl MIDBypass {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
+            Self::On => 0.0,
+            Self::Off => 1.0,
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
+        if value >= 0.5 {
             Self::Off
         } else {
             Self::On
@@ -316,12 +316,12 @@ pub enum HIGHBypass {
 impl HIGHBypass {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
+            Self::On => 0.0,
+            Self::Off => 1.0,
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
+        if value >= 0.5 {
             Self::Off
         } else {
             Self::On
@@ -343,12 +343,12 @@ pub enum AutoGain {
 impl AutoGain {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
+            Self::On => 0.0,
+            Self::Off => 1.0,
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
+        if value >= 0.5 {
             Self::Off
         } else {
             Self::On
@@ -396,11 +396,11 @@ impl Kind for Quality {
     }
 }
 
-pub type Bypass2 = f32;
+pub type ReaperBypass = f32;
 
-pub type Wet = f32;
+pub type ReaperWet = f32;
 
-pub type Delta = f32;
+pub type ReaperDelta = f32;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Param {
@@ -425,9 +425,9 @@ pub enum Param {
     HIGHBypass(HIGHBypass),
     AutoGain(AutoGain),
     Quality(Quality),
-    Bypass2(Bypass2),
-    Wet(Wet),
-    Delta(Delta),
+    ReaperBypass(ReaperBypass),
+    ReaperWet(ReaperWet),
+    ReaperDelta(ReaperDelta),
 }
 pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::TrackMsg {
     match param {
@@ -599,7 +599,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             formatted_value: None,
         }
         .into(),
-        Param::Bypass2(value) => track::FXParamValue {
+        Param::ReaperBypass(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 21,
@@ -607,7 +607,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             formatted_value: None,
         }
         .into(),
-        Param::Wet(value) => track::FXParamValue {
+        Param::ReaperWet(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 22,
@@ -615,7 +615,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             formatted_value: None,
         }
         .into(),
-        Param::Delta(value) => track::FXParamValue {
+        Param::ReaperDelta(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 23,
@@ -672,9 +672,9 @@ pub fn decode_trackmsg(msg: track::FXParamValue) -> Option<Param> {
                 None
             }
         }
-        21 => Some(Param::Bypass2(msg.value)),
-        22 => Some(Param::Wet(msg.value)),
-        23 => Some(Param::Delta(msg.value)),
+        21 => Some(Param::ReaperBypass(msg.value)),
+        22 => Some(Param::ReaperWet(msg.value)),
+        23 => Some(Param::ReaperDelta(msg.value)),
         _ => None,
     }
 }

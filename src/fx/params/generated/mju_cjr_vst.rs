@@ -1,9 +1,9 @@
 use uuid::Uuid;
 
-use crate::modes::bound_param::{Kind, ParamKind};
 use crate::fx::channel_strip_adapters::FxAdapterTyped;
-use crate::widget::EncoderTurn;
+use crate::modes::bound_param::{Kind, ParamKind};
 use crate::track;
+use crate::widget::EncoderTurn;
 use rotary_enum_derive::RotaryEnum;
 
 pub const FX_NAME: &str = "VST3: MJUCjr (Klanghelm)";
@@ -54,12 +54,12 @@ pub enum VuMode {
 impl VuMode {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::VU => 0f32,
-            Self::GR => 1f32,
+            Self::VU => 0.0,
+            Self::GR => 1.0,
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
+        if value >= 0.5 {
             Self::GR
         } else {
             Self::VU
@@ -81,12 +81,12 @@ pub enum Bypass {
 impl Bypass {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
+            Self::On => 0.0,
+            Self::Off => 1.0,
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
+        if value >= 0.5 {
             Self::Off
         } else {
             Self::On
@@ -101,19 +101,19 @@ impl Kind for Bypass {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
-pub enum Bypass2 {
+pub enum Bypass1 {
     On,
     Off,
 }
-impl Bypass2 {
+impl Bypass1 {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
+            Self::On => 0.0,
+            Self::Off => 1.0,
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
+        if value >= 0.5 {
             Self::Off
         } else {
             Self::On
@@ -121,17 +121,17 @@ impl Bypass2 {
     }
 }
 
-impl Kind for Bypass2 {
+impl Kind for Bypass1 {
     fn kind(&self) -> ParamKind {
         ParamKind::Toggle
     }
 }
 
-pub type Bypass3 = f32;
+pub type ReaperBypass = f32;
 
-pub type Wet = f32;
+pub type ReaperWet = f32;
 
-pub type Delta = f32;
+pub type ReaperDelta = f32;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Param {
@@ -140,10 +140,10 @@ pub enum Param {
     Timing(Timing),
     VuMode(VuMode),
     Bypass(Bypass),
-    Bypass2(Bypass2),
-    Bypass3(Bypass3),
-    Wet(Wet),
-    Delta(Delta),
+    Bypass1(Bypass1),
+    ReaperBypass(ReaperBypass),
+    ReaperWet(ReaperWet),
+    ReaperDelta(ReaperDelta),
 }
 pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::TrackMsg {
     match param {
@@ -187,7 +187,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             formatted_value: None,
         }
         .into(),
-        Param::Bypass2(value) => track::FXParamValue {
+        Param::Bypass1(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 5,
@@ -195,7 +195,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             formatted_value: None,
         }
         .into(),
-        Param::Bypass3(value) => track::FXParamValue {
+        Param::ReaperBypass(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 6,
@@ -203,7 +203,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             formatted_value: None,
         }
         .into(),
-        Param::Wet(value) => track::FXParamValue {
+        Param::ReaperWet(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 7,
@@ -211,7 +211,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             formatted_value: None,
         }
         .into(),
-        Param::Delta(value) => track::FXParamValue {
+        Param::ReaperDelta(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 8,
@@ -234,10 +234,10 @@ pub fn decode_trackmsg(msg: track::FXParamValue) -> Option<Param> {
         }
         3 => Some(Param::VuMode(VuMode::from_raw(msg.value))),
         4 => Some(Param::Bypass(Bypass::from_raw(msg.value))),
-        5 => Some(Param::Bypass2(Bypass2::from_raw(msg.value))),
-        6 => Some(Param::Bypass3(msg.value)),
-        7 => Some(Param::Wet(msg.value)),
-        8 => Some(Param::Delta(msg.value)),
+        5 => Some(Param::Bypass1(Bypass1::from_raw(msg.value))),
+        6 => Some(Param::ReaperBypass(msg.value)),
+        7 => Some(Param::ReaperWet(msg.value)),
+        8 => Some(Param::ReaperDelta(msg.value)),
         _ => None,
     }
 }

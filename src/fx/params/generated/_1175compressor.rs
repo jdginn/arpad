@@ -1,9 +1,9 @@
 use uuid::Uuid;
 
-use crate::modes::bound_param::{Kind, ParamKind};
 use crate::fx::channel_strip_adapters::FxAdapterTyped;
-use crate::widget::EncoderTurn;
+use crate::modes::bound_param::{Kind, ParamKind};
 use crate::track;
+use crate::widget::EncoderTurn;
 use rotary_enum_derive::RotaryEnum;
 
 pub const FX_NAME: &str = "JS: 1175 Compressor";
@@ -73,11 +73,11 @@ pub type Release = f32;
 
 pub type Mix = f32;
 
-pub type Bypass = f32;
+pub type ReaperBypass = f32;
 
-pub type Wet = f32;
+pub type ReaperWet = f32;
 
-pub type Delta = f32;
+pub type ReaperDelta = f32;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Param {
@@ -87,9 +87,9 @@ pub enum Param {
     Attack(Attack),
     Release(Release),
     Mix(Mix),
-    Bypass(Bypass),
-    Wet(Wet),
-    Delta(Delta),
+    ReaperBypass(ReaperBypass),
+    ReaperWet(ReaperWet),
+    ReaperDelta(ReaperDelta),
 }
 pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::TrackMsg {
     match param {
@@ -141,7 +141,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             formatted_value: None,
         }
         .into(),
-        Param::Bypass(value) => track::FXParamValue {
+        Param::ReaperBypass(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 6,
@@ -149,7 +149,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             formatted_value: None,
         }
         .into(),
-        Param::Wet(value) => track::FXParamValue {
+        Param::ReaperWet(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 7,
@@ -157,7 +157,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             formatted_value: None,
         }
         .into(),
-        Param::Delta(value) => track::FXParamValue {
+        Param::ReaperDelta(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 8,
@@ -181,9 +181,9 @@ pub fn decode_trackmsg(msg: track::FXParamValue) -> Option<Param> {
         3 => Some(Param::Attack(msg.value)),
         4 => Some(Param::Release(msg.value)),
         5 => Some(Param::Mix(msg.value)),
-        6 => Some(Param::Bypass(msg.value)),
-        7 => Some(Param::Wet(msg.value)),
-        8 => Some(Param::Delta(msg.value)),
+        6 => Some(Param::ReaperBypass(msg.value)),
+        7 => Some(Param::ReaperWet(msg.value)),
+        8 => Some(Param::ReaperDelta(msg.value)),
         _ => None,
     }
 }

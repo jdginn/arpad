@@ -1,9 +1,9 @@
 use uuid::Uuid;
 
-use crate::modes::bound_param::{Kind, ParamKind};
 use crate::fx::channel_strip_adapters::FxAdapterTyped;
-use crate::widget::EncoderTurn;
+use crate::modes::bound_param::{Kind, ParamKind};
 use crate::track;
+use crate::widget::EncoderTurn;
 use rotary_enum_derive::RotaryEnum;
 
 pub const FX_NAME: &str = "VST3: TDR Molotok (Tokyo Dawn Labs)";
@@ -18,12 +18,12 @@ pub enum SCFilterOn {
 impl SCFilterOn {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
+            Self::On => 0.0,
+            Self::Off => 1.0,
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
+        if value >= 0.5 {
             Self::Off
         } else {
             Self::On
@@ -119,12 +119,12 @@ pub enum StereoMode {
 impl StereoMode {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::Stereo => 0f32,
-            Self::Mono => 1f32,
+            Self::Stereo => 0.0,
+            Self::Mono => 1.0,
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
+        if value >= 0.5 {
             Self::Mono
         } else {
             Self::Stereo
@@ -180,12 +180,12 @@ pub enum Bypass {
 impl Bypass {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
+            Self::On => 0.0,
+            Self::Off => 1.0,
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
+        if value >= 0.5 {
             Self::Off
         } else {
             Self::On
@@ -207,12 +207,12 @@ pub enum SidechainMode {
 impl SidechainMode {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::ExtSC => 0f32,
-            Self::IntSC => 1f32,
+            Self::ExtSC => 0.0,
+            Self::IntSC => 1.0,
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
+        if value >= 0.5 {
             Self::IntSC
         } else {
             Self::ExtSC
@@ -234,12 +234,12 @@ pub enum Delta {
 impl Delta {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
+            Self::On => 0.0,
+            Self::Off => 1.0,
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
+        if value >= 0.5 {
             Self::Off
         } else {
             Self::On
@@ -313,12 +313,12 @@ pub enum MeterMode {
 impl MeterMode {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::Absolute => 0f32,
-            Self::Relative => 1f32,
+            Self::Absolute => 0.0,
+            Self::Relative => 1.0,
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
+        if value >= 0.5 {
             Self::Relative
         } else {
             Self::Absolute
@@ -340,12 +340,12 @@ pub enum MeterSource {
 impl MeterSource {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::Effective => 0f32,
-            Self::Internal => 1f32,
+            Self::Effective => 0.0,
+            Self::Internal => 1.0,
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
+        if value >= 0.5 {
             Self::Internal
         } else {
             Self::Effective
@@ -367,12 +367,12 @@ pub enum MeterSpeed {
 impl MeterSpeed {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::Fast => 0f32,
-            Self::Slow => 1f32,
+            Self::Fast => 0.0,
+            Self::Slow => 1.0,
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
+        if value >= 0.5 {
             Self::Slow
         } else {
             Self::Fast
@@ -525,11 +525,11 @@ impl Kind for Program {
     }
 }
 
-pub type Bypass2 = f32;
+pub type ReaperBypass = f32;
 
-pub type Wet = f32;
+pub type ReaperWet = f32;
 
-pub type Delta2 = f32;
+pub type ReaperDelta = f32;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Param {
@@ -554,9 +554,9 @@ pub enum Param {
     MeterSource(MeterSource),
     MeterSpeed(MeterSpeed),
     Program(Program),
-    Bypass2(Bypass2),
-    Wet(Wet),
-    Delta2(Delta2),
+    ReaperBypass(ReaperBypass),
+    ReaperWet(ReaperWet),
+    ReaperDelta(ReaperDelta),
 }
 pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::TrackMsg {
     match param {
@@ -728,7 +728,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             formatted_value: None,
         }
         .into(),
-        Param::Bypass2(value) => track::FXParamValue {
+        Param::ReaperBypass(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 21,
@@ -736,7 +736,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             formatted_value: None,
         }
         .into(),
-        Param::Wet(value) => track::FXParamValue {
+        Param::ReaperWet(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 22,
@@ -744,7 +744,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             formatted_value: None,
         }
         .into(),
-        Param::Delta2(value) => track::FXParamValue {
+        Param::ReaperDelta(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 23,
@@ -801,9 +801,9 @@ pub fn decode_trackmsg(msg: track::FXParamValue) -> Option<Param> {
                 None
             }
         }
-        21 => Some(Param::Bypass2(msg.value)),
-        22 => Some(Param::Wet(msg.value)),
-        23 => Some(Param::Delta2(msg.value)),
+        21 => Some(Param::ReaperBypass(msg.value)),
+        22 => Some(Param::ReaperWet(msg.value)),
+        23 => Some(Param::ReaperDelta(msg.value)),
         _ => None,
     }
 }

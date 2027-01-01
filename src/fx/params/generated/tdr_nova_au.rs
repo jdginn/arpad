@@ -1,9 +1,9 @@
 use uuid::Uuid;
 
-use crate::modes::bound_param::{Kind, ParamKind};
 use crate::fx::channel_strip_adapters::FxAdapterTyped;
-use crate::widget::EncoderTurn;
+use crate::modes::bound_param::{Kind, ParamKind};
 use crate::track;
+use crate::widget::EncoderTurn;
 use rotary_enum_derive::RotaryEnum;
 
 pub const FX_NAME: &str = "AU: TDR Nova (Tokyo Dawn Labs)";
@@ -16,12 +16,12 @@ pub enum Band1Selected {
 impl Band1Selected {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
+            Self::On => 0.0,
+            Self::Off => 1.0,
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
+        if value >= 0.5 {
             Self::Off
         } else {
             Self::On
@@ -43,12 +43,12 @@ pub enum Band1Active {
 impl Band1Active {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
+            Self::On => 0.0,
+            Self::Off => 1.0,
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
+        if value >= 0.5 {
             Self::Off
         } else {
             Self::On
@@ -148,12 +148,12 @@ pub enum Band1Split {
 impl Band1Split {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
+            Self::On => 0.0,
+            Self::Off => 1.0,
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
+        if value >= 0.5 {
             Self::Off
         } else {
             Self::On
@@ -179,12 +179,12 @@ pub enum Band2Selected {
 impl Band2Selected {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
+            Self::On => 0.0,
+            Self::Off => 1.0,
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
+        if value >= 0.5 {
             Self::Off
         } else {
             Self::On
@@ -206,12 +206,12 @@ pub enum Band2Active {
 impl Band2Active {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
+            Self::On => 0.0,
+            Self::Off => 1.0,
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
+        if value >= 0.5 {
             Self::Off
         } else {
             Self::On
@@ -311,12 +311,12 @@ pub enum Band2Split {
 impl Band2Split {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
+            Self::On => 0.0,
+            Self::Off => 1.0,
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
+        if value >= 0.5 {
             Self::Off
         } else {
             Self::On
@@ -342,12 +342,12 @@ pub enum Band3Selected {
 impl Band3Selected {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
+            Self::On => 0.0,
+            Self::Off => 1.0,
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
+        if value >= 0.5 {
             Self::Off
         } else {
             Self::On
@@ -369,12 +369,12 @@ pub enum Band3Active {
 impl Band3Active {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
+            Self::On => 0.0,
+            Self::Off => 1.0,
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
+        if value >= 0.5 {
             Self::Off
         } else {
             Self::On
@@ -474,12 +474,12 @@ pub enum Band3Split {
 impl Band3Split {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
+            Self::On => 0.0,
+            Self::Off => 1.0,
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
+        if value >= 0.5 {
             Self::Off
         } else {
             Self::On
@@ -505,12 +505,12 @@ pub enum Band4Selected {
 impl Band4Selected {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
+            Self::On => 0.0,
+            Self::Off => 1.0,
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
+        if value >= 0.5 {
             Self::Off
         } else {
             Self::On
@@ -532,12 +532,12 @@ pub enum Band4Active {
 impl Band4Active {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
+            Self::On => 0.0,
+            Self::Off => 1.0,
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
+        if value >= 0.5 {
             Self::Off
         } else {
             Self::On
@@ -637,12 +637,12 @@ pub enum Band4Split {
 impl Band4Split {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
+            Self::On => 0.0,
+            Self::Off => 1.0,
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
+        if value >= 0.5 {
             Self::Off
         } else {
             Self::On
@@ -668,12 +668,12 @@ pub enum HPSelected {
 impl HPSelected {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
+            Self::On => 0.0,
+            Self::Off => 1.0,
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
+        if value >= 0.5 {
             Self::Off
         } else {
             Self::On
@@ -695,12 +695,12 @@ pub enum HPActive {
 impl HPActive {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
+            Self::On => 0.0,
+            Self::Off => 1.0,
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
+        if value >= 0.5 {
             Self::Off
         } else {
             Self::On
@@ -761,12 +761,12 @@ pub enum LPSelected {
 impl LPSelected {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
+            Self::On => 0.0,
+            Self::Off => 1.0,
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
+        if value >= 0.5 {
             Self::Off
         } else {
             Self::On
@@ -788,12 +788,12 @@ pub enum LPActive {
 impl LPActive {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
+            Self::On => 0.0,
+            Self::Off => 1.0,
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
+        if value >= 0.5 {
             Self::Off
         } else {
             Self::On
@@ -856,12 +856,12 @@ pub enum WideBandDyn {
 impl WideBandDyn {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
+            Self::On => 0.0,
+            Self::Off => 1.0,
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
+        if value >= 0.5 {
             Self::Off
         } else {
             Self::On
@@ -891,12 +891,12 @@ pub enum MasterBypass {
 impl MasterBypass {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
+            Self::On => 0.0,
+            Self::Off => 1.0,
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
+        if value >= 0.5 {
             Self::Off
         } else {
             Self::On
@@ -918,12 +918,12 @@ pub enum DynamicDelta {
 impl DynamicDelta {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
+            Self::On => 0.0,
+            Self::Off => 1.0,
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
+        if value >= 0.5 {
             Self::Off
         } else {
             Self::On
@@ -949,12 +949,12 @@ pub enum EQAutoGain {
 impl EQAutoGain {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
+            Self::On => 0.0,
+            Self::Off => 1.0,
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
+        if value >= 0.5 {
             Self::Off
         } else {
             Self::On
@@ -1096,12 +1096,12 @@ pub enum DisplayEQRange {
 impl DisplayEQRange {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
+            Self::On => 0.0,
+            Self::Off => 1.0,
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
+        if value >= 0.5 {
             Self::Off
         } else {
             Self::On
@@ -1123,12 +1123,12 @@ pub enum DisplayFFTFloor {
 impl DisplayFFTFloor {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
+            Self::On => 0.0,
+            Self::Off => 1.0,
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
+        if value >= 0.5 {
             Self::Off
         } else {
             Self::On
@@ -1218,12 +1218,12 @@ pub enum Solo {
 impl Solo {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::On => 0f32,
-            Self::Off => 1f32,
+            Self::On => 0.0,
+            Self::Off => 1.0,
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
+        if value >= 0.5 {
             Self::Off
         } else {
             Self::On
@@ -1237,11 +1237,11 @@ impl Kind for Solo {
     }
 }
 
-pub type Bypass = f32;
+pub type ReaperBypass = f32;
 
-pub type Wet = f32;
+pub type ReaperWet = f32;
 
-pub type Delta = f32;
+pub type ReaperDelta = f32;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Param {
@@ -1320,9 +1320,9 @@ pub enum Param {
     SidechainMode(SidechainMode),
     AnalyzerSpeed(AnalyzerSpeed),
     Solo(Solo),
-    Bypass(Bypass),
-    Wet(Wet),
-    Delta(Delta),
+    ReaperBypass(ReaperBypass),
+    ReaperWet(ReaperWet),
+    ReaperDelta(ReaperDelta),
 }
 pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::TrackMsg {
     match param {
@@ -1926,7 +1926,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             formatted_value: None,
         }
         .into(),
-        Param::Bypass(value) => track::FXParamValue {
+        Param::ReaperBypass(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 75,
@@ -1934,7 +1934,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             formatted_value: None,
         }
         .into(),
-        Param::Wet(value) => track::FXParamValue {
+        Param::ReaperWet(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 76,
@@ -1942,7 +1942,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             formatted_value: None,
         }
         .into(),
-        Param::Delta(value) => track::FXParamValue {
+        Param::ReaperDelta(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 77,
@@ -2119,9 +2119,9 @@ pub fn decode_trackmsg(msg: track::FXParamValue) -> Option<Param> {
             }
         }
         74 => Some(Param::Solo(Solo::from_raw(msg.value))),
-        75 => Some(Param::Bypass(msg.value)),
-        76 => Some(Param::Wet(msg.value)),
-        77 => Some(Param::Delta(msg.value)),
+        75 => Some(Param::ReaperBypass(msg.value)),
+        76 => Some(Param::ReaperWet(msg.value)),
+        77 => Some(Param::ReaperDelta(msg.value)),
         _ => None,
     }
 }

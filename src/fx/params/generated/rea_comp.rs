@@ -1,9 +1,9 @@
 use uuid::Uuid;
 
-use crate::modes::bound_param::{Kind, ParamKind};
 use crate::fx::channel_strip_adapters::FxAdapterTyped;
-use crate::widget::EncoderTurn;
+use crate::modes::bound_param::{Kind, ParamKind};
 use crate::track;
+use crate::widget::EncoderTurn;
 use rotary_enum_derive::RotaryEnum;
 
 pub const FX_NAME: &str = "VST: ReaComp (Cockos)";
@@ -40,12 +40,12 @@ pub enum FilterPreview {
 impl FilterPreview {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::_1 => 0f32,
-            Self::_0 => 1f32,
+            Self::_1 => 0.0,
+            Self::_0 => 1.0,
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
+        if value >= 0.5 {
             Self::_0
         } else {
             Self::_1
@@ -71,12 +71,12 @@ pub enum AutoMakeUpGain {
 impl AutoMakeUpGain {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::_1 => 0f32,
-            Self::_0 => 1f32,
+            Self::_1 => 0.0,
+            Self::_0 => 1.0,
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
+        if value >= 0.5 {
             Self::_0
         } else {
             Self::_1
@@ -98,12 +98,12 @@ pub enum AutoRelease {
 impl AutoRelease {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::_1 => 0f32,
-            Self::_0 => 1f32,
+            Self::_1 => 0.0,
+            Self::_0 => 1.0,
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 {
+        if value >= 0.5 {
             Self::_0
         } else {
             Self::_1
@@ -163,11 +163,11 @@ pub type MultichannelMode = f32;
 
 pub type MeteringIndex = f32;
 
-pub type Bypass = f32;
+pub type ReaperBypass = f32;
 
-pub type Wet2 = f32;
+pub type ReaperWet = f32;
 
-pub type Delta = f32;
+pub type ReaperDelta = f32;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Param {
@@ -192,9 +192,9 @@ pub enum Param {
     DeprecatedBrokenAntiAlias(DeprecatedBrokenAntiAlias),
     MultichannelMode(MultichannelMode),
     MeteringIndex(MeteringIndex),
-    Bypass(Bypass),
-    Wet2(Wet2),
-    Delta(Delta),
+    ReaperBypass(ReaperBypass),
+    ReaperWet(ReaperWet),
+    ReaperDelta(ReaperDelta),
 }
 pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::TrackMsg {
     match param {
@@ -366,7 +366,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             formatted_value: None,
         }
         .into(),
-        Param::Bypass(value) => track::FXParamValue {
+        Param::ReaperBypass(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 21,
@@ -374,7 +374,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             formatted_value: None,
         }
         .into(),
-        Param::Wet2(value) => track::FXParamValue {
+        Param::ReaperWet(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 22,
@@ -382,7 +382,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             formatted_value: None,
         }
         .into(),
-        Param::Delta(value) => track::FXParamValue {
+        Param::ReaperDelta(value) => track::FXParamValue {
             track_guid,
             fx_index,
             param_index: 23,
@@ -421,9 +421,9 @@ pub fn decode_trackmsg(msg: track::FXParamValue) -> Option<Param> {
         18 => Some(Param::DeprecatedBrokenAntiAlias(msg.value)),
         19 => Some(Param::MultichannelMode(msg.value)),
         20 => Some(Param::MeteringIndex(msg.value)),
-        21 => Some(Param::Bypass(msg.value)),
-        22 => Some(Param::Wet2(msg.value)),
-        23 => Some(Param::Delta(msg.value)),
+        21 => Some(Param::ReaperBypass(msg.value)),
+        22 => Some(Param::ReaperWet(msg.value)),
+        23 => Some(Param::ReaperDelta(msg.value)),
         _ => None,
     }
 }
