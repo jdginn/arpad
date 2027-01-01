@@ -79,6 +79,14 @@ fn generated_widgets_match_compiled_fixture() {
     custom.pages[0].assignments[0].name_override = Some("My gain".into());
     custom.pages[0].assignments[0].ring = Some(Ring::FromCenter);
     custom.pages[0].assignments[0].accel = Some(Accel::Center);
+    custom.widget_count = 6;
+    for assignment in &mut custom.pages[0].assignments {
+        if assignment.widget == 4 {
+            assignment.widget = 6;
+        } else if assignment.widget > 1 {
+            assignment.widget += 1;
+        }
+    }
     fs::create_dir(dir.0.join("custom-layouts")).unwrap();
     fs::write(
         dir.0.join("custom-layouts").join(&filename),
@@ -119,6 +127,42 @@ fn generated_widgets_match_compiled_fixture() {
         fx,
         format_rust(include_str!("../../../tests/fixtures/widget_codegen/fx.rs"))
     );
+}
+
+#[test]
+fn empty_page_generates_only_skips() {
+    let dir = TestDir::new();
+    let filename = layout::filename("AU: MJUCjr (Klanghelm)");
+    let source = "- fx_name: 'AU: MJUCjr (Klanghelm)'\n  params:\n    - { name: Makeup, index: 0, min: 0.0, max: 1.0 }\n";
+    fs::write(dir.0.join("source.yaml"), source).unwrap();
+    let fx: Vec<Fx> = serde_yaml::from_str(source).unwrap();
+    let (generated, _) = layout::generate(&fx[0], 4).unwrap();
+    fs::write(
+        dir.0.join("layouts").join(&filename),
+        serde_yaml::to_string(&generated).unwrap(),
+    )
+    .unwrap();
+    let mut custom = generated;
+    custom.pages[0].assignments.clear();
+    fs::create_dir(dir.0.join("custom-layouts")).unwrap();
+    fs::write(
+        dir.0.join("custom-layouts").join(&filename),
+        serde_yaml::to_string(&custom).unwrap(),
+    )
+    .unwrap();
+    let output = dir.run();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let generated = fs::read_to_string(dir.0.join("widgets/generated/mju_cjr.rs")).unwrap();
+    assert_eq!(
+        generated.matches("bank.skip();").count(),
+        custom.widget_count
+    );
+    assert!(!generated.contains("EmptyWidget"));
+    assert!(!generated.contains("bank.push("));
 }
 
 #[test]

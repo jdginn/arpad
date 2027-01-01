@@ -201,8 +201,10 @@ pub fn create_page(page: usize) -> Option<Box<dyn PluginWidgetBank>> {
     match page {
         0 => {
             bank.push(WidgetBase::from(MakeupWidget::new()));
+            bank.skip();
             bank.push(WidgetBase::from(TimingWidget::new()));
             bank.push(WidgetBase::from(VuModeWidget::new()));
+            bank.skip();
             bank.push(WidgetBase::from(ReaperWetWidget::new()));
         }
         _ => return None,

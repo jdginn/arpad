@@ -187,6 +187,10 @@ directory as a module in the application; its `page_count` and `create_page`
 functions select an FX by its exact name. The bank does not implement page
 switching or FX instance routing.
 
+Generated pages call `bank.push(...)` for assigned widget slots and `bank.skip()`
+for empty slots. Replace a `skip()` with a `push(...)` to populate that slot in a
+custom Rust module; subsequent slot indices stay unchanged.
+
 Layout filenames use a readable slug of the FX name (for example,
 `fx_au_airwindows_consolidated_airwindows.yaml`), without a hash. FX names
 which normalize to the same filename are rejected and must be resolved rather

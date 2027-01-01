@@ -302,8 +302,8 @@ fn widget_name(
     assignments: &[&Assignment],
     params: &HashMap<&str, &FxParam>,
     used: &mut HashSet<String>,
-) -> String {
-    let base = [
+) -> Result<String, String> {
+    let assignment = [
         Gesture::Normal,
         Gesture::Shift,
         Gesture::Click,
@@ -311,9 +311,11 @@ fn widget_name(
     ]
     .iter()
     .find_map(|gesture| assignments.iter().find(|a| a.gesture == *gesture))
-    .and_then(|a| params.get(a.param.as_str()))
-    .map_or("Empty", |param| param.repr.as_str());
-    make_unique(format!("{base}Widget"), used)
+    .ok_or_else(|| "cannot name a widget with no assignments".to_string())?;
+    let param = params
+        .get(assignment.param.as_str())
+        .ok_or_else(|| format!("missing generated FX parameter {:?}", assignment.param))?;
+    Ok(make_unique(format!("{}Widget", param.repr), used))
 }
 
 fn is_float_toggle(param: &FxParam) -> bool {
@@ -417,9 +419,13 @@ fn render(fx: &Fx, layout: &Layout, module: &str) -> Result<String, String> {
                 .iter()
                 .filter(|a| a.widget == widget)
                 .collect();
-            let name = widget_name(&assignments, &params, &mut used_names);
-            render_widget(&mut code, &name, &assignments, &params)?;
-            names.push(name);
+            if assignments.is_empty() {
+                names.push(None);
+            } else {
+                let name = widget_name(&assignments, &params, &mut used_names)?;
+                render_widget(&mut code, &name, &assignments, &params)?;
+                names.push(Some(name));
+            }
         }
         page_widgets.push(names);
     }
@@ -442,7 +448,11 @@ fn render(fx: &Fx, layout: &Layout, module: &str) -> Result<String, String> {
     for (page, names) in page_widgets.iter().enumerate() {
         writeln!(code, "{page} => {{").unwrap();
         for name in names {
-            writeln!(code, "bank.push(WidgetBase::from({name}::new()));").unwrap();
+            if let Some(name) = name {
+                writeln!(code, "bank.push(WidgetBase::from({name}::new()));").unwrap();
+            } else {
+                writeln!(code, "bank.skip();").unwrap();
+            }
         }
         writeln!(code, "}},").unwrap();
     }
@@ -600,8 +610,5 @@ mod tests {
         ] {
             assert_eq!(field_name(ty), field);
         }
-        let mut used = HashSet::new();
-        assert_eq!(widget_name(&[], &HashMap::new(), &mut used), "EmptyWidget");
-        assert_eq!(widget_name(&[], &HashMap::new(), &mut used), "EmptyWidget2");
     }
 }
