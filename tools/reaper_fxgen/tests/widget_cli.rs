@@ -122,10 +122,108 @@ fn generated_widgets_match_compiled_fixture() {
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
-    let fx = fs::read_to_string(dir.0.join("fx/mju_cjr.rs")).unwrap();
+    let fx = fs::read_to_string(dir.0.join("fx/generated/mju_cjr.rs")).unwrap();
     assert_eq!(
         fx,
         format_rust(include_str!("../../../tests/fixtures/widget_codegen/fx.rs"))
+    );
+}
+
+#[test]
+fn default_directories_and_custom_params_are_preserved() {
+    let dir = TestDir::new();
+    let source = dir.0.join("source.yaml");
+    let params = dir.0.join("src/fx/params");
+    fs::create_dir_all(params.join("custom")).unwrap();
+    let custom = params.join("custom/mju_cjr.rs");
+    fs::write(&custom, "// custom parameter module\n").unwrap();
+
+    let output = Command::new(env!("CARGO_BIN_EXE_reaper_fxgen"))
+        .current_dir(&dir.0)
+        .arg(&source)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(params.join("generated/mju_cjr.rs").is_file());
+    assert_eq!(
+        fs::read_to_string(&custom).unwrap(),
+        "// custom parameter module\n"
+    );
+    let registry = fs::read_to_string(params.join("mod.rs")).unwrap();
+    assert!(registry.contains("#[path = \"custom/mju_cjr.rs\"]"));
+    assert!(registry.contains("#[path = \"generated/tdr_molotok.rs\"]"));
+
+    let mut regenerate = Command::new(env!("CARGO_BIN_EXE_reaper_fxgen"))
+        .current_dir(&dir.0)
+        .arg(&source)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    regenerate.stdin.take().unwrap().write_all(b"y\n").unwrap();
+    let output = regenerate.wait_with_output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        fs::read_to_string(&custom).unwrap(),
+        "// custom parameter module\n"
+    );
+
+    let output = Command::new(env!("CARGO_BIN_EXE_fx_layout"))
+        .current_dir(&dir.0)
+        .arg("generate")
+        .arg(&source)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(dir.0.join("src/fx/layouts/generated").is_dir());
+    let output = Command::new(env!("CARGO_BIN_EXE_reaper_fxgen"))
+        .current_dir(&dir.0)
+        .arg(&source)
+        .arg("--widgets")
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(dir.0.join("src/fx/widgets/generated/mju_cjr.rs").is_file());
+}
+
+#[cfg(unix)]
+#[test]
+fn parameter_generation_rejects_symlinked_generated_directory() {
+    use std::os::unix::fs::symlink;
+    let dir = TestDir::new();
+    let params = dir.0.join("params");
+    let custom = params.join("custom");
+    fs::create_dir_all(&custom).unwrap();
+    fs::write(custom.join("keep.rs"), "preserve").unwrap();
+    symlink(&custom, params.join("generated")).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_reaper_fxgen"))
+        .arg(dir.0.join("source.yaml"))
+        .arg("--out-dir")
+        .arg(&params)
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("not a regular directory"));
+    assert_eq!(
+        fs::read_to_string(custom.join("keep.rs")).unwrap(),
+        "preserve"
     );
 }
 
@@ -376,7 +474,7 @@ fn cli_reports_output_directory_failure() {
     let error = String::from_utf8_lossy(&output.stderr);
     assert!(!output.status.success());
     assert!(
-        error.contains("creating output directory") && error.contains("not-a-directory"),
+        error.contains("inspecting") && error.contains("not-a-directory"),
         "{error}"
     );
 }

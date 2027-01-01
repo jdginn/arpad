@@ -97,13 +97,16 @@ generated and custom layouts. Widget Rust can be generated from these layouts;
 an FX widget mode does not yet consume the resulting banks.
 
 ```bash
-cargo run -p reaper_fxgen --bin fx_layout -- generate /path/to/fx_dump.yaml --generated-dir fx-layouts/generated --custom-dir fx-layouts/custom
-cargo run -p reaper_fxgen --bin fx_layout -- validate /path/to/fx_dump.yaml --generated-dir fx-layouts/generated --custom-dir fx-layouts/custom
+cargo run -p reaper_fxgen --bin fx_layout -- generate /path/to/fx_dump.yaml
+cargo run -p reaper_fxgen --bin fx_layout -- validate /path/to/fx_dump.yaml
 ```
 
 Add `--widgets 24` to `generate` to use 24 widgets instead of the default 16.
-Generated files are refreshed on each `generate`; put user-edited layouts in
-the separate custom directory. Custom files are optional and are not changed
+By default, paths are relative to the current working directory:
+`src/fx/layouts/generated` and `src/fx/layouts/custom`. Override them with
+`--generated-dir` and `--custom-dir`. Generated files are refreshed on each
+`generate`; put user-edited layouts in the separate custom directory.
+Custom files are optional and are not changed
 by generation. Validation requires a generated layout for each source FX,
 validates custom layouts when present, and warns about files with no matching
 FX in either directory.
@@ -155,14 +158,21 @@ Generate the FX parameter modules and widget banks from the same FX dump and
 allow-list, so their module and parameter names agree:
 
 ```bash
-cargo run -p reaper_fxgen -- /path/to/fx_dump.yaml --out-dir /path/to/reaper_fx
-cargo run -p reaper_fxgen -- /path/to/fx_dump.yaml \
-  --widget-output-dir /path/to/plugin_widgets \
-  --layout-generated-dir fx-layouts/generated --layout-custom-dir fx-layouts/custom
+cargo run -p reaper_fxgen -- /path/to/fx_dump.yaml
+cargo run -p reaper_fxgen -- /path/to/fx_dump.yaml --widgets
 ```
 
 If an allow-list is specified, it must be readable; generation fails rather
 than silently including all FX.
+
+Parameter Rust defaults to `src/fx/params`, with generated modules in
+`generated/` and optional overrides in `custom/`. Copy a generated module to
+the corresponding custom filename and rerun generation to select it in
+`mod.rs`; custom modules must expose the same interface used by consumers.
+The generator prompts before clearing existing files in `generated/` and
+never deletes custom files. `--out-dir` overrides the parameter root.
+The existing channel-strip translation adapters live separately in
+`src/fx/channel_strip_adapters`.
 
 Discrete choices are assumed to occupy evenly spaced normalized OSC values in
 their source index order. Toggle endpoints retain their generated variant
@@ -177,7 +187,10 @@ page, including empty widget positions. Fields start at zero or the first
 discrete choice; callers must populate each page with FX feedback before
 relying on its state.
 
-Widget output has `generated/`, optional `custom/`, and a generated `mod.rs`.
+Widget output defaults to `src/fx/widgets`, with `generated/`, optional
+`custom/`, and a generated `mod.rs`. Override the root with
+`--widget-output-dir`; `--layout-generated-dir` and `--layout-custom-dir`
+override the YAML inputs.
 To customize Rust handlers, copy a generated module to the matching filename
 under `custom/`, edit it, and rerun the widget generator. It leaves custom
 modules untouched and selects them in `mod.rs` instead of the generated

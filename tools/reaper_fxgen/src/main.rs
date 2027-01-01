@@ -16,17 +16,20 @@ struct Cli {
     /// Optional path to a text file containing an allow‑list of FX base names to include
     #[clap(short, long)]
     allow_list: Option<PathBuf>,
-    /// Output directory for generated Rust modules
-    #[clap(short, long, default_value = "generated_fx")]
+    /// Root directory for FX parameter modules and their registry.
+    #[clap(short, long, default_value = "src/fx/params")]
     out_dir: PathBuf,
-    /// Generate widgets instead of FX types in this directory.
-    #[clap(long, requires_all = ["layout_generated_dir", "layout_custom_dir"])]
+    /// Generate widget banks instead of parameter modules.
+    #[clap(long)]
+    widgets: bool,
+    /// Generate widget banks in this directory (also selects widget generation).
+    #[clap(long)]
     widget_output_dir: Option<PathBuf>,
     /// Directory containing generated YAML layouts.
-    #[clap(long, requires = "widget_output_dir")]
+    #[clap(long)]
     layout_generated_dir: Option<PathBuf>,
     /// Directory containing optional custom YAML layouts.
-    #[clap(long, requires = "widget_output_dir")]
+    #[clap(long)]
     layout_custom_dir: Option<PathBuf>,
 }
 
@@ -773,13 +776,20 @@ fn write_mod_rs(out_dir: &Path, effects: &[Fx]) -> Result<(), String> {
     write_imports(&mut code);
     writeln!(code).unwrap();
 
-    let mut module_names: Vec<String> =
-        effects.iter().map(|fx| pascal_to_snake(&fx.repr)).collect();
-    module_names.sort();
-    module_names.dedup();
-
-    for m in &module_names {
-        writeln!(code, "pub mod {};", m).unwrap();
+    for fx in effects {
+        let module = pascal_to_snake(&fx.repr);
+        let custom = out_dir.join("custom").join(format!("{module}.rs"));
+        let dir = if widget_gen::regular_file_exists(&custom)? {
+            "custom"
+        } else {
+            "generated"
+        };
+        writeln!(
+            code,
+            "#[path = {:?}] pub mod {module};",
+            format!("{dir}/{module}.rs")
+        )
+        .unwrap();
     }
     writeln!(code).unwrap();
 
@@ -860,9 +870,14 @@ fn collect_files_recursively(dir: &Path) -> Result<Vec<PathBuf>, String> {
         let entry =
             entry.map_err(|error| format!("reading entry in {}: {error}", dir.display()))?;
         let path = entry.path();
-        let meta = entry
-            .metadata()
+        let meta = fs::symlink_metadata(&path)
             .map_err(|error| format!("inspecting output entry {}: {error}", path.display()))?;
+        if meta.file_type().is_symlink() {
+            return Err(format!(
+                "refusing symlink in output directory: {}",
+                path.display()
+            ));
+        }
         if meta.is_dir() {
             out.extend(collect_files_recursively(&path)?);
         } else if meta.is_file() {
@@ -950,7 +965,7 @@ fn run(cli: Cli) -> Result<(), String> {
     let processed_fx_list = process_yaml_fx(raw_fx_list, allow_names)
         .map_err(|error| format!("processing FX source {}: {error}", cli.spec.display()))?;
 
-    if let Some(output_dir) = &cli.widget_output_dir {
+    if cli.widgets || cli.widget_output_dir.is_some() {
         let source_fx: Vec<reaper_fxgen::layout::Fx> = serde_yaml::from_str(&yaml)
             .map_err(|error| format!("parsing layout source {}: {error}", cli.spec.display()))?;
         return widget_gen::generate(
@@ -958,20 +973,57 @@ fn run(cli: Cli) -> Result<(), String> {
             &source_fx,
             cli.layout_generated_dir
                 .as_deref()
-                .ok_or("widget generation requires --layout-generated-dir")?,
+                .unwrap_or_else(|| Path::new("src/fx/layouts/generated")),
             cli.layout_custom_dir
                 .as_deref()
-                .ok_or("widget generation requires --layout-custom-dir")?,
-            output_dir,
+                .unwrap_or_else(|| Path::new("src/fx/layouts/custom")),
+            cli.widget_output_dir
+                .as_deref()
+                .unwrap_or_else(|| Path::new("src/fx/widgets")),
         )
         .map_err(|error| format!("generating widget banks: {error}"));
     }
 
-    prepare_output_directory(&cli.out_dir)?;
+    if cli.layout_generated_dir.is_some() || cli.layout_custom_dir.is_some() {
+        return Err("layout directories require --widgets or --widget-output-dir".into());
+    }
+
+    let mut module_names = HashMap::new();
+    for fx in &processed_fx_list {
+        let module = pascal_to_snake(&fx.repr);
+        if rust_keywords().contains(&module.as_str()) {
+            return Err(format!(
+                "invalid FX module name {module:?} for {:?}",
+                fx.fx_name
+            ));
+        }
+        if let Some(other) = module_names.insert(module.clone(), &fx.fx_name) {
+            return Err(format!(
+                "duplicate FX module name {module:?} for {other:?} and {:?}",
+                fx.fx_name
+            ));
+        }
+    }
+    let generated_dir = cli.out_dir.join("generated");
+    let custom_dir = cli.out_dir.join("custom");
+    for path in [&generated_dir, &custom_dir] {
+        match fs::symlink_metadata(path) {
+            Ok(metadata) if metadata.file_type().is_dir() => {}
+            Ok(_) => return Err(format!("{} is not a regular directory", path.display())),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(format!("inspecting {}: {error}", path.display())),
+        }
+    }
+    for fx in &processed_fx_list {
+        let module = pascal_to_snake(&fx.repr);
+        widget_gen::regular_file_exists(&custom_dir.join(format!("{module}.rs")))?;
+    }
+    widget_gen::regular_file_exists(&cli.out_dir.join("mod.rs"))?;
+    prepare_output_directory(&generated_dir)?;
 
     for fx in &processed_fx_list {
         let module_name = pascal_to_snake(&fx.repr);
-        let file_path = cli.out_dir.join(format!("{module_name}.rs"));
+        let file_path = generated_dir.join(format!("{module_name}.rs"));
         let code = write_fx_file_content(fx)
             .map_err(|error| format!("generating FX module {}: {error}", file_path.display()))?;
         fs::write(&file_path, code).map_err(|error| {

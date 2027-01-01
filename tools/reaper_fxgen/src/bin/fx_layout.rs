@@ -17,9 +17,9 @@ enum Command {
     /// Refresh generated layouts and validate generated and custom layouts.
     Generate {
         source: PathBuf,
-        #[arg(long)]
+        #[arg(long, default_value = "src/fx/layouts/generated")]
         generated_dir: PathBuf,
-        #[arg(long)]
+        #[arg(long, default_value = "src/fx/layouts/custom")]
         custom_dir: PathBuf,
         #[arg(long, default_value_t = 16)]
         widgets: usize,
@@ -27,9 +27,9 @@ enum Command {
     /// Check generated and custom layouts against the source FX dump.
     Validate {
         source: PathBuf,
-        #[arg(long)]
+        #[arg(long, default_value = "src/fx/layouts/generated")]
         generated_dir: PathBuf,
-        #[arg(long)]
+        #[arg(long, default_value = "src/fx/layouts/custom")]
         custom_dir: PathBuf,
     },
 }

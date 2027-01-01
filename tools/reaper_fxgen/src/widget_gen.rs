@@ -44,7 +44,7 @@ fn check_layout(layout: &Layout, source: &layout::Fx, path: &Path) -> Result<(),
     }
 }
 
-fn regular_file_exists(path: &Path) -> Result<bool, String> {
+pub(super) fn regular_file_exists(path: &Path) -> Result<bool, String> {
     match fs::symlink_metadata(path) {
         Ok(metadata) if metadata.file_type().is_file() => Ok(true),
         Ok(_) => Err(format!("{} is not a regular file", path.display())),
@@ -53,7 +53,7 @@ fn regular_file_exists(path: &Path) -> Result<bool, String> {
     }
 }
 
-fn check_optional_dir(path: &Path) -> Result<(), String> {
+pub(super) fn check_optional_dir(path: &Path) -> Result<(), String> {
     match fs::symlink_metadata(path) {
         Ok(_) if path.is_dir() => Ok(()),
         Ok(_) => Err(format!(
