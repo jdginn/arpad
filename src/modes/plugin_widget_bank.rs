@@ -1,9 +1,7 @@
 use crate::modes::color::RgbColor;
 use crate::modes::plugin_catalog::PluginCatalog;
-use crate::widget::{
-    DownstreamOutcome, EncoderTurn, SchedulableMsg, UpstreamOutcome, WidgetDyn,
-};
 use crate::track;
+use crate::widget::{DownstreamOutcome, EncoderTurn, SchedulableMsg, UpstreamOutcome, WidgetDyn};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ParamEdit {
@@ -95,6 +93,7 @@ pub trait PluginWidget {
     fn handle_encoder_turn(&mut self, turn: EncoderTurn) -> Option<PluginWidgetOutcome>;
     fn handle_shift_press(&mut self, hw_idx: Option<usize>) -> Option<PluginWidgetOutcome>;
     fn handle_shift_release(&mut self, hw_idx: Option<usize>) -> Option<PluginWidgetOutcome>;
+    fn ring_msg(&self, hw_idx: usize) -> Option<PluginWidgetOutcome>;
     fn line1_text(&self) -> String;
     fn line2_text(&self) -> String;
     fn color(&self) -> RgbColor;
@@ -166,6 +165,12 @@ impl<M: 'static> PluginWidget for TypedPluginWidgetAdapter<M> {
     fn handle_shift_release(&mut self, hw_idx: Option<usize>) -> Option<PluginWidgetOutcome> {
         let outcome = self.widget.handle_shift_release(hw_idx)?;
         Some(self.map_outcome(outcome))
+    }
+
+    fn ring_msg(&self, hw_idx: usize) -> Option<PluginWidgetOutcome> {
+        self.widget
+            .ring_msg(hw_idx)
+            .map(|outcome| self.map_outcome(outcome))
     }
 
     fn line1_text(&self) -> String {

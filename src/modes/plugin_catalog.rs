@@ -115,6 +115,13 @@ impl PluginCatalog {
         self.guid_by_index.get(&index).copied()
     }
 
+    pub(crate) fn get_name(&self, guid: Uuid) -> Option<&str> {
+        self.by_guid
+            .get(&guid)
+            .map(|info| info.name.as_str())
+            .filter(|name| !name.is_empty())
+    }
+
     pub(crate) fn get_index_from_fx_guid(&self, guid: Uuid) -> Option<i32> {
         self.by_guid.get(&guid).and_then(|info| info.index)
     }
