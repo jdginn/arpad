@@ -98,7 +98,7 @@ impl Default for EncoderRing {
 enum ScheduledCmd {
     Restore(DisplayElement),
     // Maybe add Set() for each element later on
-    // Each Set woudl take a different type, so we can't just use a single Set for everything
+    // Each Set would take a different type, so we can't just use a single Set for everything
 }
 
 impl ScheduledCmd {
@@ -214,6 +214,7 @@ pub trait WidgetDyn<M> {
     fn line1_text(&self) -> String;
     fn line2_text(&self) -> String;
     fn color(&self) -> RgbColor;
+    #[cfg(test)]
     fn ring_msg(&self, hw_idx: usize) -> Option<DownstreamOutcome<M>>;
 }
 
@@ -394,6 +395,7 @@ impl<W: Widget> WidgetDyn<W::UpstreamMsg> for WidgetBase<W> {
     fn color(&self) -> RgbColor {
         self.view.color()
     }
+    #[cfg(test)]
     fn ring_msg(&self, hw_idx: usize) -> Option<DownstreamOutcome<W::UpstreamMsg>> {
         Some(DownstreamOutcome::default().downstream(self.view.ring_msg(hw_idx)))
     }

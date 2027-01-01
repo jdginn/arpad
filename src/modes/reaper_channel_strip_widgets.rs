@@ -1543,10 +1543,6 @@ mod tests {
         assert_eq!(threshold_view.layer(), Layer::Disabled);
     }
 
-    fn ring_from_outcome(outcome: DownstreamOutcome<ChannelStripMsg>) -> v1m::EncoderRingMsg {
-        ring_from_msgs(outcome.downstream_msgs)
-    }
-
     fn ring_from_msgs(msgs: Vec<v1m::DownstreamMsg>) -> v1m::EncoderRingMsg {
         msgs.into_iter()
             .find_map(|msg| match msg {
@@ -1593,23 +1589,41 @@ mod tests {
         mode: v1m::EncoderRingMode,
         map_value: fn(f32) -> u8,
     ) {
-        let initial = ring_from_outcome(widget.ring_msg(3).unwrap());
+        let initial = ring_from_msgs(widget.ring_msg(3).unwrap().downstream_msgs);
         assert_ring(initial, 3, mode, 0.5, map_value);
 
         let normal_turn = turn_and_loop_back(widget);
         assert_ring(ring_from_msgs(normal_turn), 3, mode, 0.51, map_value);
 
         let shift = widget.handle_shift_press(Some(3)).unwrap();
-        assert_ring(ring_from_outcome(shift), 3, mode, 0.51, map_value);
+        assert_ring(
+            ring_from_msgs(shift.downstream_msgs),
+            3,
+            mode,
+            0.51,
+            map_value,
+        );
 
         let shift_turn = turn_and_loop_back(widget);
         assert_ring(ring_from_msgs(shift_turn), 3, mode, 0.52, map_value);
 
         let release_shift = widget.handle_shift_release(Some(3)).unwrap();
-        assert_ring(ring_from_outcome(release_shift), 3, mode, 0.52, map_value);
+        assert_ring(
+            ring_from_msgs(release_shift.downstream_msgs),
+            3,
+            mode,
+            0.52,
+            map_value,
+        );
 
         let press = widget.handle_encoder_click(Some(3)).unwrap();
-        assert_ring(ring_from_outcome(press), 3, mode, 0.52, map_value);
+        assert_ring(
+            ring_from_msgs(press.downstream_msgs),
+            3,
+            mode,
+            0.52,
+            map_value,
+        );
 
         let pressed_turn = widget
             .handle_encoder_turn(EncoderTurn::Inc { accel: 1 })
@@ -1622,7 +1636,13 @@ mod tests {
         );
 
         let release = widget.handle_encoder_click(Some(3)).unwrap();
-        assert_ring(ring_from_outcome(release), 3, mode, 0.52, map_value);
+        assert_ring(
+            ring_from_msgs(release.downstream_msgs),
+            3,
+            mode,
+            0.52,
+            map_value,
+        );
     }
 
     #[test]
