@@ -393,15 +393,15 @@ impl<W: Widget> WidgetDyn<W::UpstreamMsg> for WidgetBase<W> {
 pub trait Widget {
     type UpstreamMsg;
 
-    fn new(hw_idx: usize) -> (Self, WidgetView)
+    fn new() -> (Self, WidgetView)
     where
         Self: Sized;
 
-    fn init(&self) -> Option<DownstreamOutcome<Self::UpstreamMsg>> {
+    fn init(&self, hw_idx: usize) -> Option<DownstreamOutcome<Self::UpstreamMsg>> {
         Some(
             DownstreamOutcome::default()
                 .downstream(v1m::DownstreamMsg::EncoderRingLED(v1m::EncoderRingMsg {
-                    idx: 0, // FIXME: this needs to come from the impl
+                    idx: hw_idx as i32,
                     mode: FromLeft,
                     val: 0,
                 }))

@@ -140,7 +140,6 @@ fn toggle_eq_on_upstream(
 }
 
 pub struct LowFreqWidget {
-    hw_idx: usize,
     low_freq: Slick::LOWFreq,
     hpf_freq: Slick::HPFreq,
     hpf_mode: Slick::HPMode,
@@ -149,11 +148,10 @@ pub struct LowFreqWidget {
 impl Widget for LowFreqWidget {
     type UpstreamMsg = ChannelStripMsg;
 
-    fn new(hw_idx: usize) -> (Self, WidgetView) {
+    fn new() -> (Self, WidgetView) {
         const DEFAULT_HP_MODE: Slick::HPMode = Slick::HPMode::Normal;
         (
             Self {
-                hw_idx,
                 low_freq: 0.1,
                 hpf_freq: 0.0,
                 hpf_mode: Slick::HPMode::Normal,
@@ -205,7 +203,6 @@ impl Widget for LowFreqWidget {
 }
 
 pub struct LowGainWidget {
-    hw_idx: usize,
     low_gain: Slick::LOWGain,
     low_shape: Slick::LOWShape,
     eq_model: Slick::EQModel,
@@ -215,12 +212,11 @@ pub struct LowGainWidget {
 impl Widget for LowGainWidget {
     type UpstreamMsg = ChannelStripMsg;
 
-    fn new(hw_idx: usize) -> (Self, WidgetView) {
+    fn new() -> (Self, WidgetView) {
         const DEFAULT_LOW_SHAPE: Slick::LOWShape = Slick::LOWShape::Shelf;
         const DEFAULT_EQ_TYPE: Slick::EQModel = Slick::EQModel::American;
         (
             Self {
-                hw_idx,
                 low_gain: 0.2,
                 low_shape: DEFAULT_LOW_SHAPE,
                 eq_model: DEFAULT_EQ_TYPE,
@@ -273,7 +269,6 @@ impl Widget for LowGainWidget {
 }
 
 pub struct MidFreqWidget {
-    hw_idx: usize,
     freq: f32,
     shape: Slick::MIDShape,
     out_stage_drive: Slick::OUTDrive,
@@ -282,11 +277,10 @@ pub struct MidFreqWidget {
 impl Widget for MidFreqWidget {
     type UpstreamMsg = ChannelStripMsg;
 
-    fn new(hw_idx: usize) -> (Self, WidgetView) {
+    fn new() -> (Self, WidgetView) {
         const DEFAULT_MID_SHAPE: Slick::MIDShape = Slick::MIDShape::Bell;
         (
             Self {
-                hw_idx,
                 freq: 0.5,
                 shape: DEFAULT_MID_SHAPE,
                 out_stage_drive: 0.0,
@@ -335,7 +329,6 @@ impl Widget for MidFreqWidget {
 }
 
 pub struct MidGainWidget {
-    hw_idx: usize,
     gain: f32,
     out_stage_type: Slick::OUTStage,
     mid_bypass: Slick::MIDBypass,
@@ -344,12 +337,11 @@ pub struct MidGainWidget {
 impl Widget for MidGainWidget {
     type UpstreamMsg = ChannelStripMsg;
 
-    fn new(hw_idx: usize) -> (Self, WidgetView) {
+    fn new() -> (Self, WidgetView) {
         const DEFAULT_OUT_STAGE_TYPE: Slick::OUTStage = Slick::OUTStage::Linear;
         const DEFAULT_MID_BYPASS: Slick::MIDBypass = Slick::MIDBypass::On;
         (
             Self {
-                hw_idx,
                 gain: 0.5,
                 out_stage_type: DEFAULT_OUT_STAGE_TYPE,
                 mid_bypass: DEFAULT_MID_BYPASS,
@@ -397,8 +389,6 @@ impl Widget for MidGainWidget {
 }
 
 pub struct TiltFreqWidget {
-    hw_idx: usize,
-
     freq: f32,
     shape: Slick::TiltType,
     eq_sat: Slick::EQSat,
@@ -407,12 +397,11 @@ pub struct TiltFreqWidget {
 impl Widget for TiltFreqWidget {
     type UpstreamMsg = ChannelStripMsg;
 
-    fn new(hw_idx: usize) -> (Self, WidgetView) {
+    fn new() -> (Self, WidgetView) {
         const DEFAULT_TILT_SHAPE: Slick::TiltType = Slick::TiltType::Normal;
         const DEFAULT_EQ_SAT: Slick::EQSat = Slick::EQSat::Off;
         (
             Self {
-                hw_idx,
                 freq: 0.0,
                 shape: DEFAULT_TILT_SHAPE,
                 eq_sat: DEFAULT_EQ_SAT,
@@ -461,7 +450,6 @@ impl Widget for TiltFreqWidget {
 }
 
 pub struct TiltGainWidget {
-    hw_idx: usize,
     gain: f32,
     bypass: Slick::TiltBypass,
 }
@@ -469,11 +457,10 @@ pub struct TiltGainWidget {
 impl Widget for TiltGainWidget {
     type UpstreamMsg = ChannelStripMsg;
 
-    fn new(hw_idx: usize) -> (Self, WidgetView) {
+    fn new() -> (Self, WidgetView) {
         const DEFAULT_TILT_BYPASS: Slick::TiltBypass = Slick::TiltBypass::On;
         (
             Self {
-                hw_idx,
                 gain: 0.5,
                 bypass: DEFAULT_TILT_BYPASS,
             },
@@ -514,7 +501,6 @@ impl Widget for TiltGainWidget {
 }
 
 pub struct HiFreqWidget {
-    hw_idx: usize,
     hi_freq: f32,
     hi_shape: Slick::HIGHShape,
     lpf_freq: f32,
@@ -524,12 +510,11 @@ pub struct HiFreqWidget {
 impl Widget for HiFreqWidget {
     type UpstreamMsg = ChannelStripMsg;
 
-    fn new(hw_idx: usize) -> (Self, WidgetView) {
+    fn new() -> (Self, WidgetView) {
         const DEFAULT_HI_SHAPE: Slick::HIGHShape = Slick::HIGHShape::Bell;
         const DEFAULT_LPF_SHAPE: Slick::LPMode = Slick::LPMode::Smooth;
         (
             Self {
-                hw_idx,
                 hi_freq: 0.5,
                 hi_shape: DEFAULT_HI_SHAPE,
                 lpf_freq: 0.5,
@@ -583,7 +568,6 @@ impl Widget for HiFreqWidget {
 }
 
 pub struct HiGainWidget {
-    hw_idx: usize,
     gain: f32,
     bypass_high: Slick::HIGHBypass,
     bypass_lpf: Slick::LPBypass,
@@ -592,12 +576,11 @@ pub struct HiGainWidget {
 impl Widget for HiGainWidget {
     type UpstreamMsg = ChannelStripMsg;
 
-    fn new(hw_idx: usize) -> (Self, WidgetView) {
+    fn new() -> (Self, WidgetView) {
         const DEFAULT_BYPASS_HIGH: Slick::HIGHBypass = Slick::HIGHBypass::On;
         const DEFAULT_BYPASS_LPF: Slick::LPBypass = Slick::LPBypass::On;
         (
             Self {
-                hw_idx,
                 gain: 0.0,
                 bypass_high: DEFAULT_BYPASS_HIGH,
                 bypass_lpf: DEFAULT_BYPASS_LPF,
@@ -646,7 +629,6 @@ impl Widget for HiGainWidget {
 }
 
 pub struct EqPosWidget {
-    hw_idx: usize,
     eq_pos: EqPosition,
     comp_order: CompOrder,
 }
@@ -654,12 +636,11 @@ pub struct EqPosWidget {
 impl Widget for EqPosWidget {
     type UpstreamMsg = ChannelStripMsg;
 
-    fn new(hw_idx: usize) -> (Self, WidgetView) {
+    fn new() -> (Self, WidgetView) {
         const DEFAULT_EQ_POS: EqPosition = EqPosition::First;
         const DEFAULT_COMP_ORDER: CompOrder = CompOrder::C1toC2;
         (
             Self {
-                hw_idx,
                 eq_pos: DEFAULT_EQ_POS,
                 comp_order: DEFAULT_COMP_ORDER,
             },
@@ -723,7 +704,6 @@ const DEFAULT_COMP1_TYPE: CompType = CompType::Eleven76;
 const DEFAULT_COMP2_TYPE: CompType = CompType::LA2A;
 
 pub struct CompThreshWidget {
-    hw_idx: usize,
     comp1_enabled: bool,
     comp2_enabled: bool,
     comp1_thresh: f32,
@@ -738,10 +718,9 @@ pub struct CompThreshWidget {
 impl Widget for CompThreshWidget {
     type UpstreamMsg = ChannelStripMsg;
 
-    fn new(hw_idx: usize) -> (Self, WidgetView) {
+    fn new() -> (Self, WidgetView) {
         (
             Self {
-                hw_idx,
                 comp1_enabled: false,
                 comp2_enabled: false,
                 comp1_thresh: 0.5,
@@ -896,7 +875,6 @@ impl Widget for CompThreshWidget {
 }
 
 pub struct CompRatWidget {
-    hw_idx: usize,
     comp1_ratio: f32,
     comp2_ratio: f32,
     comp1_release: f32,
@@ -909,10 +887,9 @@ pub struct CompRatWidget {
 impl Widget for CompRatWidget {
     type UpstreamMsg = ChannelStripMsg;
 
-    fn new(hw_idx: usize) -> (Self, WidgetView) {
+    fn new() -> (Self, WidgetView) {
         (
             Self {
-                hw_idx,
                 comp1_ratio: 0.5,
                 comp2_ratio: 0.5,
                 comp1_release: 0.5,
@@ -994,7 +971,6 @@ impl Widget for CompRatWidget {
 }
 
 pub struct CompMkpWidget {
-    hw_idx: usize,
     comp1_makeup: f32,
     comp2_makeup: f32,
     comp1_sidechain_freq: f32,
@@ -1007,10 +983,9 @@ pub struct CompMkpWidget {
 impl Widget for CompMkpWidget {
     type UpstreamMsg = ChannelStripMsg;
 
-    fn new(hw_idx: usize) -> (Self, WidgetView) {
+    fn new() -> (Self, WidgetView) {
         (
             Self {
-                hw_idx,
                 comp1_makeup: 0.5,
                 comp2_makeup: 0.5,
                 comp1_sidechain_freq: 0.5,
@@ -1141,7 +1116,6 @@ impl Widget for CompMkpWidget {
 
 // TODO: this is also wrong
 pub struct CompTypeWidget {
-    hw_idx: usize,
     comp1_type: CompType,
     comp2_type: CompType,
     comp1_in: CompBypass,
@@ -1151,12 +1125,11 @@ pub struct CompTypeWidget {
 impl Widget for CompTypeWidget {
     type UpstreamMsg = ChannelStripMsg;
 
-    fn new(hw_idx: usize) -> (Self, WidgetView) {
+    fn new() -> (Self, WidgetView) {
         const DEFAULT_COMP1_BYPASS: CompBypass = CompBypass::IN;
         const DEFAULT_COMP2_BYPASS: CompBypass = CompBypass::OUT;
         (
             Self {
-                hw_idx,
                 comp1_type: DEFAULT_COMP1_TYPE,
                 comp2_type: DEFAULT_COMP2_TYPE,
                 comp1_in: CompBypass::IN,
@@ -1278,7 +1251,6 @@ impl Widget for CompTypeWidget {
 }
 
 pub struct SatWidget {
-    hw_idx: usize,
     sat_drive: f32,
     sat_in: SaturationBypass,
     sat_type: SaturationType,
@@ -1287,7 +1259,7 @@ pub struct SatWidget {
 impl Widget for SatWidget {
     type UpstreamMsg = ChannelStripMsg;
 
-    fn new(hw_idx: usize) -> (Self, WidgetView) {
+    fn new() -> (Self, WidgetView) {
         const DEFAULT_SAT_TYPE: SaturationType = SaturationType::Tape;
         const DEFAULT_SAT_IN: SaturationBypass = SaturationBypass::IN;
         let mut view = WidgetViewBuilder::new()
@@ -1307,7 +1279,6 @@ impl Widget for SatWidget {
         );
         (
             Self {
-                hw_idx,
                 sat_drive: 0.5,
                 sat_in: SaturationBypass::IN,
                 sat_type: SaturationType::Tape,
@@ -1400,7 +1371,6 @@ impl Widget for SatWidget {
 }
 
 pub struct GainWidget {
-    hw_idx: usize,
     gain: f32,
     interface_gain: f32,
     trim: f32,
@@ -1409,7 +1379,7 @@ pub struct GainWidget {
 impl Widget for GainWidget {
     type UpstreamMsg = ChannelStripMsg;
 
-    fn new(hw_idx: usize) -> (Self, WidgetView) {
+    fn new() -> (Self, WidgetView) {
         let mut view = WidgetViewBuilder::new()
             .line1_normal("Gain")
             .line2_normal("Trim")
@@ -1428,7 +1398,6 @@ impl Widget for GainWidget {
         );
         (
             Self {
-                hw_idx,
                 gain: 0.5,
                 interface_gain: 0.5,
                 trim: 0.5,
@@ -1531,10 +1500,10 @@ mod tests {
 
     #[test]
     fn compressor_messages_update_shared_types_and_enabled_state() {
-        let (mut threshold, mut threshold_view) = CompThreshWidget::new(0);
-        let (mut ratio, mut ratio_view) = CompRatWidget::new(1);
-        let (mut makeup, mut makeup_view) = CompMkpWidget::new(2);
-        let (mut kind, mut kind_view) = CompTypeWidget::new(3);
+        let (mut threshold, mut threshold_view) = CompThreshWidget::new();
+        let (mut ratio, mut ratio_view) = CompRatWidget::new();
+        let (mut makeup, mut makeup_view) = CompMkpWidget::new();
+        let (mut kind, mut kind_view) = CompTypeWidget::new();
 
         for msg in [
             ChannelStripMsg::EnableComp1(CompType::Digital),
@@ -1658,7 +1627,7 @@ mod tests {
 
     #[test]
     fn saturation_ring_is_cached_for_both_layers_and_press_states() {
-        let (widget, view) = SatWidget::new(3);
+        let (widget, view) = SatWidget::new();
         let mut widget = WidgetBase::from((widget, view));
         widget.handle_message_from_upstream(
             ChannelStripMsg::EnableSaturation(SaturationType::Tape),
@@ -1670,7 +1639,7 @@ mod tests {
 
     #[test]
     fn gain_ring_is_cached_for_both_layers_and_press_states() {
-        let (widget, view) = GainWidget::new(3);
+        let (widget, view) = GainWidget::new();
         let mut widget = WidgetBase::from((widget, view));
 
         assert_shared_ring_transitions(

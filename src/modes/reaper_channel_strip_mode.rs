@@ -140,21 +140,21 @@ impl Widgets {
 
     fn new() -> Self {
         Widgets {
-            low_freq: widgets::LowFreqWidget::new(0).into(),
-            low_gain: widgets::LowGainWidget::new(1).into(),
-            mid_freq: widgets::MidFreqWidget::new(2).into(),
-            mid_gain: widgets::MidGainWidget::new(3).into(),
-            tilt_freq: widgets::TiltFreqWidget::new(4).into(),
-            tilt_gain: widgets::TiltGainWidget::new(5).into(),
-            high_freq: widgets::HiFreqWidget::new(6).into(),
-            high_gain: widgets::HiGainWidget::new(7).into(),
-            eq_pos: widgets::EqPosWidget::new(9).into(),
-            comp_thresh: widgets::CompThreshWidget::new(10).into(),
-            comp_ratio: widgets::CompRatWidget::new(11).into(),
-            comp_makeup: widgets::CompMkpWidget::new(12).into(),
-            comp_type: widgets::CompTypeWidget::new(13).into(),
-            saturation: widgets::SatWidget::new(14).into(),
-            gain: widgets::GainWidget::new(15).into(),
+            low_freq: widgets::LowFreqWidget::new().into(),
+            low_gain: widgets::LowGainWidget::new().into(),
+            mid_freq: widgets::MidFreqWidget::new().into(),
+            mid_gain: widgets::MidGainWidget::new().into(),
+            tilt_freq: widgets::TiltFreqWidget::new().into(),
+            tilt_gain: widgets::TiltGainWidget::new().into(),
+            high_freq: widgets::HiFreqWidget::new().into(),
+            high_gain: widgets::HiGainWidget::new().into(),
+            eq_pos: widgets::EqPosWidget::new().into(),
+            comp_thresh: widgets::CompThreshWidget::new().into(),
+            comp_ratio: widgets::CompRatWidget::new().into(),
+            comp_makeup: widgets::CompMkpWidget::new().into(),
+            comp_type: widgets::CompTypeWidget::new().into(),
+            saturation: widgets::SatWidget::new().into(),
+            gain: widgets::GainWidget::new().into(),
         }
     }
 

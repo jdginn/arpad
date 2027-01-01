@@ -52,7 +52,7 @@ struct TestWidget {
 impl Widget for TestWidget {
     type UpstreamMsg = Message;
 
-    fn new(_hw_idx: usize) -> (Self, WidgetView) {
+    fn new() -> (Self, WidgetView) {
         (
             Self {
                 ratio: 0.0,
@@ -133,7 +133,7 @@ fn message(param: Param, formatted: Option<&str>) -> Message {
 fn pressed_display_overrides_fall_back_per_layer_and_redraw_on_press() {
     use crate::modes::color::{DARK_BLUE, RED};
 
-    let (widget, mut view) = TestWidget::new(0);
+    let (widget, mut view) = TestWidget::new();
     view.set_color(Layer::Normal, RED);
     view.set_line1_pressed(Layer::Normal, "pressed");
     view.set_line2_pressed(Layer::Shift, "shift pressed");
@@ -174,7 +174,7 @@ fn pressed_display_overrides_fall_back_per_layer_and_redraw_on_press() {
 fn pressed_overlays_restore_independently_of_unpressed_overlays() {
     use crate::modes::color::{RED, WHITE};
 
-    let (mut widget, mut view) = TestWidget::new(0);
+    let (mut widget, mut view) = TestWidget::new();
     let duration = Duration::from_secs(2);
     view.set_line1_pressed(Layer::Normal, "pressed");
     view.set_color_pressed(Layer::Normal, RED);
@@ -212,7 +212,7 @@ fn pressed_overlays_restore_independently_of_unpressed_overlays() {
 
 #[test]
 fn pressed_upstream_text_replaces_only_its_own_overlay() {
-    let (mut widget, mut view) = TestWidget::new(0);
+    let (mut widget, mut view) = TestWidget::new();
     let duration = Duration::from_secs(2);
     view.set_active_layer(Layer::Shift);
     view.press_state = PressState::Pressed;
@@ -259,7 +259,7 @@ fn pressed_display_rejects_disabled_layers() {
 
 #[test]
 fn ring_updates_select_pressed_override_or_unpressed_fallback() {
-    let (_, mut view) = TestWidget::new(0);
+    let (_, mut view) = TestWidget::new();
     let normal = EncoderRing {
         value: 0.25,
         mode: v1m::EncoderRingMode::FromLeft,
@@ -357,7 +357,7 @@ fn formatted_updates_target_each_line_and_press_state_without_changing_labels() 
         ),
     ];
     for (element, layer, press, line1) in targets {
-        let (mut widget, mut view) = TestWidget::new(0);
+        let (mut widget, mut view) = TestWidget::new();
         view.set_active_layer(layer);
         view.press_state = press;
         let before = if line1 {
@@ -402,7 +402,7 @@ fn formatted_updates_target_each_line_and_press_state_without_changing_labels() 
         );
     }
 
-    let (_, mut view) = TestWidget::new(0);
+    let (_, mut view) = TestWidget::new();
     let param = BoundParam::raw_only(Param::Ratio(0.1));
     let outcome = view.maybe_apply_formatted(
         UpstreamOutcome::default().dirty(Dirty::COLOR),
@@ -425,7 +425,7 @@ fn ring(outcome: &UpstreamOutcome) -> Option<v1m::EncoderRingMsg> {
 
 #[test]
 fn formatted_routes_update_multiple_displays_and_raw_state() {
-    let (mut widget, mut view) = TestWidget::new(4);
+    let (mut widget, mut view) = TestWidget::new();
     let outcome = widget.handle_message_from_upstream(
         &mut view,
         Some(4),
@@ -452,7 +452,7 @@ fn formatted_routes_update_multiple_displays_and_raw_state() {
     view.set_active_layer(Layer::Shift);
     assert_eq!(view.line1_text(), "7:1");
 
-    let (_, mut no_format_view) = TestWidget::new(0);
+    let (_, mut no_format_view) = TestWidget::new();
     let outcome = widget.handle_message_from_upstream(
         &mut no_format_view,
         Some(4),
@@ -467,7 +467,7 @@ fn formatted_routes_update_multiple_displays_and_raw_state() {
 
 #[test]
 fn ephemeral_restore_preserves_persistent_labels() {
-    let (mut widget, mut view) = TestWidget::new(0);
+    let (mut widget, mut view) = TestWidget::new();
     let outcome = widget.handle_message_from_upstream(
         &mut view,
         Some(4),
@@ -486,7 +486,7 @@ fn ephemeral_restore_preserves_persistent_labels() {
 
 #[test]
 fn persistent_text_replaces_ephemeral_and_raw_does_not_require_formatting() {
-    let (mut widget, mut view) = TestWidget::new(0);
+    let (mut widget, mut view) = TestWidget::new();
     widget.handle_message_from_upstream(
         &mut view,
         Some(4),
@@ -513,7 +513,7 @@ fn persistent_text_replaces_ephemeral_and_raw_does_not_require_formatting() {
 
 #[test]
 fn ring_respects_active_layer_and_pressed_overrides() {
-    let (mut widget, mut view) = TestWidget::new(3);
+    let (mut widget, mut view) = TestWidget::new();
     let outcome =
         widget.handle_message_from_upstream(&mut view, Some(4), message(Param::Shift(0.5), None));
     assert!(ring(&outcome).is_none());
@@ -560,7 +560,7 @@ fn ring_respects_active_layer_and_pressed_overrides() {
 
 #[test]
 fn inactive_ring_feedback_is_cached_for_both_layers_and_press_states() {
-    let (mut widget, mut view) = TestWidget::new(6);
+    let (mut widget, mut view) = TestWidget::new();
     view.set_active_layer(Layer::Disabled);
     for param in [
         Param::Ratio(0.1),
@@ -625,7 +625,7 @@ fn shared_ring_route_emits_only_the_final_selected_state() {
     impl Widget for SharedRingWidget {
         type UpstreamMsg = Message;
 
-        fn new(_hw_idx: usize) -> (Self, WidgetView) {
+        fn new() -> (Self, WidgetView) {
             (
                 Self,
                 WidgetViewBuilder::new()
@@ -644,7 +644,7 @@ fn shared_ring_route_emits_only_the_final_selected_state() {
         }
     }
 
-    let (mut widget, mut view) = SharedRingWidget::new(4);
+    let (mut widget, mut view) = SharedRingWidget::new();
     view.press_state = PressState::Pressed;
     let outcome =
         widget.handle_message_from_upstream(&mut view, Some(4), message(Param::Ratio(0.7), None));
@@ -663,7 +663,7 @@ fn shared_ring_route_emits_only_the_final_selected_state() {
 
 #[test]
 fn upstream_ring_uses_current_index_and_caches_while_hidden() {
-    let (widget, view) = TestWidget::new(0);
+    let (widget, view) = TestWidget::new();
     let mut widget = WidgetBase::from((widget, view));
     let first = widget.handle_message_from_upstream(message(Param::Ratio(0.2), None), Some(7));
     assert_eq!(ring(&first).unwrap().idx, 7);
@@ -681,7 +681,7 @@ fn upstream_ring_uses_current_index_and_caches_while_hidden() {
 
 #[test]
 fn press_and_shift_transitions_emit_the_selected_ring() {
-    let (widget, mut view) = TestWidget::new(0);
+    let (widget, mut view) = TestWidget::new();
     let rings = [
         (Layer::Normal, PressState::NotPressed, 0.1),
         (Layer::Normal, PressState::Pressed, 0.4),
@@ -725,7 +725,7 @@ fn press_and_shift_transitions_emit_the_selected_ring() {
 
 #[test]
 fn custom_hook_receives_unknown_and_recognized_messages() {
-    let (mut widget, mut view) = TestWidget::new(0);
+    let (mut widget, mut view) = TestWidget::new();
     let outcome = widget.handle_message_from_upstream(&mut view, Some(4), Message::Custom);
     assert!(outcome.dirty.contains(Dirty::COLOR));
     assert_eq!(widget.hook_calls, 1);
@@ -736,7 +736,7 @@ fn custom_hook_receives_unknown_and_recognized_messages() {
 
 #[test]
 fn routes_from_multiple_bound_param_types() {
-    let (mut widget, mut view) = TestWidget::new(0);
+    let (mut widget, mut view) = TestWidget::new();
     view.set_active_layer(Layer::Shift);
     widget.handle_message_from_upstream(
         &mut view,
@@ -762,7 +762,7 @@ fn compressor_widget_turns_from_upstream_state() {
     use crate::modes::reaper_channel_strip_router::{ChannelStripMsg, CompMsg};
     use crate::modes::reaper_channel_strip_widgets::CompRatWidget;
 
-    let (mut widget, mut view) = CompRatWidget::new(1);
+    let (mut widget, mut view) = CompRatWidget::new();
     view.set_active_layer(Layer::Normal);
     let outcome = widget.handle_message_from_upstream(
         &mut view,
