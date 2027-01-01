@@ -1,8 +1,8 @@
 use uuid::Uuid;
 
 use crate::modes::bound_param::{Kind, ParamKind};
-use crate::modes::reaper_fx_adapters::FxAdapterTyped;
-use crate::modes::widget::EncoderTurn;
+use crate::fx::channel_strip_adapters::FxAdapterTyped;
+use crate::widget::EncoderTurn;
 use crate::track;
 use rotary_enum_derive::RotaryEnum;
 

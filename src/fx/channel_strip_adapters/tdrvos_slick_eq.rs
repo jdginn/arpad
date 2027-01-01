@@ -1,6 +1,6 @@
 use crate::modes::reaper_channel_strip_router::{BandMode, EqMsg, EqMsgFormatted};
-use crate::modes::reaper_fx::tdrvos_slick_eq_au;
-use crate::modes::reaper_fx_adapters::FxAdapterTyped;
+use crate::fx::params::tdrvos_slick_eq_au;
+use crate::fx::channel_strip_adapters::FxAdapterTyped;
 
 pub struct TdrvosSlickEqAdapter;
 

@@ -1,6 +1,6 @@
 use crate::modes::color::RgbColor;
 use crate::modes::plugin_catalog::PluginCatalog;
-use crate::modes::widget::{
+use crate::widget::{
     DownstreamOutcome, EncoderTurn, SchedulableMsg, UpstreamOutcome, WidgetDyn,
 };
 use crate::track;
@@ -278,7 +278,7 @@ mod tests {
     use super::*;
     use crate::modes::color::BLACK;
     use crate::modes::plugin_catalog::PluginCatalog;
-    use crate::modes::widget::{self, Dirty, DownstreamOutcome};
+    use crate::widget::{self, Dirty, DownstreamOutcome};
 
     #[derive(Clone, Debug)]
     enum TestMsg {

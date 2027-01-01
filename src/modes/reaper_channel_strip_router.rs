@@ -3,9 +3,9 @@ use uuid::Uuid;
 
 use crate::modes::bound_param::{BoundParam, TryExtractImpl};
 use crate::modes::plugin_catalog::PluginCatalog;
-use crate::modes::reaper_fx::{FxId, tdrvos_slick_eqge_vst};
-use crate::modes::reaper_fx_adapters::{FxAdapterDyn, tdr_molotok::TdrMolotokAdapter};
-use crate::modes::widget::EncoderTurn;
+use crate::fx::params::{FxId, tdrvos_slick_eqge_vst};
+use crate::fx::channel_strip_adapters::{FxAdapterDyn, tdr_molotok::TdrMolotokAdapter};
+use crate::widget::EncoderTurn;
 use crate::track;
 
 use derive_enum_from::EnumFrom;

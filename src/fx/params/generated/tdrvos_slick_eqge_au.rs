@@ -1,13 +1,12 @@
 use uuid::Uuid;
 
 use crate::modes::bound_param::{Kind, ParamKind};
-use crate::modes::reaper_fx_adapters::FxAdapterTyped;
-use crate::modes::widget::EncoderTurn;
+use crate::fx::channel_strip_adapters::FxAdapterTyped;
+use crate::widget::EncoderTurn;
 use crate::track;
-use derive_enum_from::EnumFrom;
 use rotary_enum_derive::RotaryEnum;
 
-pub const FX_NAME: &str = "VST3: TDR VOS SlickEQ GE (Tokyo Dawn Labs)";
+pub const FX_NAME: &str = "AU: TDR VOS SlickEQ GE (Tokyo Dawn Labs)";
 
 pub type LOWGain = f32;
 
@@ -15,21 +14,21 @@ pub type LOWFreq = f32;
 
 #[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum LOWShape {
-    Bell,
-    Shelf,
+    On,
+    Off,
 }
 impl LOWShape {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::Bell => 0f32,
-            Self::Shelf => 1f32,
+            Self::On => 0f32,
+            Self::Off => 1f32,
         }
     }
     pub fn from_raw(value: f32) -> Self {
         if value >= 0.5f32 {
-            Self::Shelf
+            Self::Off
         } else {
-            Self::Bell
+            Self::On
         }
     }
 }
@@ -73,21 +72,21 @@ pub type MIDFreq = f32;
 
 #[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum MIDShape {
-    NarrowBell,
-    Bell,
+    On,
+    Off,
 }
 impl MIDShape {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::NarrowBell => 0f32,
-            Self::Bell => 1f32,
+            Self::On => 0f32,
+            Self::Off => 1f32,
         }
     }
     pub fn from_raw(value: f32) -> Self {
         if value >= 0.5f32 {
-            Self::Bell
+            Self::Off
         } else {
-            Self::NarrowBell
+            Self::On
         }
     }
 }
@@ -104,21 +103,21 @@ pub type HIGHFreq = f32;
 
 #[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum HIGHShape {
-    Bell,
-    Shelf,
+    On,
+    Off,
 }
 impl HIGHShape {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::Bell => 0f32,
-            Self::Shelf => 1f32,
+            Self::On => 0f32,
+            Self::Off => 1f32,
         }
     }
     pub fn from_raw(value: f32) -> Self {
         if value >= 0.5f32 {
-            Self::Shelf
+            Self::Off
         } else {
-            Self::Bell
+            Self::On
         }
     }
 }
@@ -227,21 +226,21 @@ pub type LPFreq = f32;
 
 #[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum LPMode {
-    Steep,
-    Smooth,
+    On,
+    Off,
 }
 impl LPMode {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::Steep => 0f32,
-            Self::Smooth => 1f32,
+            Self::On => 0f32,
+            Self::Off => 1f32,
         }
     }
     pub fn from_raw(value: f32) -> Self {
         if value >= 0.5f32 {
-            Self::Smooth
+            Self::Off
         } else {
-            Self::Steep
+            Self::On
         }
     }
 }
@@ -283,21 +282,21 @@ pub type HPFreq = f32;
 
 #[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum HPMode {
-    Bump,
-    Normal,
+    On,
+    Off,
 }
 impl HPMode {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::Bump => 0f32,
-            Self::Normal => 1f32,
+            Self::On => 0f32,
+            Self::Off => 1f32,
         }
     }
     pub fn from_raw(value: f32) -> Self {
         if value >= 0.5f32 {
-            Self::Normal
+            Self::Off
         } else {
-            Self::Bump
+            Self::On
         }
     }
 }
@@ -341,21 +340,21 @@ impl Kind for TiltBypass {
 
 #[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
 pub enum TiltType {
-    VShape,
-    Normal,
+    On,
+    Off,
 }
 impl TiltType {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::VShape => 0f32,
-            Self::Normal => 1f32,
+            Self::On => 0f32,
+            Self::Off => 1f32,
         }
     }
     pub fn from_raw(value: f32) -> Self {
         if value >= 0.5f32 {
-            Self::Normal
+            Self::Off
         } else {
-            Self::VShape
+            Self::On
         }
     }
 }
@@ -768,157 +767,6 @@ impl Kind for ShowFFTAnalyzer {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]
-pub enum Program {
-    Default,
-    SodiumGlutamate,
-    Tape101,
-    USTrafo,
-    UKTrafo,
-    GERTrafo,
-    SurgicalTreat,
-    Freshmaker,
-    Millenium48kHz,
-    Cooltec5kHz,
-    MEQ500HzBassTrick,
-    AddingWeight,
-    Mojo,
-    GermanMastering,
-    _2bussPresence,
-    _2bussCleaner,
-    CleanSmile,
-    VintageSmile,
-    TangerineReal,
-    TrueGrit,
-    MrBass,
-    Pre73,
-    USER001,
-    USER002,
-    USER003,
-    USER004,
-    USER005,
-    USER006,
-    USER007,
-    USER008,
-    USER009,
-    USER010,
-    USER011,
-    USER012,
-    USER013,
-    USER014,
-    USER015,
-    USER016,
-    USER017,
-    USER018,
-    USER019,
-    USER020,
-}
-impl Program {
-    pub fn to_raw(self) -> f32 {
-        match self {
-            Self::Default => 0f32 / 41f32,
-            Self::SodiumGlutamate => 1f32 / 41f32,
-            Self::Tape101 => 2f32 / 41f32,
-            Self::USTrafo => 3f32 / 41f32,
-            Self::UKTrafo => 4f32 / 41f32,
-            Self::GERTrafo => 5f32 / 41f32,
-            Self::SurgicalTreat => 6f32 / 41f32,
-            Self::Freshmaker => 7f32 / 41f32,
-            Self::Millenium48kHz => 8f32 / 41f32,
-            Self::Cooltec5kHz => 9f32 / 41f32,
-            Self::MEQ500HzBassTrick => 10f32 / 41f32,
-            Self::AddingWeight => 11f32 / 41f32,
-            Self::Mojo => 12f32 / 41f32,
-            Self::GermanMastering => 13f32 / 41f32,
-            Self::_2bussPresence => 14f32 / 41f32,
-            Self::_2bussCleaner => 15f32 / 41f32,
-            Self::CleanSmile => 16f32 / 41f32,
-            Self::VintageSmile => 17f32 / 41f32,
-            Self::TangerineReal => 18f32 / 41f32,
-            Self::TrueGrit => 19f32 / 41f32,
-            Self::MrBass => 20f32 / 41f32,
-            Self::Pre73 => 21f32 / 41f32,
-            Self::USER001 => 22f32 / 41f32,
-            Self::USER002 => 23f32 / 41f32,
-            Self::USER003 => 24f32 / 41f32,
-            Self::USER004 => 25f32 / 41f32,
-            Self::USER005 => 26f32 / 41f32,
-            Self::USER006 => 27f32 / 41f32,
-            Self::USER007 => 28f32 / 41f32,
-            Self::USER008 => 29f32 / 41f32,
-            Self::USER009 => 30f32 / 41f32,
-            Self::USER010 => 31f32 / 41f32,
-            Self::USER011 => 32f32 / 41f32,
-            Self::USER012 => 33f32 / 41f32,
-            Self::USER013 => 34f32 / 41f32,
-            Self::USER014 => 35f32 / 41f32,
-            Self::USER015 => 36f32 / 41f32,
-            Self::USER016 => 37f32 / 41f32,
-            Self::USER017 => 38f32 / 41f32,
-            Self::USER018 => 39f32 / 41f32,
-            Self::USER019 => 40f32 / 41f32,
-            Self::USER020 => 41f32 / 41f32,
-        }
-    }
-    pub fn from_raw(value: f32) -> Option<Self> {
-        if !value.is_finite() || !(0.0..=1.0).contains(&value) {
-            return None;
-        }
-        let rounded = (value * 41f32).round() as isize;
-        match rounded {
-            0 => Some(Self::Default),
-            1 => Some(Self::SodiumGlutamate),
-            2 => Some(Self::Tape101),
-            3 => Some(Self::USTrafo),
-            4 => Some(Self::UKTrafo),
-            5 => Some(Self::GERTrafo),
-            6 => Some(Self::SurgicalTreat),
-            7 => Some(Self::Freshmaker),
-            8 => Some(Self::Millenium48kHz),
-            9 => Some(Self::Cooltec5kHz),
-            10 => Some(Self::MEQ500HzBassTrick),
-            11 => Some(Self::AddingWeight),
-            12 => Some(Self::Mojo),
-            13 => Some(Self::GermanMastering),
-            14 => Some(Self::_2bussPresence),
-            15 => Some(Self::_2bussCleaner),
-            16 => Some(Self::CleanSmile),
-            17 => Some(Self::VintageSmile),
-            18 => Some(Self::TangerineReal),
-            19 => Some(Self::TrueGrit),
-            20 => Some(Self::MrBass),
-            21 => Some(Self::Pre73),
-            22 => Some(Self::USER001),
-            23 => Some(Self::USER002),
-            24 => Some(Self::USER003),
-            25 => Some(Self::USER004),
-            26 => Some(Self::USER005),
-            27 => Some(Self::USER006),
-            28 => Some(Self::USER007),
-            29 => Some(Self::USER008),
-            30 => Some(Self::USER009),
-            31 => Some(Self::USER010),
-            32 => Some(Self::USER011),
-            33 => Some(Self::USER012),
-            34 => Some(Self::USER013),
-            35 => Some(Self::USER014),
-            36 => Some(Self::USER015),
-            37 => Some(Self::USER016),
-            38 => Some(Self::USER017),
-            39 => Some(Self::USER018),
-            40 => Some(Self::USER019),
-            41 => Some(Self::USER020),
-            _ => None,
-        }
-    }
-}
-
-impl Kind for Program {
-    fn kind(&self) -> ParamKind {
-        ParamKind::Enum
-    }
-}
-
 pub type Bypass2 = f32;
 
 pub type Wet = f32;
@@ -963,7 +811,6 @@ pub enum Param {
     ShowFreqMagnitude(ShowFreqMagnitude),
     HideBottomBar(HideBottomBar),
     ShowFFTAnalyzer(ShowFFTAnalyzer),
-    Program(Program),
     Bypass2(Bypass2),
     Wet(Wet),
     Delta(Delta),
@@ -1258,18 +1105,10 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
             formatted_value: None,
         }
         .into(),
-        Param::Program(value) => track::FXParamValue {
-            track_guid,
-            fx_index,
-            param_index: 36,
-            value: value.to_raw(),
-            formatted_value: None,
-        }
-        .into(),
         Param::Bypass2(value) => track::FXParamValue {
             track_guid,
             fx_index,
-            param_index: 37,
+            param_index: 36,
             value: value,
             formatted_value: None,
         }
@@ -1277,7 +1116,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
         Param::Wet(value) => track::FXParamValue {
             track_guid,
             fx_index,
-            param_index: 38,
+            param_index: 37,
             value: value,
             formatted_value: None,
         }
@@ -1285,7 +1124,7 @@ pub fn encode_trackmsg(track_guid: Uuid, fx_index: i32, param: Param) -> track::
         Param::Delta(value) => track::FXParamValue {
             track_guid,
             fx_index,
-            param_index: 39,
+            param_index: 38,
             value: value,
             formatted_value: None,
         }
@@ -1368,16 +1207,9 @@ pub fn decode_trackmsg(msg: track::FXParamValue) -> Option<Param> {
                 None
             }
         }
-        36 => {
-            if let Some(value) = Program::from_raw(msg.value) {
-                Some(Param::Program(value))
-            } else {
-                None
-            }
-        }
-        37 => Some(Param::Bypass2(msg.value)),
-        38 => Some(Param::Wet(msg.value)),
-        39 => Some(Param::Delta(msg.value)),
+        36 => Some(Param::Bypass2(msg.value)),
+        37 => Some(Param::Wet(msg.value)),
+        38 => Some(Param::Delta(msg.value)),
         _ => None,
     }
 }

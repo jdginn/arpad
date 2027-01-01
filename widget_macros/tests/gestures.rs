@@ -92,6 +92,7 @@ mod modes {
     }
 }
 
+use modes::widget;
 use modes::widget::{EncoderTurn, Widget, WidgetView};
 
 #[derive(Clone, Copy, Debug, PartialEq)]

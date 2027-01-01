@@ -742,11 +742,11 @@ fn write_imports(code: &mut String) {
     writeln!(code, "").unwrap();
     writeln!(
         code,
-        "use crate::modes::reaper_fx_adapters::FxAdapterTyped;"
+        "use crate::fx::channel_strip_adapters::FxAdapterTyped;"
     )
     .unwrap();
     writeln!(code, "use rotary_enum_derive::RotaryEnum;").unwrap();
-    writeln!(code, "use crate::modes::widget::EncoderTurn;").unwrap();
+    writeln!(code, "use crate::widget::EncoderTurn;").unwrap();
     writeln!(code, "use crate::track;").unwrap();
     writeln!(code, "use crate::modes::bound_param::{{Kind, ParamKind}};").unwrap();
 }

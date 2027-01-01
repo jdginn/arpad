@@ -1,6 +1,6 @@
 use crate::modes::reaper_channel_strip_router::CompMsg;
-use crate::modes::reaper_fx::tdr_molotok_au;
-use crate::modes::reaper_fx_adapters::FxAdapterTyped;
+use crate::fx::params::tdr_molotok_au;
+use crate::fx::channel_strip_adapters::FxAdapterTyped;
 
 pub struct TdrMolotokAdapter;
 

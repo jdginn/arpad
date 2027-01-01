@@ -13,7 +13,7 @@ use crate::modes::reaper_channel_strip_widgets::{
 };
 use crate::modes::reaper_faders_buttons_core::VolumeFadersCore;
 use crate::modes::timer_scheduler;
-use crate::modes::widget::{
+use crate::widget::{
     Dirty, EncoderTurn, SchedulableMsg, TimerKey, Widget, WidgetBase, WidgetDyn,
 };
 use crate::track;
@@ -23,7 +23,7 @@ type BoxedWidget<M> = Box<dyn WidgetDyn<M>>;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::modes::reaper_fx::tdrvos_slick_eqge_vst::Param;
+    use crate::fx::params::tdrvos_slick_eqge_vst::Param;
 
     #[derive(Default)]
     struct TestIo(Vec<v1m::DownstreamMsg>);

@@ -1,6 +1,6 @@
 use crate::modes::reaper_channel_strip_router::{EqMsg, EqMsgFormatted};
-use crate::modes::reaper_fx::rea_eq;
-use crate::modes::reaper_fx_adapters::FxAdapterTyped;
+use crate::fx::params::rea_eq;
+use crate::fx::channel_strip_adapters::FxAdapterTyped;
 
 pub struct ReaEqAdapter;
 

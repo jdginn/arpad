@@ -4,8 +4,8 @@ use crate::modes::bound_param::BoundParam;
 use crate::modes::reaper_channel_strip_router::RoutableMsg;
 use crate::track;
 
-use crate::modes::reaper_fx::tdrvos_slick_eqge_vst;
-use crate::modes::reaper_fx::tdrvos_slick_eqge_vst::Param;
+use crate::fx::params::tdrvos_slick_eqge_vst;
+use crate::fx::params::tdrvos_slick_eqge_vst::Param;
 
 // pub mod rea_eq;
 pub mod tdr_molotok;

@@ -593,7 +593,7 @@ fn normalized_center_ring_maps_the_full_range() {
 
 #[test]
 fn discrete_ring_uses_the_parameter_codec() {
-    use crate::modes::reaper_fx::tdr_nova_vst::{Band1Type, Param as NovaParam};
+    use crate::fx::params::tdr_nova_vst::{Band1Type, Param as NovaParam};
 
     #[derive(Clone)]
     struct NovaMessage(BoundParam<NovaParam>);

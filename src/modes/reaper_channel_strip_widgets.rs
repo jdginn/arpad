@@ -7,9 +7,9 @@ use crate::modes::reaper_channel_strip_router::{
     EqPosition, GainMsg, GainMsgFormatted, SaturationBypass, SaturationMsg, SaturationMsgFormatted,
     SaturationType, TrimMsg, TrimMsgFormatted,
 };
-use crate::modes::reaper_fx::tdrvos_slick_eqge_vst as Slick;
-use crate::modes::widget;
-use crate::modes::widget::{
+use crate::fx::params::tdrvos_slick_eqge_vst as Slick;
+use crate::widget;
+use crate::widget::{
     Dirty, EncoderRing, EncoderTurn, Layer, PressState, Widget, WidgetView, WidgetViewBuilder,
     apply_accel, apply_accel_center,
 };
@@ -1496,7 +1496,7 @@ impl Widget for GainWidget {
 mod tests {
     use super::*;
     use crate::midi::v1m;
-    use crate::modes::widget::{DownstreamOutcome, WidgetBase, WidgetDyn};
+    use crate::widget::{DownstreamOutcome, WidgetBase, WidgetDyn};
 
     #[test]
     fn compressor_messages_update_shared_types_and_enabled_state() {

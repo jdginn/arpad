@@ -7,11 +7,11 @@ use crate::modes::reaper_channel_strip_router::{
     BandMode, ChannelStripMsg, CompBypass, CompMsg, CompMsgFormatted, CompOrder, CompType,
     EqBypass, EqPosition, EqType, GainMsg, GainMsgFormatted, SaturationBypass, SaturationMsg,
 };
-use crate::modes::reaper_fx::tdrvos_slick_eqge_au::{
+use crate::fx::params::tdrvos_slick_eqge_au::{
     EQModel, Param as SlickEqMsg, ParamFormatted as SlickEqMsgFormatted,
 };
-use crate::modes::widget;
-use crate::modes::widget::{
+use crate::widget;
+use crate::widget::{
     Dirty, Disp, EncoderTurn, Widget, WidgetMode, WidgetView, WidgetViewBuilder, apply_accel,
     apply_accel_center, encoder_ring_msg,
 };

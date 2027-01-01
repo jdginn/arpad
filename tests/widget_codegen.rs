@@ -1,9 +1,12 @@
-pub use arpad_rust::{midi, track};
+pub use arpad_rust::{midi, track, widget};
 
 pub mod modes {
-    pub use arpad_rust::modes::{bound_param, plugin_widget_bank, reaper_fx_adapters, widget};
+    pub use arpad_rust::modes::{bound_param, plugin_widget_bank};
+}
 
-    pub mod reaper_fx {
+pub mod fx {
+    pub use arpad_rust::fx::channel_strip_adapters;
+    pub mod params {
         pub mod mju_cjr {
             include!("fixtures/widget_codegen/fx.rs");
         }
@@ -17,7 +20,7 @@ mod generated {
 use arpad_rust::midi::v1m::{self, DownstreamMsg};
 use arpad_rust::modes::timer_scheduler::SchedulerCmd;
 use modes::plugin_widget_bank::ParamEdit;
-use modes::widget::EncoderTurn;
+use widget::EncoderTurn;
 use uuid::Uuid;
 
 fn feedback(index: i32, value: f32, text: &str) -> track::FXParamValue {
