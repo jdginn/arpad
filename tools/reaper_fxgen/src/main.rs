@@ -194,7 +194,7 @@ fn plugin_type_suffix(pt: &PluginType) -> &'static str {
 fn rust_keywords() -> &'static [&'static str] {
     &[
         "as", "break", "const", "continue", "crate", "else", "enum", "extern", "false", "fn",
-        "for", "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut", "pub", "ref",
+        "for", "gen", "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut", "pub", "ref",
         "return", "self", "Self", "static", "struct", "super", "trait", "true", "type", "unsafe",
         "use", "where", "while", "async", "await", "dyn", "abstract", "become", "box", "do",
         "final", "macro", "override", "priv", "try", "typeof", "unsized", "virtual", "yield",
@@ -299,7 +299,7 @@ fn pascal_to_snake(s: &str) -> String {
         out.extend(c.to_lowercase());
     }
 
-    out
+    apply_keyword_suffix(&out)
 }
 
 fn build_param_kind(param: &RawFxParam, used_type_names: &mut HashSet<String>) -> ParamKind {
@@ -404,6 +404,9 @@ fn process_yaml_fx(raw_yaml_fx_list: Vec<RawFx>, allow_names: Option<HashSet<Str
                         let param_base = sanitize_enum(&p.name);
                         let param_repr = make_unique(param_base, &mut used_param_names);
                         let kind = build_param_kind(&p, &mut used_type_names);
+                        if matches!(kind, ParamKind::Continuous) {
+                            used_type_names.insert(param_repr.clone());
+                        }
                         FxParam {
                             name: p.name,
                             repr: param_repr,
@@ -680,7 +683,7 @@ fn write_decode_trackmsg(code: &mut String, yaml_fx: &Fx) {
                     code,
                     "        {} => if let Some(value) = {}::from_raw(msg.value) {{ Some(Param::{}(value)) }} else {{ None }},",
                     // "        {} => Some(Param::{}(BoundParam::<{}>{{raw: {}::from_raw(msg.value), formatted: msg.formatted_value}})),",
-                    param.index, param.repr, enum_name
+                    param.index, enum_name, param.repr
                 )
                 .unwrap();
             }
@@ -950,5 +953,36 @@ mod tests {
         assert!(code.contains("Self::On => 0.0"));
         assert!(code.contains("Self::Off => 1.0"));
         assert!(code.contains("if value >= 0.5 { Self::Off } else { Self::On }"));
+    }
+
+    #[test]
+    fn parameter_type_and_variant_names_survive_sanitization_collisions() {
+        assert_eq!(pascal_to_snake("Gen"), "gen_");
+        let input: Vec<RawFx> = serde_yaml::from_str(
+            r#"
+- fx_name: "JS: Example"
+  params:
+  - {name: "Mode", index: 0, min: 0.0, max: 1.0}
+  - name: "Mode!"
+    index: 1
+    min: 0.0
+    max: 2.0
+    presumed_enum_values:
+    - {index: 0, name: "first"}
+    - {index: 1, name: "second"}
+    - {index: 2, name: "third"}
+"#,
+        )
+        .unwrap();
+        let fx = process_yaml_fx(input, None).pop().unwrap();
+        assert_eq!(fx.params[1].repr, "Mode2");
+        assert!(
+            matches!(&fx.params[1].kind, ParamKind::Enum { enum_name, .. } if enum_name == "Mode2")
+        );
+        let code = write_fx_file_content(&fx);
+        assert!(code.contains("pub type Mode = f32"));
+        assert!(code.contains("pub enum Mode2"));
+        assert!(code.contains("Mode2::from_raw(msg.value)"));
+        assert!(code.contains("Some(Param::Mode2(value))"));
     }
 }
