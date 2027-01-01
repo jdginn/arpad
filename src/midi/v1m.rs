@@ -1613,6 +1613,19 @@ impl V1mBuilder {
             127 => upstream_press.send(UpstreamMsg::InputsPress).unwrap(),
             _ => panic!("Unexpected Inputs button velocity: {}", velocity),
         });
+        let mut b = Button {
+            base: self.main_midi.clone(),
+            channel: Channel::new(0),
+            midi_note: 64,
+        };
+        let upstream_press = upstream.clone();
+        b.bind_press(move |velocity| match velocity {
+            0 => upstream_press
+                .send(UpstreamMsg::AudioTracksRelease)
+                .unwrap(),
+            127 => upstream_press.send(UpstreamMsg::AudioTracksPress).unwrap(),
+            _ => panic!("Unexpected Audio Tracks button velocity: {}", velocity),
+        });
         // Flip
         let mut b = Button {
             base: self.main_midi.clone(),

@@ -198,7 +198,11 @@ versions. A custom module must expose `PAGE_COUNT: usize` and
 `create_page(usize) -> Option<Box<dyn PluginWidgetBank>>`. Include the output
 directory as a module in the application; its `page_count` and `create_page`
 functions select an FX by its exact name. The bank does not implement page
-switching or FX instance routing.
+switching. Plugin mode uses the selected track's first FX and its matching
+compiled widget bank; an FX with no bank leaves the widget area empty.
+From volume/pan mode, press Audio Tracks to enter plugin mode. Flip selects
+the shift layer, Bank Left/Right scroll the first layout page, and Global
+returns to volume/pan mode. Additional layout pages are not yet accessible.
 
 Generated pages call `bank.push(...)` for assigned widget slots and `bank.skip()`
 for empty slots. Replace a `skip()` with a `push(...)` to populate that slot in a

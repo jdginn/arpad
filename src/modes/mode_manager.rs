@@ -7,6 +7,7 @@ use uuid::Uuid;
 use crate::midi::v1m::{self, BottomScribbleStripMsg, TopScribbleStripMsg};
 use crate::modes::coalesce::OrderedCoalescingBuffer;
 use crate::modes::reaper_channel_strip_mode::ChannelStripMode;
+use crate::modes::reaper_plugin_mode::ReaperPluginMode;
 use crate::modes::reaper_track_sends_mode::ReaperTrackSendsMode;
 use crate::modes::reaper_volume_pan_mode::ReaperVolumePanMode;
 use crate::modes::reset;
@@ -56,6 +57,7 @@ pub enum Mode {
     ReaperVolumePan,
     ReaperTrackSends,
     ReaperChannelStrip,
+    ReaperPlugin,
     MotuVolumePan,
 }
 
@@ -72,6 +74,9 @@ pub enum TransitionRequest {
     ToReaperChannelStrip {
         selected_track_guid: Uuid,
         offset: usize,
+    },
+    ToReaperPlugin {
+        selected_track_guid: Uuid,
     },
 }
 
@@ -287,6 +292,9 @@ fn default_handler_factory(
             offset,
             // CHANNEL_OFFSET 1 because reaper starts counting tracks from 1
         } => Box::new(ChannelStripMode::new(num_channels, offset, selected_track_guid).init(io)),
+        TransitionRequest::ToReaperPlugin {
+            selected_track_guid,
+        } => Box::new(ReaperPluginMode::new(num_channels, selected_track_guid).init(io)),
     }
 }
 

@@ -170,6 +170,15 @@ impl ModeHandler for ReaperVolumePanMode {
                     ModeAction::None
                 }
             }
+            v1m::UpstreamMsg::AudioTracksPress => {
+                if let Some(selected_track_guid) = self.selected_track_guid {
+                    ModeAction::Transition(TransitionRequest::ToReaperPlugin {
+                        selected_track_guid,
+                    })
+                } else {
+                    ModeAction::None
+                }
+            }
             v1m::UpstreamMsg::SelectPress(select_msg) => {
                 if let Some(guid) = self.core.get_guid_for_hw_channel(select_msg.idx as usize) {
                     io.send_to_reaper(

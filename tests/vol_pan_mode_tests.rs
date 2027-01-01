@@ -51,6 +51,29 @@ fn setup_vol_pan_mode() -> (
     (mode, to_reaper_rx, to_v1m_rx, io_direct)
 }
 
+#[test]
+fn audio_tracks_enters_plugin_mode_only_with_a_selected_track() {
+    let (mut mode, _, _, mut io) = setup_vol_pan_mode();
+    assert!(matches!(
+        mode.handle_msg_from_downstream(UpstreamMsg::AudioTracksPress, &mut io),
+        ModeAction::None
+    ));
+    let guid = uuid::Uuid::new_v4();
+    mode.handle_msg_from_upstream(
+        track::Selected {
+            track_guid: guid,
+            selected: true,
+        }
+        .into(),
+        &mut io,
+    );
+    assert!(matches!(
+        mode.handle_msg_from_downstream(UpstreamMsg::AudioTracksPress, &mut io),
+        ModeAction::Transition(TransitionRequest::ToReaperPlugin { selected_track_guid })
+            if selected_track_guid == guid
+    ));
+}
+
 // ============================================================================
 // Helper Functions for Asserting Messages
 // ============================================================================
