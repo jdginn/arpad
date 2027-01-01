@@ -54,6 +54,24 @@ mod tests {
     }
 
     #[test]
+    fn gain_turn_updates_the_ring_through_local_messages() {
+        let mut mode = ChannelStripMode::new(8, 8, Uuid::nil());
+        let mut io = TestIo::default();
+        let outcome = mode
+            .widgets
+            .at_index(15)
+            .handle_encoder_turn(EncoderTurn::Inc { accel: 1 })
+            .unwrap();
+        mode.apply_downstream_outcome(outcome, &mut io);
+
+        assert!(matches!(
+            io.0.as_slice(),
+            [v1m::DownstreamMsg::EncoderRingLED(msg)]
+                if msg.idx == 7 && msg.val == v1m::map_to_encoder_ring_from_center(0.51)
+        ));
+    }
+
+    #[test]
     fn upstream_rings_follow_the_visible_channel_offset() {
         let mut mode = ChannelStripMode::new(8, 2, Uuid::nil());
         let mut io = TestIo::default();
@@ -358,6 +376,8 @@ impl ChannelStripMode {
                     | ChannelStripMsg::DisableComp2
                     | ChannelStripMsg::CompType(_)
                     | ChannelStripMsg::Comp2Type(_)
+                    | ChannelStripMsg::Saturation(_)
+                    | ChannelStripMsg::Gain(_)
             ) {
                 self.handle_widget_feedback(m.clone(), io);
             }

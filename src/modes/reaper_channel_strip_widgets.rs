@@ -1,4 +1,5 @@
 use crate::midi::v1m::EncoderRingMode::{FromCenter, FromLeft};
+use crate::modes::bound_param::BoundParam;
 use crate::modes::color;
 use crate::modes::color::RgbColor;
 use crate::modes::reaper_channel_strip_router::{
@@ -18,6 +19,19 @@ fn set_shared_ring(view: &mut WidgetView, ring: EncoderRing) -> bool {
     let normal_selected = view.set_ring(Layer::Normal, PressState::NotPressed, ring);
     let shift_selected = view.set_ring(Layer::Shift, PressState::NotPressed, ring);
     normal_selected || shift_selected
+}
+
+fn update_shared_ring(
+    view: &mut WidgetView,
+    hw_idx: Option<usize>,
+    ring: EncoderRing,
+) -> UpstreamOutcome {
+    let selected = set_shared_ring(view, ring);
+    let outcome = UpstreamOutcome::default();
+    match hw_idx {
+        Some(idx) if selected => outcome.downstream(ring.to_msg(idx)),
+        _ => outcome,
+    }
 }
 
 // Scribble strips:
@@ -1315,41 +1329,22 @@ impl Widget for SatWidget {
     }
     fn handle_encoder_turn_normal(
         &mut self,
-        view: &mut WidgetView,
+        _: &mut WidgetView,
         turn: EncoderTurn,
     ) -> Option<DownstreamOutcome> {
         self.sat_drive = apply_accel_center(self.sat_drive, turn);
-        let ring = EncoderRing {
-            value: self.sat_drive,
-            mode: FromLeft,
-        };
-        let outcome = DownstreamOutcome::default()
-            .upstream(SaturationMsg::Saturation(self.sat_drive).into())
-            .dirty(Dirty::LINE1);
-        Some(if set_shared_ring(view, ring) {
-            outcome.downstream(ring.to_msg(self.hw_idx))
-        } else {
-            outcome
-        })
+        Some(
+            DownstreamOutcome::default()
+                .upstream(SaturationMsg::Saturation(self.sat_drive).into())
+                .dirty(Dirty::LINE1),
+        )
     }
     fn handle_encoder_turn_shift(
         &mut self,
         view: &mut WidgetView,
         turn: EncoderTurn,
     ) -> Option<DownstreamOutcome> {
-        self.sat_drive = apply_accel_center(self.sat_drive, turn);
-        let ring = EncoderRing {
-            value: self.sat_drive,
-            mode: FromLeft,
-        };
-        let outcome = DownstreamOutcome::default()
-            .upstream(SaturationMsg::Saturation(self.sat_drive).into())
-            .dirty(Dirty::LINE1);
-        Some(if set_shared_ring(view, ring) {
-            outcome.downstream(ring.to_msg(self.hw_idx))
-        } else {
-            outcome
-        })
+        self.handle_encoder_turn_normal(view, turn)
     }
     fn handle_encoder_turn_pressed(
         &mut self,
@@ -1368,10 +1363,21 @@ impl Widget for SatWidget {
     fn handle_message_from_upstream(
         &mut self,
         view: &mut WidgetView,
-        _hw_idx: Option<usize>,
+        hw_idx: Option<usize>,
         msg: ChannelStripMsg,
     ) -> UpstreamOutcome {
         match msg {
+            ChannelStripMsg::Saturation(BoundParam {
+                raw: SaturationMsg::Saturation(drive),
+                ..
+            }) => {
+                self.sat_drive = drive;
+                let ring = EncoderRing {
+                    value: drive,
+                    mode: FromLeft,
+                };
+                update_shared_ring(view, hw_idx, ring)
+            }
             ChannelStripMsg::EnableSaturation(_) => {
                 UpstreamOutcome::default().dirty(view.set_active_layer(Layer::Normal))
             }
@@ -1434,41 +1440,22 @@ impl Widget for GainWidget {
     // TODO:
     fn handle_encoder_turn_normal(
         &mut self,
-        view: &mut WidgetView,
+        _: &mut WidgetView,
         turn: EncoderTurn,
     ) -> Option<DownstreamOutcome> {
         self.gain = apply_accel_center(self.gain, turn);
-        let ring = EncoderRing {
-            value: self.gain,
-            mode: FromCenter,
-        };
-        let outcome = DownstreamOutcome::default()
-            .upstream(GainMsg::Gain(self.gain).into())
-            .dirty(Dirty::LINE1);
-        Some(if set_shared_ring(view, ring) {
-            outcome.downstream(ring.to_msg(self.hw_idx))
-        } else {
-            outcome
-        })
+        Some(
+            DownstreamOutcome::default()
+                .upstream(GainMsg::Gain(self.gain).into())
+                .dirty(Dirty::LINE1),
+        )
     }
     fn handle_encoder_turn_shift(
         &mut self,
         view: &mut WidgetView,
         turn: EncoderTurn,
     ) -> Option<DownstreamOutcome> {
-        self.gain = apply_accel_center(self.gain, turn);
-        let ring = EncoderRing {
-            value: self.gain,
-            mode: FromCenter,
-        };
-        let outcome = DownstreamOutcome::default()
-            .upstream(GainMsg::Gain(self.gain).into())
-            .dirty(Dirty::LINE1);
-        Some(if set_shared_ring(view, ring) {
-            outcome.downstream(ring.to_msg(self.hw_idx))
-        } else {
-            outcome
-        })
+        self.handle_encoder_turn_normal(view, turn)
     }
     fn handle_encoder_turn_pressed(
         &mut self,
@@ -1498,10 +1485,21 @@ impl Widget for GainWidget {
     fn handle_message_from_upstream(
         &mut self,
         view: &mut WidgetView,
-        _hw_idx: Option<usize>,
+        hw_idx: Option<usize>,
         msg: ChannelStripMsg,
     ) -> UpstreamOutcome {
         match msg {
+            ChannelStripMsg::Gain(BoundParam {
+                raw: GainMsg::Gain(gain),
+                ..
+            }) => {
+                self.gain = gain;
+                let ring = EncoderRing {
+                    value: gain,
+                    mode: FromCenter,
+                };
+                update_shared_ring(view, hw_idx, ring)
+            }
             // ChannelStripMsg::GainFormatted(msg) => match msg {
             //     GainMsgFormatted::Gain(formatted) => UpstreamOutcome::default()
             //         .dirty(Dirty::LINE1)
@@ -1577,9 +1575,11 @@ mod tests {
     }
 
     fn ring_from_outcome(outcome: DownstreamOutcome<ChannelStripMsg>) -> v1m::EncoderRingMsg {
-        outcome
-            .downstream_msgs
-            .into_iter()
+        ring_from_msgs(outcome.downstream_msgs)
+    }
+
+    fn ring_from_msgs(msgs: Vec<v1m::DownstreamMsg>) -> v1m::EncoderRingMsg {
+        msgs.into_iter()
             .find_map(|msg| match msg {
                 v1m::DownstreamMsg::EncoderRingLED(ring) => Some(ring),
                 _ => None,
@@ -1602,6 +1602,23 @@ mod tests {
         assert_eq!(ring.val, map_value(value));
     }
 
+    /// Turns the encoder and feeds the resulting local messages back, as the mode does.
+    fn turn_and_loop_back(widget: &mut dyn WidgetDyn<ChannelStripMsg>) -> Vec<v1m::DownstreamMsg> {
+        let outcome = widget
+            .handle_encoder_turn(EncoderTurn::Inc { accel: 1 })
+            .unwrap();
+        assert!(outcome.downstream_msgs.is_empty());
+        outcome
+            .upstream_msgs
+            .into_iter()
+            .flat_map(|msg| {
+                widget
+                    .handle_message_from_upstream(msg, Some(3))
+                    .downstream_msgs
+            })
+            .collect()
+    }
+
     fn assert_shared_ring_transitions(
         widget: &mut dyn WidgetDyn<ChannelStripMsg>,
         mode: v1m::EncoderRingMode,
@@ -1610,18 +1627,14 @@ mod tests {
         let initial = ring_from_outcome(widget.ring_msg(3).unwrap());
         assert_ring(initial, 3, mode, 0.5, map_value);
 
-        let normal_turn = widget
-            .handle_encoder_turn(EncoderTurn::Inc { accel: 1 })
-            .unwrap();
-        assert_ring(ring_from_outcome(normal_turn), 3, mode, 0.51, map_value);
+        let normal_turn = turn_and_loop_back(widget);
+        assert_ring(ring_from_msgs(normal_turn), 3, mode, 0.51, map_value);
 
         let shift = widget.handle_shift_press(Some(3)).unwrap();
         assert_ring(ring_from_outcome(shift), 3, mode, 0.51, map_value);
 
-        let shift_turn = widget
-            .handle_encoder_turn(EncoderTurn::Inc { accel: 1 })
-            .unwrap();
-        assert_ring(ring_from_outcome(shift_turn), 3, mode, 0.52, map_value);
+        let shift_turn = turn_and_loop_back(widget);
+        assert_ring(ring_from_msgs(shift_turn), 3, mode, 0.52, map_value);
 
         let release_shift = widget.handle_shift_release(Some(3)).unwrap();
         assert_ring(ring_from_outcome(release_shift), 3, mode, 0.52, map_value);
