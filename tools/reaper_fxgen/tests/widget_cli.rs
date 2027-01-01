@@ -164,7 +164,14 @@ fn custom_layout_and_rust_override_defaults_without_being_overwritten() {
     .unwrap();
     let output = dir.run();
     assert!(!output.status.success());
-    assert!(String::from_utf8_lossy(&output.stderr).contains("missing from source"));
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        error.contains("generating widget banks")
+            && error.contains("validating layout")
+            && error.contains(fx_name)
+            && error.contains("missing from source"),
+        "{error}"
+    );
     assert_eq!(fs::read_to_string(&custom_rust).unwrap(), "// handwritten");
     assert_eq!(
         fs::read_to_string(dir.0.join("widgets/generated/mju_cjr.rs")).unwrap(),
@@ -195,4 +202,137 @@ fn module_name_collisions_fail_before_writing_widgets() {
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("duplicate FX module name"));
     assert!(!dir.0.join("widgets/mod.rs").exists());
+}
+
+#[test]
+fn cli_reports_source_allow_list_and_processing_failures() {
+    let dir = TestDir::new();
+    let source = dir.0.join("source.yaml");
+    let mut command = Command::new(env!("CARGO_BIN_EXE_reaper_fxgen"));
+    let output = command.arg(dir.0.join("missing.yaml")).output().unwrap();
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success());
+    assert!(
+        error.contains("reading FX source") && error.contains("missing.yaml"),
+        "{error}"
+    );
+    assert!(!error.contains("panicked"));
+
+    fs::write(&source, "- fx_name: broken\n  params: [").unwrap();
+    let output = dir.run();
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success());
+    assert!(
+        error.contains("parsing FX source") && error.contains("source.yaml"),
+        "{error}"
+    );
+
+    fs::write(&source, include_str!("fixtures/layout_fx.yaml")).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_reaper_fxgen"))
+        .arg(&source)
+        .arg("--allow-list")
+        .arg(dir.0.join("missing-list.txt"))
+        .arg("--out-dir")
+        .arg(dir.0.join("fx"))
+        .output()
+        .unwrap();
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success());
+    assert!(
+        error.contains("reading allow-list") && error.contains("missing-list.txt"),
+        "{error}"
+    );
+    assert!(!dir.0.join("fx").exists());
+
+    fs::write(
+        &source,
+        "- fx_name: 'AU: Example'\n  params: []\n- fx_name: 'AUi: Example'\n  params: []\n",
+    )
+    .unwrap();
+    let output = dir.run();
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success());
+    assert!(
+        error.contains("processing FX source")
+            && error.contains("AU: Example")
+            && error.contains("AUi: Example"),
+        "{error}"
+    );
+    assert!(!error.contains("panicked"));
+}
+
+#[cfg(unix)]
+#[test]
+fn cli_captures_rustfmt_errors_with_fx_and_output_context() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = TestDir::new();
+    let tools = dir.0.join("tools");
+    fs::create_dir(&tools).unwrap();
+    let rustfmt = tools.join("rustfmt");
+    fs::write(
+        &rustfmt,
+        "#!/bin/sh\ncat >/dev/null\nprintf 'formatter detail\\n' >&2\nexit 42\n",
+    )
+    .unwrap();
+    fs::set_permissions(&rustfmt, fs::Permissions::from_mode(0o755)).unwrap();
+    let path = format!("{}:/usr/bin:/bin", tools.display());
+    let output = Command::new(env!("CARGO_BIN_EXE_reaper_fxgen"))
+        .arg(dir.0.join("source.yaml"))
+        .arg("--out-dir")
+        .arg(dir.0.join("fx"))
+        .env("PATH", path)
+        .output()
+        .unwrap();
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success());
+    assert!(
+        error.contains("generating FX module") && error.contains("formatting FX"),
+        "{error}"
+    );
+    assert!(
+        error.contains("fx/") && error.contains("formatter detail") && error.contains("42"),
+        "{error}"
+    );
+    assert!(!error.contains("panicked"));
+
+    fs::write(dir.0.join("source.yaml"), "[]\n").unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_reaper_fxgen"))
+        .arg(dir.0.join("source.yaml"))
+        .arg("--widget-output-dir")
+        .arg(dir.0.join("widgets"))
+        .arg("--layout-generated-dir")
+        .arg(dir.0.join("layouts"))
+        .arg("--layout-custom-dir")
+        .arg(dir.0.join("custom-layouts"))
+        .env("PATH", format!("{}:/usr/bin:/bin", tools.display()))
+        .output()
+        .unwrap();
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success());
+    assert!(
+        error.contains("formatting widget registry")
+            && error.contains("widgets/mod.rs")
+            && error.contains("formatter detail"),
+        "{error}"
+    );
+}
+
+#[test]
+fn cli_reports_output_directory_failure() {
+    let dir = TestDir::new();
+    let target = dir.0.join("not-a-directory");
+    fs::write(&target, "file").unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_reaper_fxgen"))
+        .arg(dir.0.join("source.yaml"))
+        .arg("--out-dir")
+        .arg(target.join("fx"))
+        .output()
+        .unwrap();
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success());
+    assert!(
+        error.contains("creating output directory") && error.contains("not-a-directory"),
+        "{error}"
+    );
 }

@@ -161,6 +161,9 @@ cargo run -p reaper_fxgen -- /path/to/fx_dump.yaml \
   --layout-generated-dir fx-layouts/generated --layout-custom-dir fx-layouts/custom
 ```
 
+If an allow-list is specified, it must be readable; generation fails rather
+than silently including all FX.
+
 Discrete choices are assumed to occupy evenly spaced normalized OSC values in
 their source index order. Toggle endpoints retain their generated variant
 mapping.

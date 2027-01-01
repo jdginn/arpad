@@ -118,6 +118,37 @@ fn malformed_custom_layout_is_reported_without_replacement() {
     fs::write(&path, malformed).unwrap();
     let result = dir.run("generate", source, Some(16));
     assert!(!result.status.success());
-    assert!(String::from_utf8_lossy(&result.stderr).contains("error: AU: MJUCjr"));
+    let error = String::from_utf8_lossy(&result.stderr);
+    assert!(
+        error.contains("error: AU: MJUCjr")
+            && error.contains("parsing layout")
+            && error.contains(&path.display().to_string()),
+        "{error}"
+    );
     assert_eq!(fs::read_to_string(path).unwrap(), malformed);
+}
+
+#[test]
+fn validation_diagnostics_identify_the_layout_file() {
+    let dir = TestDir::new();
+    let source = include_str!("fixtures/layout_fx.yaml");
+    let effects: Vec<Fx> = serde_yaml::from_str(source).unwrap();
+    assert!(dir.run("generate", source, Some(16)).status.success());
+    let path = dir
+        .0
+        .join("custom")
+        .join(layout::filename(&effects[0].fx_name));
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let mut layout = layout::generate(&effects[0], 16).unwrap().0;
+    layout.pages[0].assignments[0].param = "Unknown".into();
+    fs::write(&path, serde_yaml::to_string(&layout).unwrap()).unwrap();
+    let result = dir.run("validate", source, None);
+    let error = String::from_utf8_lossy(&result.stderr);
+    assert!(!result.status.success());
+    assert!(
+        error.contains("validating layout")
+            && error.contains(&path.display().to_string())
+            && error.contains("Unknown"),
+        "{error}"
+    );
 }

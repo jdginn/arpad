@@ -1,6 +1,6 @@
 use super::{format_code, pascal_to_snake, rust_keywords, Fx, FxParam, ParamKind};
 use reaper_fxgen::layout::{self, Accel, Assignment, Gesture, Layout, Ring};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
 use std::fs;
 use std::io;
@@ -14,21 +14,28 @@ struct Selected<'a> {
 }
 
 fn read_layout(path: &Path) -> Result<Layout, String> {
-    let data = fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
-    serde_yaml::from_str(&data).map_err(|error| format!("{}: {error}", path.display()))
+    let data = fs::read_to_string(path)
+        .map_err(|error| format!("reading layout {}: {error}", path.display()))?;
+    serde_yaml::from_str(&data)
+        .map_err(|error| format!("parsing layout {}: {error}", path.display()))
 }
 
 fn check_layout(layout: &Layout, source: &layout::Fx, path: &Path) -> Result<(), String> {
     let diagnostics = layout::validate(layout, source);
     for warning in diagnostics.warnings {
-        eprintln!("warning: {}: {warning}", path.display());
+        eprintln!(
+            "warning: validating layout {} for {:?}: {warning}",
+            path.display(),
+            source.fx_name
+        );
     }
     if diagnostics.errors.is_empty() {
         Ok(())
     } else {
         Err(format!(
-            "{}: {}",
+            "validating layout {} for {:?}: {}",
             path.display(),
+            source.fx_name,
             diagnostics.errors.join("; ")
         ))
     }
@@ -39,16 +46,19 @@ fn regular_file_exists(path: &Path) -> Result<bool, String> {
         Ok(metadata) if metadata.file_type().is_file() => Ok(true),
         Ok(_) => Err(format!("{} is not a regular file", path.display())),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
-        Err(error) => Err(format!("{}: {error}", path.display())),
+        Err(error) => Err(format!("inspecting file {}: {error}", path.display())),
     }
 }
 
 fn check_optional_dir(path: &Path) -> Result<(), String> {
     match fs::symlink_metadata(path) {
         Ok(_) if path.is_dir() => Ok(()),
-        Ok(_) => Err(format!("{} is not a directory", path.display())),
+        Ok(_) => Err(format!(
+            "checking directory {}: not a directory",
+            path.display()
+        )),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(format!("{}: {error}", path.display())),
+        Err(error) => Err(format!("checking directory {}: {error}", path.display())),
     }
 }
 
@@ -62,16 +72,30 @@ pub(super) fn generate(
     if layouts == custom_layouts {
         return Err("generated and custom layout directories must differ".into());
     }
-    if !layouts.is_dir() {
-        return Err(format!("{} is not a layout directory", layouts.display()));
+    let metadata = fs::metadata(layouts).map_err(|error| {
+        format!(
+            "inspecting generated layout directory {}: {error}",
+            layouts.display()
+        )
+    })?;
+    if !metadata.is_dir() {
+        return Err(format!(
+            "checking generated layouts: {} is not a layout directory",
+            layouts.display()
+        ));
     }
     check_optional_dir(custom_layouts)?;
     check_optional_dir(&output.join("custom"))?;
     if custom_layouts.is_dir() {
-        let generated =
-            fs::canonicalize(layouts).map_err(|error| format!("{}: {error}", layouts.display()))?;
-        let custom = fs::canonicalize(custom_layouts)
-            .map_err(|error| format!("{}: {error}", custom_layouts.display()))?;
+        let generated = fs::canonicalize(layouts).map_err(|error| {
+            format!("resolving layout directory {}: {error}", layouts.display())
+        })?;
+        let custom = fs::canonicalize(custom_layouts).map_err(|error| {
+            format!(
+                "resolving custom layout directory {}: {error}",
+                custom_layouts.display()
+            )
+        })?;
         if generated == custom {
             return Err("generated and custom layout directories must differ".into());
         }
@@ -83,12 +107,21 @@ pub(super) fn generate(
             return Err(format!("duplicate FX name {:?}", fx.fx_name));
         }
     }
-    let mut module_names = HashSet::new();
+    let mut module_names = HashMap::new();
     let mut layout_names = HashMap::new();
     for fx in effects {
         let module = pascal_to_snake(&fx.repr);
-        if rust_keywords().contains(&module.as_str()) || !module_names.insert(module.clone()) {
-            return Err(format!("invalid or duplicate FX module name {module:?}"));
+        if rust_keywords().contains(&module.as_str()) {
+            return Err(format!(
+                "invalid FX module name {module:?} for {:?}",
+                fx.fx_name
+            ));
+        }
+        if let Some(other) = module_names.insert(module.clone(), &fx.fx_name) {
+            return Err(format!(
+                "duplicate FX module name {module:?} for {other:?} and {:?}",
+                fx.fx_name
+            ));
         }
         let filename = layout::filename(&fx.fx_name);
         if let Some(other) = layout_names.insert(filename.clone(), &fx.fx_name) {
@@ -107,11 +140,14 @@ pub(super) fn generate(
             .get(fx.fx_name.as_str())
             .ok_or_else(|| format!("missing source FX {:?}", fx.fx_name))?;
         let generated_path = layouts.join(&filename);
-        let generated = read_layout(&generated_path)?;
+        let generated = read_layout(&generated_path)
+            .map_err(|error| format!("selecting layout for {:?}: {error}", fx.fx_name))?;
         check_layout(&generated, source_fx, &generated_path)?;
         let custom_path = custom_layouts.join(&filename);
         let chosen = if regular_file_exists(&custom_path)? {
-            let custom = read_layout(&custom_path)?;
+            let custom = read_layout(&custom_path).map_err(|error| {
+                format!("selecting custom layout for {:?}: {error}", fx.fx_name)
+            })?;
             check_layout(&custom, source_fx, &custom_path)?;
             custom
         } else {
@@ -127,10 +163,18 @@ pub(super) fn generate(
     }
 
     let generated_dir = output.join("generated");
-    fs::create_dir_all(&generated_dir)
-        .map_err(|error| format!("{}: {error}", generated_dir.display()))?;
-    let metadata = fs::symlink_metadata(&generated_dir)
-        .map_err(|error| format!("{}: {error}", generated_dir.display()))?;
+    fs::create_dir_all(&generated_dir).map_err(|error| {
+        format!(
+            "creating widget output directory {}: {error}",
+            generated_dir.display()
+        )
+    })?;
+    let metadata = fs::symlink_metadata(&generated_dir).map_err(|error| {
+        format!(
+            "inspecting widget output directory {}: {error}",
+            generated_dir.display()
+        )
+    })?;
     if !metadata.file_type().is_dir() {
         return Err(format!(
             "{} is not a regular directory",
@@ -139,10 +183,18 @@ pub(super) fn generate(
     }
     let custom_dir = output.join("custom");
     if custom_dir.is_dir() {
-        let generated = fs::canonicalize(&generated_dir)
-            .map_err(|error| format!("{}: {error}", generated_dir.display()))?;
-        let custom = fs::canonicalize(&custom_dir)
-            .map_err(|error| format!("{}: {error}", custom_dir.display()))?;
+        let generated = fs::canonicalize(&generated_dir).map_err(|error| {
+            format!(
+                "resolving widget output directory {}: {error}",
+                generated_dir.display()
+            )
+        })?;
+        let custom = fs::canonicalize(&custom_dir).map_err(|error| {
+            format!(
+                "resolving custom widget directory {}: {error}",
+                custom_dir.display()
+            )
+        })?;
         if generated == custom {
             return Err("generated and custom Rust directories must differ".into());
         }
@@ -166,7 +218,12 @@ pub(super) fn generate(
         .unwrap();
         files.push((
             generated_dir.join(format!("{}.rs", item.module)),
-            render(item.fx, &item.layout, &item.module)?,
+            render(item.fx, &item.layout, &item.module).map_err(|error| {
+                format!(
+                    "generating widget module for {:?}: {error}",
+                    item.fx.fx_name
+                )
+            })?,
         ));
     }
     writeln!(
@@ -193,12 +250,21 @@ pub(super) fn generate(
         .unwrap();
     }
     writeln!(registry, "_ => None, }} }}").unwrap();
-    files.push((output.join("mod.rs"), format_code(&registry)));
+    let registry_path = output.join("mod.rs");
+    let registry = format_code(&registry).map_err(|error| {
+        format!(
+            "formatting widget registry {}: {error}",
+            registry_path.display()
+        )
+    })?;
+    files.push((registry_path, registry));
     for (path, _) in &files {
-        regular_file_exists(path)?;
+        regular_file_exists(path)
+            .map_err(|error| format!("checking widget output {}: {error}", path.display()))?;
     }
     for (path, contents) in files {
-        fs::write(&path, contents).map_err(|error| format!("{}: {error}", path.display()))?;
+        fs::write(&path, contents)
+            .map_err(|error| format!("writing widget output {}: {error}", path.display()))?;
     }
     Ok(())
 }
@@ -338,7 +404,7 @@ fn render(fx: &Fx, layout: &Layout, module: &str) -> Result<String, String> {
         writeln!(code, "}},").unwrap();
     }
     writeln!(code, "_ => return None, }} Some(Box::new(bank)) }}").unwrap();
-    Ok(format_code(&code))
+    format_code(&code).map_err(|error| format!("formatting generated widgets: {error}"))
 }
 
 fn render_widget(

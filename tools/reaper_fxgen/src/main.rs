@@ -362,7 +362,10 @@ fn build_param_kind(param: &RawFxParam, used_type_names: &mut HashSet<String>) -
     ParamKind::Continuous
 }
 
-fn process_yaml_fx(raw_yaml_fx_list: Vec<RawFx>, allow_names: Option<HashSet<String>>) -> Vec<Fx> {
+fn process_yaml_fx(
+    raw_yaml_fx_list: Vec<RawFx>,
+    allow_names: Option<HashSet<String>>,
+) -> Result<Vec<Fx>, String> {
     let mut plugin_names: HashMap<String, HashMap<PluginType, Fx>> = HashMap::new();
 
     for raw_fx in &raw_yaml_fx_list {
@@ -381,11 +384,11 @@ fn process_yaml_fx(raw_yaml_fx_list: Vec<RawFx>, allow_names: Option<HashSet<Str
             .values()
             .any(|existing| !params_equal(&existing.params, &raw_fx.params));
 
-        if per_name.get(&plugin_type).is_some() {
-            panic!(
-                "Duplicate plugin type for same base name: {} with plugin type {:?} already exists.",
-                base_name, plugin_type
-            );
+        if let Some(existing) = per_name.get(&plugin_type) {
+            return Err(format!(
+                "duplicate plugin type {plugin_type:?} for base name {base_name:?}: {:?} and {:?}",
+                existing.fx_name, raw_fx.fx_name
+            ));
         }
 
         if needs_disambiguation {
@@ -447,7 +450,7 @@ fn process_yaml_fx(raw_yaml_fx_list: Vec<RawFx>, allow_names: Option<HashSet<Str
         .collect();
 
     out.sort_by(|a, b| a.repr.cmp(&b.repr));
-    out
+    Ok(out)
 }
 
 fn write_name_fn(code: &mut String, yaml_fx: &Fx) {
@@ -748,7 +751,7 @@ fn write_imports(code: &mut String) {
     writeln!(code, "use crate::modes::bound_param::{{Kind, ParamKind}};").unwrap();
 }
 
-fn write_fx_file_content(yaml_fx: &Fx) -> String {
+fn write_fx_file_content(yaml_fx: &Fx) -> Result<String, String> {
     let mut code = String::new();
     write_imports(&mut code);
     writeln!(code).unwrap();
@@ -762,10 +765,10 @@ fn write_fx_file_content(yaml_fx: &Fx) -> String {
     write_decode_trackmsg(&mut code, yaml_fx);
     write_adapter(&mut code, yaml_fx);
 
-    format_code(&code)
+    format_code(&code).map_err(|error| format!("formatting FX {:?}: {error}", yaml_fx.fx_name))
 }
 
-fn write_mod_rs(out_dir: &Path, effects: &[Fx]) -> io::Result<()> {
+fn write_mod_rs(out_dir: &Path, effects: &[Fx]) -> Result<(), String> {
     let mut code = String::new();
     write_imports(&mut code);
     writeln!(code).unwrap();
@@ -787,51 +790,50 @@ fn write_mod_rs(out_dir: &Path, effects: &[Fx]) -> io::Result<()> {
     }
     writeln!(code, "}}").unwrap();
 
-    let mod_rs = format_code(&code);
-    fs::write(out_dir.join("mod.rs"), mod_rs)
+    let path = out_dir.join("mod.rs");
+    let mod_rs = format_code(&code)
+        .map_err(|error| format!("formatting FX module registry {}: {error}", path.display()))?;
+    fs::write(&path, mod_rs)
+        .map_err(|error| format!("writing FX module registry {}: {error}", path.display()))
 }
 
-fn format_code(code: &str) -> String {
+fn format_code(code: &str) -> Result<String, String> {
     let mut rustfmt = Command::new("rustfmt")
         .arg("--emit")
         .arg("stdout")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
         .spawn()
-        .expect("Failed to start rustfmt");
+        .map_err(|error| format!("starting rustfmt: {error}"))?;
 
-    {
-        use std::io::Write;
-        rustfmt
-            .stdin
-            .as_mut()
-            .expect("Failed to open stdin")
-            .write_all(code.as_bytes())
-            .expect("Failed to write to rustfmt stdin");
-    }
+    let write_result = rustfmt
+        .stdin
+        .take()
+        .ok_or_else(|| "opening rustfmt stdin: pipe unavailable".to_string())?
+        .write_all(code.as_bytes());
 
     let output = rustfmt
         .wait_with_output()
-        .expect("Failed to read rustfmt output");
+        .map_err(|error| format!("waiting for rustfmt: {error}"))?;
 
     if !output.status.success() {
         let err = String::from_utf8_lossy(&output.stderr);
-        panic!("rustfmt failed: {}", err);
+        return Err(format!(
+            "rustfmt failed ({}): {}",
+            output.status,
+            err.trim()
+        ));
     }
 
-    String::from_utf8(output.stdout).expect("rustfmt output not valid UTF-8")
+    write_result.map_err(|error| format!("writing generated code to rustfmt: {error}"))?;
+    String::from_utf8(output.stdout)
+        .map_err(|error| format!("decoding rustfmt output as UTF-8: {error}"))
 }
 
-fn read_allow_list(path: &PathBuf) -> Option<HashSet<String>> {
-    if !path.exists() {
-        println!(
-            "Warning: allow‑list file {} does not exist – falling back to processing all FX.",
-            path.display()
-        );
-        return None;
-    }
-
-    let contents = fs::read_to_string(path).ok()?;
+fn read_allow_list(path: &Path) -> Result<HashSet<String>, String> {
+    let contents = fs::read_to_string(path)
+        .map_err(|error| format!("reading allow-list {}: {error}", path.display()))?;
     let mut allow_names = HashSet::new();
 
     for line in contents.lines() {
@@ -843,19 +845,24 @@ fn read_allow_list(path: &PathBuf) -> Option<HashSet<String>> {
         allow_names.insert(name);
     }
 
-    Some(allow_names)
+    Ok(allow_names)
 }
 
-fn collect_files_recursively(dir: &Path) -> io::Result<Vec<PathBuf>> {
+fn collect_files_recursively(dir: &Path) -> Result<Vec<PathBuf>, String> {
     let mut out = Vec::new();
     if !dir.exists() {
         return Ok(out);
     }
 
-    for entry in fs::read_dir(dir)? {
-        let entry = entry?;
+    for entry in fs::read_dir(dir)
+        .map_err(|error| format!("listing output directory {}: {error}", dir.display()))?
+    {
+        let entry =
+            entry.map_err(|error| format!("reading entry in {}: {error}", dir.display()))?;
         let path = entry.path();
-        let meta = entry.metadata()?;
+        let meta = entry
+            .metadata()
+            .map_err(|error| format!("inspecting output entry {}: {error}", path.display()))?;
         if meta.is_dir() {
             out.extend(collect_files_recursively(&path)?);
         } else if meta.is_file() {
@@ -874,8 +881,9 @@ fn prompt_yes_no(prompt: &str) -> io::Result<bool> {
     Ok(s == "y" || s == "yes")
 }
 
-fn prepare_output_directory(out_dir: &Path) -> io::Result<()> {
-    fs::create_dir_all(out_dir)?;
+fn prepare_output_directory(out_dir: &Path) -> Result<(), String> {
+    fs::create_dir_all(out_dir)
+        .map_err(|error| format!("creating output directory {}: {error}", out_dir.display()))?;
 
     let existing_files = collect_files_recursively(out_dir)?;
     if existing_files.is_empty() {
@@ -887,26 +895,41 @@ fn prepare_output_directory(out_dir: &Path) -> io::Result<()> {
         println!("  {}", p.display());
     }
 
-    if !prompt_yes_no("Are you sure you wish to continue?")? {
-        return Err(io::Error::new(
-            io::ErrorKind::Interrupted,
-            "Aborted by user.",
+    if !prompt_yes_no("Are you sure you wish to continue?")
+        .map_err(|error| format!("reading confirmation for {}: {error}", out_dir.display()))?
+    {
+        return Err(format!(
+            "preparing output directory {}: aborted by user",
+            out_dir.display()
         ));
     }
 
     for p in existing_files {
-        fs::remove_file(&p)?;
+        fs::remove_file(&p)
+            .map_err(|error| format!("removing output file {}: {error}", p.display()))?;
     }
 
     // optionally remove empty subdirs
-    fn remove_empty_dirs(dir: &Path) -> io::Result<()> {
-        for entry in fs::read_dir(dir)? {
-            let entry = entry?;
+    fn remove_empty_dirs(dir: &Path) -> Result<(), String> {
+        for entry in fs::read_dir(dir)
+            .map_err(|error| format!("listing output directory {}: {error}", dir.display()))?
+        {
+            let entry =
+                entry.map_err(|error| format!("reading entry in {}: {error}", dir.display()))?;
             let p = entry.path();
             if p.is_dir() {
                 remove_empty_dirs(&p)?;
-                if fs::read_dir(&p)?.next().is_none() {
-                    fs::remove_dir(&p)?;
+                let mut entries = fs::read_dir(&p).map_err(|error| {
+                    format!("listing output directory {}: {error}", p.display())
+                })?;
+                match entries.next() {
+                    None => fs::remove_dir(&p).map_err(|error| {
+                        format!("removing output directory {}: {error}", p.display())
+                    })?,
+                    Some(Err(error)) => {
+                        return Err(format!("reading entry in {}: {error}", p.display()))
+                    }
+                    Some(Ok(_)) => {}
                 }
             }
         }
@@ -917,45 +940,57 @@ fn prepare_output_directory(out_dir: &Path) -> io::Result<()> {
     Ok(())
 }
 
-fn main() {
-    let cli = Cli::parse();
+fn run(cli: Cli) -> Result<(), String> {
+    let yaml = fs::read_to_string(&cli.spec)
+        .map_err(|error| format!("reading FX source {}: {error}", cli.spec.display()))?;
+    let allow_names = cli.allow_list.as_deref().map(read_allow_list).transpose()?;
 
-    let yaml = fs::read_to_string(&cli.spec).expect("Failed to read input YAML");
-    let allow_names = if let Some(path) = cli.allow_list {
-        read_allow_list(&path)
-    } else {
-        None
-    };
-
-    let raw_fx_list: Vec<RawFx> = serde_yaml::from_str(&yaml).expect("Failed to parse YAML");
-    let processed_fx_list = process_yaml_fx(raw_fx_list, allow_names);
+    let raw_fx_list: Vec<RawFx> = serde_yaml::from_str(&yaml)
+        .map_err(|error| format!("parsing FX source {}: {error}", cli.spec.display()))?;
+    let processed_fx_list = process_yaml_fx(raw_fx_list, allow_names)
+        .map_err(|error| format!("processing FX source {}: {error}", cli.spec.display()))?;
 
     if let Some(output_dir) = &cli.widget_output_dir {
-        let source_fx: Vec<reaper_fxgen::layout::Fx> =
-            serde_yaml::from_str(&yaml).expect("Failed to parse layout source YAML");
-        if let Err(error) = widget_gen::generate(
+        let source_fx: Vec<reaper_fxgen::layout::Fx> = serde_yaml::from_str(&yaml)
+            .map_err(|error| format!("parsing layout source {}: {error}", cli.spec.display()))?;
+        return widget_gen::generate(
             &processed_fx_list,
             &source_fx,
-            cli.layout_generated_dir.as_deref().unwrap(),
-            cli.layout_custom_dir.as_deref().unwrap(),
+            cli.layout_generated_dir
+                .as_deref()
+                .ok_or("widget generation requires --layout-generated-dir")?,
+            cli.layout_custom_dir
+                .as_deref()
+                .ok_or("widget generation requires --layout-custom-dir")?,
             output_dir,
-        ) {
-            eprintln!("error: {error}");
-            std::process::exit(1);
-        }
-        return;
+        )
+        .map_err(|error| format!("generating widget banks: {error}"));
     }
 
-    prepare_output_directory(&cli.out_dir).expect("Failed preparing output directory");
+    prepare_output_directory(&cli.out_dir)?;
 
     for fx in &processed_fx_list {
         let module_name = pascal_to_snake(&fx.repr);
         let file_path = cli.out_dir.join(format!("{module_name}.rs"));
-        let code = write_fx_file_content(fx);
-        fs::write(file_path, code).expect("Failed writing FX module");
+        let code = write_fx_file_content(fx)
+            .map_err(|error| format!("generating FX module {}: {error}", file_path.display()))?;
+        fs::write(&file_path, code).map_err(|error| {
+            format!(
+                "writing FX module {} for {:?}: {error}",
+                file_path.display(),
+                fx.fx_name
+            )
+        })?;
     }
 
-    write_mod_rs(&cli.out_dir, &processed_fx_list).expect("Failed writing mod.rs");
+    write_mod_rs(&cli.out_dir, &processed_fx_list)
+}
+
+fn main() {
+    if let Err(error) = run(Cli::parse()) {
+        eprintln!("error: {error}");
+        std::process::exit(1);
+    }
 }
 
 #[cfg(test)]
@@ -966,7 +1001,7 @@ mod tests {
     fn generates_normalized_enum_and_toggle_conversions() {
         let input: Vec<RawFx> =
             serde_yaml::from_str(include_str!("../tests/fixtures/layout_fx.yaml")).unwrap();
-        let effects = process_yaml_fx(input, None);
+        let effects = process_yaml_fx(input, None).unwrap();
         let fx = effects
             .iter()
             .find(|fx| fx.fx_name == "AU: MJUCjr (Klanghelm)")
@@ -1001,12 +1036,12 @@ mod tests {
 "#,
         )
         .unwrap();
-        let fx = process_yaml_fx(input, None).pop().unwrap();
+        let fx = process_yaml_fx(input, None).unwrap().pop().unwrap();
         assert_eq!(fx.params[1].repr, "Mode2");
         assert!(
             matches!(&fx.params[1].kind, ParamKind::Enum { enum_name, .. } if enum_name == "Mode2")
         );
-        let code = write_fx_file_content(&fx);
+        let code = write_fx_file_content(&fx).unwrap();
         assert!(code.contains("pub type Mode = f32"));
         assert!(code.contains("pub enum Mode2"));
         assert!(code.contains("Mode2::from_raw(msg.value)"));

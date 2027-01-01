@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 const REAPER_CONTROLS: [(&str, Gesture); 3] = [
     ("ReaperBypass", Gesture::Click),
@@ -146,30 +146,30 @@ fn assignment(widget: usize, gesture: Gesture, param: &str) -> Assignment {
 }
 
 fn validate_param_indices(params: &[Param], diagnostics: &mut Diagnostics, source: &str) {
-    let mut indices = HashSet::new();
+    let mut indices = HashMap::new();
     for param in params {
         if param.index < 0 {
             diagnostics.errors.push(format!(
-                "{source}: negative parameter index {}",
-                param.index
+                "{source}: negative parameter index {} for {:?}",
+                param.index, param.name
             ));
         }
-        if !indices.insert(param.index) {
+        if let Some(previous) = indices.insert(param.index, &param.name) {
             diagnostics.errors.push(format!(
-                "{source}: duplicate parameter index {}",
-                param.index
+                "{source}: duplicate parameter index {} for {:?} and {:?}",
+                param.index, previous, param.name
             ));
         }
     }
 }
 
 fn validate_param_names(params: &[Param], diagnostics: &mut Diagnostics, source: &str) {
-    let mut names = HashSet::new();
+    let mut names = HashMap::new();
     for param in params {
-        if !names.insert(&param.name) {
+        if let Some(previous) = names.insert(&param.name, param.index) {
             diagnostics.errors.push(format!(
-                "{source}: duplicate parameter name {:?}",
-                param.name
+                "{source}: duplicate parameter name {:?} at indices {} and {}",
+                param.name, previous, param.index
             ));
         }
     }
@@ -336,10 +336,12 @@ pub fn validate(layout: &Layout, fx: &Fx) -> Diagnostics {
                 ));
                 continue;
             };
-            if param.name != old.name || kind(param) != kind(old) {
+            if kind(param) != kind(old) {
                 diagnostics.errors.push(format!(
-                    "{prefix}: parameter {:?} changed identity or kind ({:?} -> {:?})",
-                    binding.param, old.name, param.name
+                    "{prefix}: parameter {:?} changed kind ({:?} -> {:?})",
+                    binding.param,
+                    kind(old),
+                    kind(param)
                 ));
             }
             if is_reaper(&param.name) {

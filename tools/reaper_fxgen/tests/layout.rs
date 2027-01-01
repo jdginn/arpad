@@ -184,6 +184,22 @@ fn validate_edits_and_report_stale_and_unassigned_parameters() {
 }
 
 #[test]
+fn kind_change_diagnostic_includes_both_kinds() {
+    let mut fx = effects().remove(0);
+    let (layout, _) = layout::generate(&fx, 16).unwrap();
+    fx.params[0].is_toggle = true;
+    let diagnostics = layout::validate(&layout, &fx);
+    assert!(
+        diagnostics
+            .errors
+            .iter()
+            .any(|error| { error.contains("Makeup") && error.contains("Continuous -> Toggle") }),
+        "{:?}",
+        diagnostics.errors
+    );
+}
+
+#[test]
 fn validate_detects_collisions_bad_overrides_and_reserved_misuse() {
     let fx = &effects()[0];
     let (mut layout, _) = layout::generate(fx, 16).unwrap();
