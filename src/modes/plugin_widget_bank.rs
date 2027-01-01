@@ -105,13 +105,16 @@ pub trait PluginWidget {
 /// The caller must filter feedback by selected track and FX instance before forwarding it.
 pub trait PluginWidgetBank {
     /// `hw_idx` maps a logical widget index to its current hardware index, if visible.
+    /// Outcomes are returned in slot order for occupied slots only.
     fn handle_message_from_upstream(
         &mut self,
         msg: &track::FXParamValue,
         hw_idx: &dyn Fn(usize) -> Option<usize>,
     ) -> Vec<UpstreamOutcome>;
     fn handle_scheduled_msg(&mut self, msg: SchedulableMsg) -> Vec<PluginWidgetOutcome>;
+    /// Returns the widget in a slot, or `None` if the slot is empty or out of range.
     fn at_index(&mut self, index: usize) -> Option<&mut dyn PluginWidget>;
+    /// Number of slots, including empty slots.
     fn len(&self) -> usize;
 
     fn is_empty(&self) -> bool {
@@ -192,11 +195,11 @@ impl<M: 'static> TypedPluginWidget<M> for TypedPluginWidgetAdapter<M> {
 /// A widget bank for one plugin's concrete message type.
 ///
 /// Generated plugin code will provide the feedback decoder and typed-parameter encoder, and add
-/// its heterogeneous widgets through `push`.
+/// its heterogeneous widgets through `push`, leaving empty slots with `skip`.
 pub struct TypedPluginWidgetBank<M> {
     decode_feedback: fn(&track::FXParamValue) -> Option<M>,
     encode_edit: fn(M) -> ParamEdit,
-    widgets: Vec<Box<dyn TypedPluginWidget<M>>>,
+    widgets: Vec<Option<Box<dyn TypedPluginWidget<M>>>>,
 }
 
 impl<M: Clone + 'static> TypedPluginWidgetBank<M> {
@@ -215,10 +218,15 @@ impl<M: Clone + 'static> TypedPluginWidgetBank<M> {
     where
         W: WidgetDyn<M> + 'static,
     {
-        self.widgets.push(Box::new(TypedPluginWidgetAdapter {
+        self.widgets.push(Some(Box::new(TypedPluginWidgetAdapter {
             widget: Box::new(widget),
             encode_edit: self.encode_edit,
-        }));
+        })));
+    }
+
+    /// Add an empty slot without constructing a widget.
+    pub fn skip(&mut self) {
+        self.widgets.push(None);
     }
 }
 
@@ -235,19 +243,23 @@ impl<M: Clone + 'static> PluginWidgetBank for TypedPluginWidgetBank<M> {
         self.widgets
             .iter_mut()
             .enumerate()
-            .map(|(index, widget)| widget.handle_typed_message(msg.clone(), hw_idx(index)))
+            .filter_map(|(index, widget)| {
+                widget
+                    .as_mut()
+                    .map(|widget| widget.handle_typed_message(msg.clone(), hw_idx(index)))
+            })
             .collect()
     }
 
     fn handle_scheduled_msg(&mut self, msg: SchedulableMsg) -> Vec<PluginWidgetOutcome> {
         self.widgets
             .iter_mut()
-            .filter_map(|widget| widget.handle_typed_scheduled_msg(msg))
+            .filter_map(|widget| widget.as_mut()?.handle_typed_scheduled_msg(msg))
             .collect()
     }
 
     fn at_index(&mut self, index: usize) -> Option<&mut dyn PluginWidget> {
-        match self.widgets.get_mut(index) {
+        match self.widgets.get_mut(index).and_then(Option::as_mut) {
             Some(widget) => Some(widget.as_mut()),
             None => None,
         }
@@ -444,6 +456,57 @@ mod tests {
             outcomes[1].downstream_msgs.as_slice(),
             [crate::midi::v1m::DownstreamMsg::EncoderRingLED(msg)] if msg.idx == 1
         ));
+    }
+
+    #[test]
+    fn skipped_slots_preserve_indices_for_lookup_and_feedback() {
+        let messages = Rc::new(RefCell::new(Vec::new()));
+        let mut bank = TypedPluginWidgetBank::new(decode_feedback, encode_edit);
+        bank.skip();
+        bank.push(MockWidget {
+            messages: messages.clone(),
+        });
+        bank.skip();
+        bank.push(MockWidget {
+            messages: messages.clone(),
+        });
+        bank.skip();
+
+        assert_eq!(bank.len(), 5);
+        assert!(bank.at_index(0).is_none());
+        assert!(bank.at_index(1).is_some());
+        assert!(bank.at_index(2).is_none());
+        assert!(bank.at_index(3).is_some());
+        assert!(bank.at_index(4).is_none());
+        assert!(bank.at_index(5).is_none());
+
+        let mapped_slots = RefCell::new(Vec::new());
+        let outcomes = bank.handle_message_from_upstream(&feedback(4), &|slot| {
+            mapped_slots.borrow_mut().push(slot);
+            Some(slot + 4)
+        });
+        assert_eq!(*mapped_slots.borrow(), [1, 3]);
+        assert_eq!(messages.borrow().len(), 2);
+        assert_eq!(outcomes.len(), 2);
+        for (outcome, expected_idx) in outcomes.iter().zip([5, 7]) {
+            assert!(matches!(
+                outcome.downstream_msgs.as_slice(),
+                [crate::midi::v1m::DownstreamMsg::EncoderRingLED(msg)] if msg.idx == expected_idx
+            ));
+        }
+
+        let mut empty = TypedPluginWidgetBank::new(decode_feedback, encode_edit);
+        empty.skip();
+        assert_eq!(empty.len(), 1);
+        assert!(!empty.is_empty());
+        assert!(empty.at_index(0).is_none());
+        assert!(
+            empty
+                .handle_message_from_upstream(&feedback(4), &|_| {
+                    panic!("empty slots must not be mapped")
+                })
+                .is_empty()
+        );
     }
 
     #[test]
