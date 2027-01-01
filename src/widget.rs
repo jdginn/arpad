@@ -11,8 +11,10 @@ use crate::modes::timer_scheduler::SchedulerCmd;
 #[cfg(test)]
 mod upstream_tests;
 
+// Used to provide widget_idx for scheduled messages
 static WIDGET_COUNTER: Lazy<AtomicU64> = Lazy::new(|| AtomicU64::new(0));
 
+// Used to associate a scheduled message to the appropriate widget
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 struct WidgetId(usize);
 
@@ -30,18 +32,15 @@ pub enum PressState {
     Pressed,
 }
 
-pub enum Trigger {
-    Turn,
-    Click,
-    PressTurn,
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EncoderTurn {
     Inc { accel: u8 },
     Dec { accel: u8 },
 }
 
+/// Marks control surface elements that have changed and need to be refreshed. This is used to avoid sending unnecessary messages to the control surface.
+///
+/// These elements are all "heavy" to update and each category needs to be updated in one go.
 bitflags::bitflags! {
     #[derive(Clone, Copy, Debug, Default)]
     pub struct Dirty: u8 {
@@ -116,6 +115,11 @@ pub struct SchedulableMsg {
     cmd: ScheduledCmd,
 }
 
+/// Bundle of all the messages and state changes that a widget can produce in response to a message
+/// from upstream.
+///
+/// Messages from upstream are allowed to send feedback downstream to the control surface, schedule future messages, and mark the widget as dirty so that it will be refreshed on the next tick.
+/// Messages from upstream are intentionally NOT allowed to propogate further messages upstream, because upstream is the source of truth and should have no self-update loops.
 #[derive(Clone, Debug)]
 pub struct UpstreamOutcome {
     pub downstream_msgs: Vec<v1m::DownstreamMsg>,
@@ -148,6 +152,11 @@ impl UpstreamOutcome {
     }
 }
 
+/// Bundle of all the messages and state changes that a widget can produce in response to a message
+/// from downstream message.
+///
+/// Messages from downstream are allowed to propogate upstream AND also send feedback back downstream to the control surface.
+/// This is useful in situations where a button press needs to illuminate an LED, etc.
 #[derive(Clone, Debug)]
 pub struct DownstreamOutcome<U> {
     pub upstream_msgs: Vec<U>,
