@@ -22,9 +22,9 @@ impl Band1Selected {
     }
     pub fn from_raw(value: f32) -> Self {
         if value >= 0.5f32 {
-            Self::On
-        } else {
             Self::Off
+        } else {
+            Self::On
         }
     }
 }
@@ -49,9 +49,9 @@ impl Band1Active {
     }
     pub fn from_raw(value: f32) -> Self {
         if value >= 0.5f32 {
-            Self::On
-        } else {
             Self::Off
+        } else {
+            Self::On
         }
     }
 }
@@ -77,13 +77,16 @@ pub enum Band1Type {
 impl Band1Type {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::LowS => 0f32,
-            Self::Bell => 1f32,
-            Self::HighS => 2f32,
+            Self::LowS => 0f32 / 2f32,
+            Self::Bell => 1f32 / 2f32,
+            Self::HighS => 2f32 / 2f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
-        let rounded = value.round() as isize;
+        if !value.is_finite() || !(0.0..=1.0).contains(&value) {
+            return None;
+        }
+        let rounded = (value * 2f32).round() as isize;
         match rounded {
             0 => Some(Self::LowS),
             1 => Some(Self::Bell),
@@ -108,13 +111,16 @@ pub enum Band1Dyn {
 impl Band1Dyn {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::Off => 0f32,
-            Self::On => 1f32,
-            Self::Sticky => 2f32,
+            Self::Off => 0f32 / 2f32,
+            Self::On => 1f32 / 2f32,
+            Self::Sticky => 2f32 / 2f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
-        let rounded = value.round() as isize;
+        if !value.is_finite() || !(0.0..=1.0).contains(&value) {
+            return None;
+        }
+        let rounded = (value * 2f32).round() as isize;
         match rounded {
             0 => Some(Self::Off),
             1 => Some(Self::On),
@@ -148,9 +154,9 @@ impl Band1Split {
     }
     pub fn from_raw(value: f32) -> Self {
         if value >= 0.5f32 {
-            Self::On
-        } else {
             Self::Off
+        } else {
+            Self::On
         }
     }
 }
@@ -179,9 +185,9 @@ impl Band2Selected {
     }
     pub fn from_raw(value: f32) -> Self {
         if value >= 0.5f32 {
-            Self::On
-        } else {
             Self::Off
+        } else {
+            Self::On
         }
     }
 }
@@ -206,9 +212,9 @@ impl Band2Active {
     }
     pub fn from_raw(value: f32) -> Self {
         if value >= 0.5f32 {
-            Self::On
-        } else {
             Self::Off
+        } else {
+            Self::On
         }
     }
 }
@@ -234,13 +240,16 @@ pub enum Band2Type {
 impl Band2Type {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::LowS => 0f32,
-            Self::Bell => 1f32,
-            Self::HighS => 2f32,
+            Self::LowS => 0f32 / 2f32,
+            Self::Bell => 1f32 / 2f32,
+            Self::HighS => 2f32 / 2f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
-        let rounded = value.round() as isize;
+        if !value.is_finite() || !(0.0..=1.0).contains(&value) {
+            return None;
+        }
+        let rounded = (value * 2f32).round() as isize;
         match rounded {
             0 => Some(Self::LowS),
             1 => Some(Self::Bell),
@@ -265,13 +274,16 @@ pub enum Band2Dyn {
 impl Band2Dyn {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::Off => 0f32,
-            Self::On => 1f32,
-            Self::Sticky => 2f32,
+            Self::Off => 0f32 / 2f32,
+            Self::On => 1f32 / 2f32,
+            Self::Sticky => 2f32 / 2f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
-        let rounded = value.round() as isize;
+        if !value.is_finite() || !(0.0..=1.0).contains(&value) {
+            return None;
+        }
+        let rounded = (value * 2f32).round() as isize;
         match rounded {
             0 => Some(Self::Off),
             1 => Some(Self::On),
@@ -305,9 +317,9 @@ impl Band2Split {
     }
     pub fn from_raw(value: f32) -> Self {
         if value >= 0.5f32 {
-            Self::On
-        } else {
             Self::Off
+        } else {
+            Self::On
         }
     }
 }
@@ -336,9 +348,9 @@ impl Band3Selected {
     }
     pub fn from_raw(value: f32) -> Self {
         if value >= 0.5f32 {
-            Self::On
-        } else {
             Self::Off
+        } else {
+            Self::On
         }
     }
 }
@@ -363,9 +375,9 @@ impl Band3Active {
     }
     pub fn from_raw(value: f32) -> Self {
         if value >= 0.5f32 {
-            Self::On
-        } else {
             Self::Off
+        } else {
+            Self::On
         }
     }
 }
@@ -391,13 +403,16 @@ pub enum Band3Type {
 impl Band3Type {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::LowS => 0f32,
-            Self::Bell => 1f32,
-            Self::HighS => 2f32,
+            Self::LowS => 0f32 / 2f32,
+            Self::Bell => 1f32 / 2f32,
+            Self::HighS => 2f32 / 2f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
-        let rounded = value.round() as isize;
+        if !value.is_finite() || !(0.0..=1.0).contains(&value) {
+            return None;
+        }
+        let rounded = (value * 2f32).round() as isize;
         match rounded {
             0 => Some(Self::LowS),
             1 => Some(Self::Bell),
@@ -422,13 +437,16 @@ pub enum Band3Dyn {
 impl Band3Dyn {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::Off => 0f32,
-            Self::On => 1f32,
-            Self::Sticky => 2f32,
+            Self::Off => 0f32 / 2f32,
+            Self::On => 1f32 / 2f32,
+            Self::Sticky => 2f32 / 2f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
-        let rounded = value.round() as isize;
+        if !value.is_finite() || !(0.0..=1.0).contains(&value) {
+            return None;
+        }
+        let rounded = (value * 2f32).round() as isize;
         match rounded {
             0 => Some(Self::Off),
             1 => Some(Self::On),
@@ -462,9 +480,9 @@ impl Band3Split {
     }
     pub fn from_raw(value: f32) -> Self {
         if value >= 0.5f32 {
-            Self::On
-        } else {
             Self::Off
+        } else {
+            Self::On
         }
     }
 }
@@ -493,9 +511,9 @@ impl Band4Selected {
     }
     pub fn from_raw(value: f32) -> Self {
         if value >= 0.5f32 {
-            Self::On
-        } else {
             Self::Off
+        } else {
+            Self::On
         }
     }
 }
@@ -520,9 +538,9 @@ impl Band4Active {
     }
     pub fn from_raw(value: f32) -> Self {
         if value >= 0.5f32 {
-            Self::On
-        } else {
             Self::Off
+        } else {
+            Self::On
         }
     }
 }
@@ -548,13 +566,16 @@ pub enum Band4Type {
 impl Band4Type {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::LowS => 0f32,
-            Self::Bell => 1f32,
-            Self::HighS => 2f32,
+            Self::LowS => 0f32 / 2f32,
+            Self::Bell => 1f32 / 2f32,
+            Self::HighS => 2f32 / 2f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
-        let rounded = value.round() as isize;
+        if !value.is_finite() || !(0.0..=1.0).contains(&value) {
+            return None;
+        }
+        let rounded = (value * 2f32).round() as isize;
         match rounded {
             0 => Some(Self::LowS),
             1 => Some(Self::Bell),
@@ -579,13 +600,16 @@ pub enum Band4Dyn {
 impl Band4Dyn {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::Off => 0f32,
-            Self::On => 1f32,
-            Self::Sticky => 2f32,
+            Self::Off => 0f32 / 2f32,
+            Self::On => 1f32 / 2f32,
+            Self::Sticky => 2f32 / 2f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
-        let rounded = value.round() as isize;
+        if !value.is_finite() || !(0.0..=1.0).contains(&value) {
+            return None;
+        }
+        let rounded = (value * 2f32).round() as isize;
         match rounded {
             0 => Some(Self::Off),
             1 => Some(Self::On),
@@ -619,9 +643,9 @@ impl Band4Split {
     }
     pub fn from_raw(value: f32) -> Self {
         if value >= 0.5f32 {
-            Self::On
-        } else {
             Self::Off
+        } else {
+            Self::On
         }
     }
 }
@@ -650,9 +674,9 @@ impl HPSelected {
     }
     pub fn from_raw(value: f32) -> Self {
         if value >= 0.5f32 {
-            Self::On
-        } else {
             Self::Off
+        } else {
+            Self::On
         }
     }
 }
@@ -677,9 +701,9 @@ impl HPActive {
     }
     pub fn from_raw(value: f32) -> Self {
         if value >= 0.5f32 {
-            Self::On
-        } else {
             Self::Off
+        } else {
+            Self::On
         }
     }
 }
@@ -702,14 +726,17 @@ pub enum HPType {
 impl HPType {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::_6dBOct => 0f32,
-            Self::_12dBOct => 1f32,
-            Self::_24dBOct => 2f32,
-            Self::_72dBOct => 3f32,
+            Self::_6dBOct => 0f32 / 3f32,
+            Self::_12dBOct => 1f32 / 3f32,
+            Self::_24dBOct => 2f32 / 3f32,
+            Self::_72dBOct => 3f32 / 3f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
-        let rounded = value.round() as isize;
+        if !value.is_finite() || !(0.0..=1.0).contains(&value) {
+            return None;
+        }
+        let rounded = (value * 3f32).round() as isize;
         match rounded {
             0 => Some(Self::_6dBOct),
             1 => Some(Self::_12dBOct),
@@ -740,9 +767,9 @@ impl LPSelected {
     }
     pub fn from_raw(value: f32) -> Self {
         if value >= 0.5f32 {
-            Self::On
-        } else {
             Self::Off
+        } else {
+            Self::On
         }
     }
 }
@@ -767,9 +794,9 @@ impl LPActive {
     }
     pub fn from_raw(value: f32) -> Self {
         if value >= 0.5f32 {
-            Self::On
-        } else {
             Self::Off
+        } else {
+            Self::On
         }
     }
 }
@@ -792,14 +819,17 @@ pub enum LPType {
 impl LPType {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::_6dBOct => 0f32,
-            Self::_12dBOct => 1f32,
-            Self::_24dBOct => 2f32,
-            Self::_72dBOct => 3f32,
+            Self::_6dBOct => 0f32 / 3f32,
+            Self::_12dBOct => 1f32 / 3f32,
+            Self::_24dBOct => 2f32 / 3f32,
+            Self::_72dBOct => 3f32 / 3f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
-        let rounded = value.round() as isize;
+        if !value.is_finite() || !(0.0..=1.0).contains(&value) {
+            return None;
+        }
+        let rounded = (value * 3f32).round() as isize;
         match rounded {
             0 => Some(Self::_6dBOct),
             1 => Some(Self::_12dBOct),
@@ -832,9 +862,9 @@ impl WideBandDyn {
     }
     pub fn from_raw(value: f32) -> Self {
         if value >= 0.5f32 {
-            Self::On
-        } else {
             Self::Off
+        } else {
+            Self::On
         }
     }
 }
@@ -867,9 +897,9 @@ impl MasterBypass {
     }
     pub fn from_raw(value: f32) -> Self {
         if value >= 0.5f32 {
-            Self::On
-        } else {
             Self::Off
+        } else {
+            Self::On
         }
     }
 }
@@ -894,9 +924,9 @@ impl DynamicDelta {
     }
     pub fn from_raw(value: f32) -> Self {
         if value >= 0.5f32 {
-            Self::On
-        } else {
             Self::Off
+        } else {
+            Self::On
         }
     }
 }
@@ -925,9 +955,9 @@ impl EQAutoGain {
     }
     pub fn from_raw(value: f32) -> Self {
         if value >= 0.5f32 {
-            Self::On
-        } else {
             Self::Off
+        } else {
+            Self::On
         }
     }
 }
@@ -947,13 +977,16 @@ pub enum Quality {
 impl Quality {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::Eco => 0f32,
-            Self::Precise => 1f32,
-            Self::Precise2 => 2f32,
+            Self::Eco => 0f32 / 2f32,
+            Self::Precise => 1f32 / 2f32,
+            Self::Precise2 => 2f32 / 2f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
-        let rounded = value.round() as isize;
+        if !value.is_finite() || !(0.0..=1.0).contains(&value) {
+            return None;
+        }
+        let rounded = (value * 2f32).round() as isize;
         match rounded {
             0 => Some(Self::Eco),
             1 => Some(Self::Precise),
@@ -982,17 +1015,20 @@ pub enum Channels {
 impl Channels {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::Mono => 0f32,
-            Self::Stereo => 1f32,
-            Self::Sum => 2f32,
-            Self::Diff => 3f32,
-            Self::Left => 4f32,
-            Self::Right => 5f32,
-            Self::DualMono => 6f32,
+            Self::Mono => 0f32 / 6f32,
+            Self::Stereo => 1f32 / 6f32,
+            Self::Sum => 2f32 / 6f32,
+            Self::Diff => 3f32 / 6f32,
+            Self::Left => 4f32 / 6f32,
+            Self::Right => 5f32 / 6f32,
+            Self::DualMono => 6f32 / 6f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
-        let rounded = value.round() as isize;
+        if !value.is_finite() || !(0.0..=1.0).contains(&value) {
+            return None;
+        }
+        let rounded = (value * 6f32).round() as isize;
         match rounded {
             0 => Some(Self::Mono),
             1 => Some(Self::Stereo),
@@ -1023,15 +1059,18 @@ pub enum AnalyzerMode {
 impl AnalyzerMode {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::AnalyzerIn => 0f32,
-            Self::AnalyzerOut => 1f32,
-            Self::AnalyzerSC => 2f32,
-            Self::AnalyzerOff => 3f32,
-            Self::DisplayHidden => 4f32,
+            Self::AnalyzerIn => 0f32 / 4f32,
+            Self::AnalyzerOut => 1f32 / 4f32,
+            Self::AnalyzerSC => 2f32 / 4f32,
+            Self::AnalyzerOff => 3f32 / 4f32,
+            Self::DisplayHidden => 4f32 / 4f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
-        let rounded = value.round() as isize;
+        if !value.is_finite() || !(0.0..=1.0).contains(&value) {
+            return None;
+        }
+        let rounded = (value * 4f32).round() as isize;
         match rounded {
             0 => Some(Self::AnalyzerIn),
             1 => Some(Self::AnalyzerOut),
@@ -1063,9 +1102,9 @@ impl DisplayEQRange {
     }
     pub fn from_raw(value: f32) -> Self {
         if value >= 0.5f32 {
-            Self::On
-        } else {
             Self::Off
+        } else {
+            Self::On
         }
     }
 }
@@ -1090,9 +1129,9 @@ impl DisplayFFTFloor {
     }
     pub fn from_raw(value: f32) -> Self {
         if value >= 0.5f32 {
-            Self::On
-        } else {
             Self::Off
+        } else {
+            Self::On
         }
     }
 }
@@ -1112,13 +1151,16 @@ pub enum SidechainMode {
 impl SidechainMode {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::IntSC => 0f32,
-            Self::ExtSC => 1f32,
-            Self::IntSC2 => 2f32,
+            Self::IntSC => 0f32 / 2f32,
+            Self::ExtSC => 1f32 / 2f32,
+            Self::IntSC2 => 2f32 / 2f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
-        let rounded = value.round() as isize;
+        if !value.is_finite() || !(0.0..=1.0).contains(&value) {
+            return None;
+        }
+        let rounded = (value * 2f32).round() as isize;
         match rounded {
             0 => Some(Self::IntSC),
             1 => Some(Self::ExtSC),
@@ -1143,13 +1185,16 @@ pub enum AnalyzerSpeed {
 impl AnalyzerSpeed {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::Fast => 0f32,
-            Self::Normal => 1f32,
-            Self::Original => 2f32,
+            Self::Fast => 0f32 / 2f32,
+            Self::Normal => 1f32 / 2f32,
+            Self::Original => 2f32 / 2f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
-        let rounded = value.round() as isize;
+        if !value.is_finite() || !(0.0..=1.0).contains(&value) {
+            return None;
+        }
+        let rounded = (value * 2f32).round() as isize;
         match rounded {
             0 => Some(Self::Fast),
             1 => Some(Self::Normal),
@@ -1179,9 +1224,9 @@ impl Solo {
     }
     pub fn from_raw(value: f32) -> Self {
         if value >= 0.5f32 {
-            Self::On
-        } else {
             Self::Off
+        } else {
+            Self::On
         }
     }
 }

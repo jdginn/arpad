@@ -19,13 +19,16 @@ pub enum Timing {
 impl Timing {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::Fast => 0f32,
-            Self::Slow => 1f32,
-            Self::Auto => 2f32,
+            Self::Fast => 0f32 / 2f32,
+            Self::Slow => 1f32 / 2f32,
+            Self::Auto => 2f32 / 2f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
-        let rounded = value.round() as isize;
+        if !value.is_finite() || !(0.0..=1.0).contains(&value) {
+            return None;
+        }
+        let rounded = (value * 2f32).round() as isize;
         match rounded {
             0 => Some(Self::Fast),
             1 => Some(Self::Slow),
@@ -49,12 +52,15 @@ pub enum VuMode {
 impl VuMode {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::GR => 0f32,
-            Self::VU => 1f32,
+            Self::GR => 0f32 / 1f32,
+            Self::VU => 1f32 / 1f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
-        let rounded = value.round() as isize;
+        if !value.is_finite() || !(0.0..=1.0).contains(&value) {
+            return None;
+        }
+        let rounded = (value * 1f32).round() as isize;
         match rounded {
             0 => Some(Self::GR),
             1 => Some(Self::VU),
@@ -85,9 +91,9 @@ impl Bypass {
     }
     pub fn from_raw(value: f32) -> Self {
         if value >= 0.5f32 {
-            Self::On
-        } else {
             Self::Off
+        } else {
+            Self::On
         }
     }
 }

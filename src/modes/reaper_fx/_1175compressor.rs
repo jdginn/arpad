@@ -26,20 +26,23 @@ pub enum Ratio {
 impl Ratio {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::BlownCapacitor4 => 0f32,
-            Self::BlownCapacitor8 => 1f32,
-            Self::BlownCapacitor12 => 2f32,
-            Self::BlownCapacitor20 => 3f32,
-            Self::BlownCapacitorAll => 4f32,
-            Self::_4 => 5f32,
-            Self::_8 => 6f32,
-            Self::_12 => 7f32,
-            Self::_20 => 8f32,
-            Self::All => 9f32,
+            Self::BlownCapacitor4 => 0f32 / 9f32,
+            Self::BlownCapacitor8 => 1f32 / 9f32,
+            Self::BlownCapacitor12 => 2f32 / 9f32,
+            Self::BlownCapacitor20 => 3f32 / 9f32,
+            Self::BlownCapacitorAll => 4f32 / 9f32,
+            Self::_4 => 5f32 / 9f32,
+            Self::_8 => 6f32 / 9f32,
+            Self::_12 => 7f32 / 9f32,
+            Self::_20 => 8f32 / 9f32,
+            Self::All => 9f32 / 9f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
-        let rounded = value.round() as isize;
+        if !value.is_finite() || !(0.0..=1.0).contains(&value) {
+            return None;
+        }
+        let rounded = (value * 9f32).round() as isize;
         match rounded {
             0 => Some(Self::BlownCapacitor4),
             1 => Some(Self::BlownCapacitor8),

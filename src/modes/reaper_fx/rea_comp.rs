@@ -46,9 +46,9 @@ impl FilterPreview {
     }
     pub fn from_raw(value: f32) -> Self {
         if value >= 0.5f32 {
-            Self::_1
-        } else {
             Self::_0
+        } else {
+            Self::_1
         }
     }
 }
@@ -77,9 +77,9 @@ impl AutoMakeUpGain {
     }
     pub fn from_raw(value: f32) -> Self {
         if value >= 0.5f32 {
-            Self::_1
-        } else {
             Self::_0
+        } else {
+            Self::_1
         }
     }
 }
@@ -104,9 +104,9 @@ impl AutoRelease {
     }
     pub fn from_raw(value: f32) -> Self {
         if value >= 0.5f32 {
-            Self::_1
-        } else {
             Self::_0
+        } else {
+            Self::_1
         }
     }
 }
@@ -128,15 +128,18 @@ pub enum LegacyAttackKneeOptions {
 impl LegacyAttackKneeOptions {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::_000 => 0f32,
-            Self::_025 => 1f32,
-            Self::_050 => 2f32,
-            Self::_075 => 3f32,
-            Self::_100 => 4f32,
+            Self::_000 => 0f32 / 4f32,
+            Self::_025 => 1f32 / 4f32,
+            Self::_050 => 2f32 / 4f32,
+            Self::_075 => 3f32 / 4f32,
+            Self::_100 => 4f32 / 4f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
-        let rounded = value.round() as isize;
+        if !value.is_finite() || !(0.0..=1.0).contains(&value) {
+            return None;
+        }
+        let rounded = (value * 4f32).round() as isize;
         match rounded {
             0 => Some(Self::_000),
             1 => Some(Self::_025),

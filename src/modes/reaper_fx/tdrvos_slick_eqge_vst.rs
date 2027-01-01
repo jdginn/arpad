@@ -27,9 +27,9 @@ impl LOWShape {
     }
     pub fn from_raw(value: f32) -> Self {
         if value >= 0.5f32 {
-            Self::Bell
-        } else {
             Self::Shelf
+        } else {
+            Self::Bell
         }
     }
 }
@@ -53,7 +53,11 @@ impl LOWLag {
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 { Self::On } else { Self::Off }
+        if value >= 0.5f32 {
+            Self::Off
+        } else {
+            Self::On
+        }
     }
 }
 
@@ -81,9 +85,9 @@ impl MIDShape {
     }
     pub fn from_raw(value: f32) -> Self {
         if value >= 0.5f32 {
-            Self::NarrowBell
-        } else {
             Self::Bell
+        } else {
+            Self::NarrowBell
         }
     }
 }
@@ -112,9 +116,9 @@ impl HIGHShape {
     }
     pub fn from_raw(value: f32) -> Self {
         if value >= 0.5f32 {
-            Self::Bell
-        } else {
             Self::Shelf
+        } else {
+            Self::Bell
         }
     }
 }
@@ -136,15 +140,18 @@ pub enum EQModel {
 impl EQModel {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::American => 0f32,
-            Self::British => 1f32,
-            Self::German => 2f32,
-            Self::Soviet => 3f32,
-            Self::Japanese => 4f32,
+            Self::American => 0f32 / 4f32,
+            Self::British => 1f32 / 4f32,
+            Self::German => 2f32 / 4f32,
+            Self::Soviet => 3f32 / 4f32,
+            Self::Japanese => 4f32 / 4f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
-        let rounded = value.round() as isize;
+        if !value.is_finite() || !(0.0..=1.0).contains(&value) {
+            return None;
+        }
+        let rounded = (value * 4f32).round() as isize;
         match rounded {
             0 => Some(Self::American),
             1 => Some(Self::British),
@@ -175,7 +182,11 @@ impl EQSat {
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 { Self::On } else { Self::Off }
+        if value >= 0.5f32 {
+            Self::Off
+        } else {
+            Self::On
+        }
     }
 }
 
@@ -198,7 +209,11 @@ impl LPBypass {
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 { Self::On } else { Self::Off }
+        if value >= 0.5f32 {
+            Self::Off
+        } else {
+            Self::On
+        }
     }
 }
 
@@ -224,9 +239,9 @@ impl LPMode {
     }
     pub fn from_raw(value: f32) -> Self {
         if value >= 0.5f32 {
-            Self::Steep
-        } else {
             Self::Smooth
+        } else {
+            Self::Steep
         }
     }
 }
@@ -250,7 +265,11 @@ impl HPBypass {
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 { Self::On } else { Self::Off }
+        if value >= 0.5f32 {
+            Self::Off
+        } else {
+            Self::On
+        }
     }
 }
 
@@ -276,9 +295,9 @@ impl HPMode {
     }
     pub fn from_raw(value: f32) -> Self {
         if value >= 0.5f32 {
-            Self::Bump
-        } else {
             Self::Normal
+        } else {
+            Self::Bump
         }
     }
 }
@@ -306,7 +325,11 @@ impl TiltBypass {
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 { Self::On } else { Self::Off }
+        if value >= 0.5f32 {
+            Self::Off
+        } else {
+            Self::On
+        }
     }
 }
 
@@ -330,9 +353,9 @@ impl TiltType {
     }
     pub fn from_raw(value: f32) -> Self {
         if value >= 0.5f32 {
-            Self::VShape
-        } else {
             Self::Normal
+        } else {
+            Self::VShape
         }
     }
 }
@@ -357,18 +380,21 @@ pub enum OUTStage {
 impl OUTStage {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::Linear => 0f32,
-            Self::Silky => 1f32,
-            Self::Mellow => 2f32,
-            Self::Deep => 3f32,
-            Self::Excited => 4f32,
-            Self::Toasted => 5f32,
-            Self::Funky => 6f32,
-            Self::Seven => 7f32,
+            Self::Linear => 0f32 / 7f32,
+            Self::Silky => 1f32 / 7f32,
+            Self::Mellow => 2f32 / 7f32,
+            Self::Deep => 3f32 / 7f32,
+            Self::Excited => 4f32 / 7f32,
+            Self::Toasted => 5f32 / 7f32,
+            Self::Funky => 6f32 / 7f32,
+            Self::Seven => 7f32 / 7f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
-        let rounded = value.round() as isize;
+        if !value.is_finite() || !(0.0..=1.0).contains(&value) {
+            return None;
+        }
+        let rounded = (value * 7f32).round() as isize;
         match rounded {
             0 => Some(Self::Linear),
             1 => Some(Self::Silky),
@@ -406,7 +432,11 @@ impl Bypass {
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 { Self::On } else { Self::Off }
+        if value >= 0.5f32 {
+            Self::Off
+        } else {
+            Self::On
+        }
     }
 }
 
@@ -429,17 +459,20 @@ pub enum Mode {
 impl Mode {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::Mono => 0f32,
-            Self::Stereo => 1f32,
-            Self::Sum => 2f32,
-            Self::Diff => 3f32,
-            Self::Left => 4f32,
-            Self::Right => 5f32,
-            Self::DualMono => 6f32,
+            Self::Mono => 0f32 / 6f32,
+            Self::Stereo => 1f32 / 6f32,
+            Self::Sum => 2f32 / 6f32,
+            Self::Diff => 3f32 / 6f32,
+            Self::Left => 4f32 / 6f32,
+            Self::Right => 5f32 / 6f32,
+            Self::DualMono => 6f32 / 6f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
-        let rounded = value.round() as isize;
+        if !value.is_finite() || !(0.0..=1.0).contains(&value) {
+            return None;
+        }
+        let rounded = (value * 6f32).round() as isize;
         match rounded {
             0 => Some(Self::Mono),
             1 => Some(Self::Stereo),
@@ -472,7 +505,11 @@ impl LOWBypass {
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 { Self::On } else { Self::Off }
+        if value >= 0.5f32 {
+            Self::Off
+        } else {
+            Self::On
+        }
     }
 }
 
@@ -495,7 +532,11 @@ impl MIDBypass {
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 { Self::On } else { Self::Off }
+        if value >= 0.5f32 {
+            Self::Off
+        } else {
+            Self::On
+        }
     }
 }
 
@@ -518,7 +559,11 @@ impl HIGHBypass {
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 { Self::On } else { Self::Off }
+        if value >= 0.5f32 {
+            Self::Off
+        } else {
+            Self::On
+        }
     }
 }
 
@@ -541,7 +586,11 @@ impl AutoGain {
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 { Self::On } else { Self::Off }
+        if value >= 0.5f32 {
+            Self::Off
+        } else {
+            Self::On
+        }
     }
 }
 
@@ -560,13 +609,16 @@ pub enum Quality {
 impl Quality {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::Full => 0f32,
-            Self::Eco => 1f32,
-            Self::Live => 2f32,
+            Self::Full => 0f32 / 2f32,
+            Self::Eco => 1f32 / 2f32,
+            Self::Live => 2f32 / 2f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
-        let rounded = value.round() as isize;
+        if !value.is_finite() || !(0.0..=1.0).contains(&value) {
+            return None;
+        }
+        let rounded = (value * 2f32).round() as isize;
         match rounded {
             0 => Some(Self::Full),
             1 => Some(Self::Eco),
@@ -595,17 +647,20 @@ pub enum DisplayScale {
 impl DisplayScale {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::ScaleAuto => 0f32,
-            Self::Scale6DB => 1f32,
-            Self::Scale12DB => 2f32,
-            Self::Scale18DB => 3f32,
-            Self::Scale24DB => 4f32,
-            Self::Scale30DB => 5f32,
-            Self::Scale36DB => 6f32,
+            Self::ScaleAuto => 0f32 / 6f32,
+            Self::Scale6DB => 1f32 / 6f32,
+            Self::Scale12DB => 2f32 / 6f32,
+            Self::Scale18DB => 3f32 / 6f32,
+            Self::Scale24DB => 4f32 / 6f32,
+            Self::Scale30DB => 5f32 / 6f32,
+            Self::Scale36DB => 6f32 / 6f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
-        let rounded = value.round() as isize;
+        if !value.is_finite() || !(0.0..=1.0).contains(&value) {
+            return None;
+        }
+        let rounded = (value * 6f32).round() as isize;
         match rounded {
             0 => Some(Self::ScaleAuto),
             1 => Some(Self::Scale6DB),
@@ -638,7 +693,11 @@ impl ShowFreqMagnitude {
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 { Self::On } else { Self::Off }
+        if value >= 0.5f32 {
+            Self::Off
+        } else {
+            Self::On
+        }
     }
 }
 
@@ -661,7 +720,11 @@ impl HideBottomBar {
         }
     }
     pub fn from_raw(value: f32) -> Self {
-        if value >= 0.5f32 { Self::On } else { Self::Off }
+        if value >= 0.5f32 {
+            Self::Off
+        } else {
+            Self::On
+        }
     }
 }
 
@@ -680,13 +743,16 @@ pub enum ShowFFTAnalyzer {
 impl ShowFFTAnalyzer {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::Off => 0f32,
-            Self::In => 1f32,
-            Self::Out => 2f32,
+            Self::Off => 0f32 / 2f32,
+            Self::In => 1f32 / 2f32,
+            Self::Out => 2f32 / 2f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
-        let rounded = value.round() as isize;
+        if !value.is_finite() || !(0.0..=1.0).contains(&value) {
+            return None;
+        }
+        let rounded = (value * 2f32).round() as isize;
         match rounded {
             0 => Some(Self::Off),
             1 => Some(Self::In),
@@ -750,52 +816,55 @@ pub enum Program {
 impl Program {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::Default => 0f32,
-            Self::SodiumGlutamate => 1f32,
-            Self::Tape101 => 2f32,
-            Self::USTrafo => 3f32,
-            Self::UKTrafo => 4f32,
-            Self::GERTrafo => 5f32,
-            Self::SurgicalTreat => 6f32,
-            Self::Freshmaker => 7f32,
-            Self::Millenium48kHz => 8f32,
-            Self::Cooltec5kHz => 9f32,
-            Self::MEQ500HzBassTrick => 10f32,
-            Self::AddingWeight => 11f32,
-            Self::Mojo => 12f32,
-            Self::GermanMastering => 13f32,
-            Self::_2bussPresence => 14f32,
-            Self::_2bussCleaner => 15f32,
-            Self::CleanSmile => 16f32,
-            Self::VintageSmile => 17f32,
-            Self::TangerineReal => 18f32,
-            Self::TrueGrit => 19f32,
-            Self::MrBass => 20f32,
-            Self::Pre73 => 21f32,
-            Self::USER001 => 22f32,
-            Self::USER002 => 23f32,
-            Self::USER003 => 24f32,
-            Self::USER004 => 25f32,
-            Self::USER005 => 26f32,
-            Self::USER006 => 27f32,
-            Self::USER007 => 28f32,
-            Self::USER008 => 29f32,
-            Self::USER009 => 30f32,
-            Self::USER010 => 31f32,
-            Self::USER011 => 32f32,
-            Self::USER012 => 33f32,
-            Self::USER013 => 34f32,
-            Self::USER014 => 35f32,
-            Self::USER015 => 36f32,
-            Self::USER016 => 37f32,
-            Self::USER017 => 38f32,
-            Self::USER018 => 39f32,
-            Self::USER019 => 40f32,
-            Self::USER020 => 41f32,
+            Self::Default => 0f32 / 41f32,
+            Self::SodiumGlutamate => 1f32 / 41f32,
+            Self::Tape101 => 2f32 / 41f32,
+            Self::USTrafo => 3f32 / 41f32,
+            Self::UKTrafo => 4f32 / 41f32,
+            Self::GERTrafo => 5f32 / 41f32,
+            Self::SurgicalTreat => 6f32 / 41f32,
+            Self::Freshmaker => 7f32 / 41f32,
+            Self::Millenium48kHz => 8f32 / 41f32,
+            Self::Cooltec5kHz => 9f32 / 41f32,
+            Self::MEQ500HzBassTrick => 10f32 / 41f32,
+            Self::AddingWeight => 11f32 / 41f32,
+            Self::Mojo => 12f32 / 41f32,
+            Self::GermanMastering => 13f32 / 41f32,
+            Self::_2bussPresence => 14f32 / 41f32,
+            Self::_2bussCleaner => 15f32 / 41f32,
+            Self::CleanSmile => 16f32 / 41f32,
+            Self::VintageSmile => 17f32 / 41f32,
+            Self::TangerineReal => 18f32 / 41f32,
+            Self::TrueGrit => 19f32 / 41f32,
+            Self::MrBass => 20f32 / 41f32,
+            Self::Pre73 => 21f32 / 41f32,
+            Self::USER001 => 22f32 / 41f32,
+            Self::USER002 => 23f32 / 41f32,
+            Self::USER003 => 24f32 / 41f32,
+            Self::USER004 => 25f32 / 41f32,
+            Self::USER005 => 26f32 / 41f32,
+            Self::USER006 => 27f32 / 41f32,
+            Self::USER007 => 28f32 / 41f32,
+            Self::USER008 => 29f32 / 41f32,
+            Self::USER009 => 30f32 / 41f32,
+            Self::USER010 => 31f32 / 41f32,
+            Self::USER011 => 32f32 / 41f32,
+            Self::USER012 => 33f32 / 41f32,
+            Self::USER013 => 34f32 / 41f32,
+            Self::USER014 => 35f32 / 41f32,
+            Self::USER015 => 36f32 / 41f32,
+            Self::USER016 => 37f32 / 41f32,
+            Self::USER017 => 38f32 / 41f32,
+            Self::USER018 => 39f32 / 41f32,
+            Self::USER019 => 40f32 / 41f32,
+            Self::USER020 => 41f32 / 41f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
-        let rounded = value.round() as isize;
+        if !value.is_finite() || !(0.0..=1.0).contains(&value) {
+            return None;
+        }
+        let rounded = (value * 41f32).round() as isize;
         match rounded {
             0 => Some(Self::Default),
             1 => Some(Self::SodiumGlutamate),

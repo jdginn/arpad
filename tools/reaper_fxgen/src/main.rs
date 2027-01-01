@@ -458,6 +458,11 @@ fn write_param_enums_for_enum(code: &mut String, param: &FxParam) {
         variants,
     } = &param.kind
     {
+        let last_index = variants
+            .iter()
+            .map(|variant| variant.raw_index)
+            .max()
+            .unwrap_or(0);
         writeln!(code, "#[derive(Debug, Clone, Copy, PartialEq, RotaryEnum)]").unwrap();
         writeln!(code, "pub enum {} {{", enum_name).unwrap();
         for v in variants {
@@ -469,13 +474,32 @@ fn write_param_enums_for_enum(code: &mut String, param: &FxParam) {
         writeln!(code, "pub fn to_raw(self) -> f32 {{").unwrap();
         writeln!(code, "    match self {{").unwrap();
         for v in variants {
-            writeln!(code, "        Self::{} => {}f32,", v.repr, v.raw_index).unwrap();
+            if last_index == 0 {
+                writeln!(code, "        Self::{} => 0.0,", v.repr).unwrap();
+            } else {
+                writeln!(
+                    code,
+                    "        Self::{} => {}f32 / {}f32,",
+                    v.repr, v.raw_index, last_index
+                )
+                .unwrap();
+            }
         }
         writeln!(code, "    }}").unwrap();
         writeln!(code, "}}").unwrap();
 
         writeln!(code, "pub fn from_raw(value: f32) -> Option<Self> {{").unwrap();
-        writeln!(code, "    let rounded = value.round() as isize;").unwrap();
+        writeln!(
+            code,
+            "    if !value.is_finite() || !(0.0..=1.0).contains(&value) {{ return None; }}"
+        )
+        .unwrap();
+        writeln!(
+            code,
+            "    let rounded = (value * {}f32).round() as isize;",
+            last_index
+        )
+        .unwrap();
         writeln!(code, "    match rounded {{").unwrap();
         for v in variants {
             writeln!(
@@ -514,17 +538,16 @@ fn write_param_enums_for_toggle(code: &mut String, param: &FxParam) {
         writeln!(code, "impl {} {{", enum_name).unwrap();
         writeln!(code, "pub fn to_raw(self) -> f32 {{").unwrap();
         writeln!(code, "    match self {{").unwrap();
-        writeln!(code, "        Self::{} => {}f32,", true_repr, param.min).unwrap();
-        writeln!(code, "        Self::{} => {}f32,", false_repr, param.max).unwrap();
+        writeln!(code, "        Self::{} => 0.0,", true_repr).unwrap();
+        writeln!(code, "        Self::{} => 1.0,", false_repr).unwrap();
         writeln!(code, "    }}").unwrap();
         writeln!(code, "}}").unwrap();
 
         writeln!(code, "pub fn from_raw(value: f32) -> Self {{").unwrap();
-        let midpoint = (param.min + param.max) / 2.0;
         writeln!(
             code,
-            "    if value >= {}f32 {{ Self::{} }} else {{ Self::{} }}",
-            midpoint, true_repr, false_repr,
+            "    if value >= 0.5 {{ Self::{} }} else {{ Self::{} }}",
+            false_repr, true_repr,
         )
         .unwrap();
         writeln!(code, "}}").unwrap();
@@ -903,4 +926,29 @@ fn main() {
     }
 
     write_mod_rs(&cli.out_dir, &processed_fx_list).expect("Failed writing mod.rs");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn generates_normalized_enum_and_toggle_conversions() {
+        let input: Vec<RawFx> =
+            serde_yaml::from_str(include_str!("../tests/fixtures/layout_fx.yaml")).unwrap();
+        let effects = process_yaml_fx(input, None);
+        let fx = effects
+            .iter()
+            .find(|fx| fx.fx_name == "AU: MJUCjr (Klanghelm)")
+            .unwrap();
+        let mut code = String::new();
+        write_param_types(&mut code, fx);
+        assert!(code.contains("Self::Slow => 1f32 / 2f32"));
+        assert!(code.contains("Self::Auto => 2f32 / 2f32"));
+        assert!(code.contains("(value * 2f32).round() as isize"));
+        assert!(code.contains("!(0.0..=1.0).contains(&value)"));
+        assert!(code.contains("Self::On => 0.0"));
+        assert!(code.contains("Self::Off => 1.0"));
+        assert!(code.contains("if value >= 0.5 { Self::Off } else { Self::On }"));
+    }
 }

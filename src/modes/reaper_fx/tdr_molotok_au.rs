@@ -24,9 +24,9 @@ impl SCFilterOn {
     }
     pub fn from_raw(value: f32) -> Self {
         if value >= 0.5f32 {
-            Self::On
-        } else {
             Self::Off
+        } else {
+            Self::On
         }
     }
 }
@@ -56,21 +56,24 @@ pub enum Mode {
 impl Mode {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::_00 => 0f32,
-            Self::_01 => 1f32,
-            Self::_02 => 2f32,
-            Self::_03 => 3f32,
-            Self::_04 => 4f32,
-            Self::_05 => 5f32,
-            Self::_06 => 6f32,
-            Self::_07 => 7f32,
-            Self::_08 => 8f32,
-            Self::_09 => 9f32,
-            Self::_10 => 10f32,
+            Self::_00 => 0f32 / 10f32,
+            Self::_01 => 1f32 / 10f32,
+            Self::_02 => 2f32 / 10f32,
+            Self::_03 => 3f32 / 10f32,
+            Self::_04 => 4f32 / 10f32,
+            Self::_05 => 5f32 / 10f32,
+            Self::_06 => 6f32 / 10f32,
+            Self::_07 => 7f32 / 10f32,
+            Self::_08 => 8f32 / 10f32,
+            Self::_09 => 9f32 / 10f32,
+            Self::_10 => 10f32 / 10f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
-        let rounded = value.round() as isize;
+        if !value.is_finite() || !(0.0..=1.0).contains(&value) {
+            return None;
+        }
+        let rounded = (value * 10f32).round() as isize;
         match rounded {
             0 => Some(Self::_00),
             1 => Some(Self::_01),
@@ -122,9 +125,9 @@ impl StereoMode {
     }
     pub fn from_raw(value: f32) -> Self {
         if value >= 0.5f32 {
-            Self::On
-        } else {
             Self::Off
+        } else {
+            Self::On
         }
     }
 }
@@ -144,13 +147,16 @@ pub enum Quality {
 impl Quality {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::Live => 0f32,
-            Self::Eco => 1f32,
-            Self::Precise => 2f32,
+            Self::Live => 0f32 / 2f32,
+            Self::Eco => 1f32 / 2f32,
+            Self::Precise => 2f32 / 2f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
-        let rounded = value.round() as isize;
+        if !value.is_finite() || !(0.0..=1.0).contains(&value) {
+            return None;
+        }
+        let rounded = (value * 2f32).round() as isize;
         match rounded {
             0 => Some(Self::Live),
             1 => Some(Self::Eco),
@@ -180,9 +186,9 @@ impl Bypass {
     }
     pub fn from_raw(value: f32) -> Self {
         if value >= 0.5f32 {
-            Self::On
-        } else {
             Self::Off
+        } else {
+            Self::On
         }
     }
 }
@@ -207,9 +213,9 @@ impl SidechainMode {
     }
     pub fn from_raw(value: f32) -> Self {
         if value >= 0.5f32 {
-            Self::On
-        } else {
             Self::Off
+        } else {
+            Self::On
         }
     }
 }
@@ -234,9 +240,9 @@ impl Delta {
     }
     pub fn from_raw(value: f32) -> Self {
         if value >= 0.5f32 {
-            Self::On
-        } else {
             Self::Off
+        } else {
+            Self::On
         }
     }
 }
@@ -262,19 +268,22 @@ pub enum MeterRange {
 impl MeterRange {
     pub fn to_raw(self) -> f32 {
         match self {
-            Self::_2DB => 0f32,
-            Self::_3DB => 1f32,
-            Self::_4DB => 2f32,
-            Self::_6DB => 3f32,
-            Self::_9DB => 4f32,
-            Self::_12DB => 5f32,
-            Self::_18DB => 6f32,
-            Self::_24DB => 7f32,
-            Self::_32DB => 8f32,
+            Self::_2DB => 0f32 / 8f32,
+            Self::_3DB => 1f32 / 8f32,
+            Self::_4DB => 2f32 / 8f32,
+            Self::_6DB => 3f32 / 8f32,
+            Self::_9DB => 4f32 / 8f32,
+            Self::_12DB => 5f32 / 8f32,
+            Self::_18DB => 6f32 / 8f32,
+            Self::_24DB => 7f32 / 8f32,
+            Self::_32DB => 8f32 / 8f32,
         }
     }
     pub fn from_raw(value: f32) -> Option<Self> {
-        let rounded = value.round() as isize;
+        if !value.is_finite() || !(0.0..=1.0).contains(&value) {
+            return None;
+        }
+        let rounded = (value * 8f32).round() as isize;
         match rounded {
             0 => Some(Self::_2DB),
             1 => Some(Self::_3DB),
@@ -310,9 +319,9 @@ impl MeterMode {
     }
     pub fn from_raw(value: f32) -> Self {
         if value >= 0.5f32 {
-            Self::On
-        } else {
             Self::Off
+        } else {
+            Self::On
         }
     }
 }
@@ -337,9 +346,9 @@ impl MeterSource {
     }
     pub fn from_raw(value: f32) -> Self {
         if value >= 0.5f32 {
-            Self::On
-        } else {
             Self::Off
+        } else {
+            Self::On
         }
     }
 }
@@ -364,9 +373,9 @@ impl MeterSpeed {
     }
     pub fn from_raw(value: f32) -> Self {
         if value >= 0.5f32 {
-            Self::On
-        } else {
             Self::Off
+        } else {
+            Self::On
         }
     }
 }
