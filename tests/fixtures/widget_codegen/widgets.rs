@@ -44,17 +44,17 @@ impl NormalizedToggle for f32 {
         }
     }
 }
-struct WidgetP1W1 {
-    param_0: fx::Makeup,
-    param_3: fx::Compress,
+struct MakeupWidget {
+    makeup: fx::Makeup,
+    compress: fx::Compress,
 }
-impl Widget for WidgetP1W1 {
+impl Widget for MakeupWidget {
     type UpstreamMsg = Message;
     fn new() -> (Self, WidgetView) {
         (
             Self {
-                param_0: 0.0,
-                param_3: 0.0,
+                makeup: 0.0,
+                compress: 0.0,
             },
             WidgetViewBuilder::new()
                 .starting_layer(Layer::Normal)
@@ -64,13 +64,13 @@ impl Widget for WidgetP1W1 {
         )
     }
     gesture_bindings! {
-        normal => continuous param_0: fx::Param::Makeup { accel: center_normalized },
-        shift => continuous param_3: fx::Param::Compress,
+        normal => continuous makeup: fx::Param::Makeup { accel: center_normalized },
+        shift => continuous compress: fx::Param::Compress,
     }
     upstream_bindings! {
         state {
-            fx::Param::Makeup => param_0,
-            fx::Param::Compress => param_3,
+            fx::Param::Makeup => makeup,
+            fx::Param::Compress => compress,
         }
         normal {
             ring => fx::Param::Makeup { mode: FromCenter, normalized: true },
@@ -82,17 +82,17 @@ impl Widget for WidgetP1W1 {
         }
     }
 }
-struct WidgetP1W2 {
-    param_1: fx::Timing,
-    param_4: fx::Bypass,
+struct TimingWidget {
+    timing: fx::Timing,
+    bypass: fx::Bypass,
 }
-impl Widget for WidgetP1W2 {
+impl Widget for TimingWidget {
     type UpstreamMsg = Message;
     fn new() -> (Self, WidgetView) {
         (
             Self {
-                param_1: fx::Timing::Fast,
-                param_4: fx::Bypass::On,
+                timing: fx::Timing::Fast,
+                bypass: fx::Bypass::On,
             },
             WidgetViewBuilder::new()
                 .starting_layer(Layer::Normal)
@@ -102,13 +102,13 @@ impl Widget for WidgetP1W2 {
         )
     }
     gesture_bindings! {
-        normal => enum param_1: fx::Param::Timing,
-        shift_click => toggle param_4: fx::Param::Bypass,
+        normal => enum timing: fx::Param::Timing,
+        shift_click => toggle bypass: fx::Param::Bypass,
     }
     upstream_bindings! {
         state {
-            fx::Param::Timing => param_1,
-            fx::Param::Bypass => param_4,
+            fx::Param::Timing => timing,
+            fx::Param::Bypass => bypass,
         }
         normal {
             ring => fx::Param::Timing { mode: FromLeft, value: to_raw },
@@ -120,15 +120,15 @@ impl Widget for WidgetP1W2 {
         }
     }
 }
-struct WidgetP1W3 {
-    param_2: fx::VuMode,
+struct VuModeWidget {
+    vu_mode: fx::VuMode,
 }
-impl Widget for WidgetP1W3 {
+impl Widget for VuModeWidget {
     type UpstreamMsg = Message;
     fn new() -> (Self, WidgetView) {
         (
             Self {
-                param_2: fx::VuMode::GR,
+                vu_mode: fx::VuMode::GR,
             },
             WidgetViewBuilder::new()
                 .starting_layer(Layer::Normal)
@@ -137,11 +137,11 @@ impl Widget for WidgetP1W3 {
         )
     }
     gesture_bindings! {
-        normal => enum param_2: fx::Param::VuMode,
+        normal => enum vu_mode: fx::Param::VuMode,
     }
     upstream_bindings! {
         state {
-            fx::Param::VuMode => param_2,
+            fx::Param::VuMode => vu_mode,
         }
         normal {
             ring => fx::Param::VuMode { mode: FromLeft, value: to_raw },
@@ -151,19 +151,19 @@ impl Widget for WidgetP1W3 {
         }
     }
 }
-struct WidgetP1W4 {
-    param_5: fx::ReaperBypass,
-    param_6: fx::ReaperWet,
-    param_7: fx::ReaperDelta,
+struct ReaperWetWidget {
+    reaper_bypass: fx::ReaperBypass,
+    reaper_wet: fx::ReaperWet,
+    reaper_delta: fx::ReaperDelta,
 }
-impl Widget for WidgetP1W4 {
+impl Widget for ReaperWetWidget {
     type UpstreamMsg = Message;
     fn new() -> (Self, WidgetView) {
         (
             Self {
-                param_5: 0.0,
-                param_6: 0.0,
-                param_7: 0.0,
+                reaper_bypass: 0.0,
+                reaper_wet: 0.0,
+                reaper_delta: 0.0,
             },
             WidgetViewBuilder::new()
                 .starting_layer(Layer::Normal)
@@ -174,15 +174,15 @@ impl Widget for WidgetP1W4 {
         )
     }
     gesture_bindings! {
-        click => toggle param_5: fx::Param::ReaperBypass,
-        shift => continuous param_6: fx::Param::ReaperWet,
-        shift_click => toggle param_7: fx::Param::ReaperDelta,
+        click => toggle reaper_bypass: fx::Param::ReaperBypass,
+        shift => continuous reaper_wet: fx::Param::ReaperWet,
+        shift_click => toggle reaper_delta: fx::Param::ReaperDelta,
     }
     upstream_bindings! {
         state {
-            fx::Param::ReaperBypass => param_5,
-            fx::Param::ReaperWet => param_6,
-            fx::Param::ReaperDelta => param_7,
+            fx::Param::ReaperBypass => reaper_bypass,
+            fx::Param::ReaperWet => reaper_wet,
+            fx::Param::ReaperDelta => reaper_delta,
         }
         normal {
             ring => fx::Param::ReaperBypass { mode: FromLeft },
@@ -200,10 +200,10 @@ pub fn create_page(page: usize) -> Option<Box<dyn PluginWidgetBank>> {
     let mut bank = TypedPluginWidgetBank::new(decode, encode);
     match page {
         0 => {
-            bank.push(WidgetBase::from(WidgetP1W1::new()));
-            bank.push(WidgetBase::from(WidgetP1W2::new()));
-            bank.push(WidgetBase::from(WidgetP1W3::new()));
-            bank.push(WidgetBase::from(WidgetP1W4::new()));
+            bank.push(WidgetBase::from(MakeupWidget::new()));
+            bank.push(WidgetBase::from(TimingWidget::new()));
+            bank.push(WidgetBase::from(VuModeWidget::new()));
+            bank.push(WidgetBase::from(ReaperWetWidget::new()));
         }
         _ => return None,
     }

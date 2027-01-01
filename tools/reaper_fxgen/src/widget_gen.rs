@@ -1,6 +1,9 @@
-use super::{format_code, pascal_to_snake, rust_keywords, Fx, FxParam, ParamKind};
+use super::{
+    apply_keyword_suffix, format_code, make_unique, pascal_to_snake, rust_keywords, Fx, FxParam,
+    ParamKind,
+};
 use reaper_fxgen::layout::{self, Accel, Assignment, Gesture, Layout, Ring};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write as _;
 use std::fs;
 use std::io;
@@ -269,8 +272,48 @@ pub(super) fn generate(
     Ok(())
 }
 
-fn field(param: &FxParam) -> String {
-    format!("param_{}", param.index)
+fn type_name(param: &FxParam) -> &str {
+    match &param.kind {
+        ParamKind::Continuous => &param.repr,
+        ParamKind::Toggle { enum_name, .. } | ParamKind::Enum { enum_name, .. } => enum_name,
+    }
+}
+
+// Unlike module names, fields also split words after digits: Comp1Type -> comp1_type.
+fn field_name(type_name: &str) -> String {
+    let chars: Vec<char> = type_name.chars().collect();
+    let mut name = String::new();
+    for (i, &c) in chars.iter().enumerate() {
+        if i > 0 && c.is_ascii_uppercase() {
+            let prev = chars[i - 1];
+            let ends_acronym =
+                prev.is_ascii_uppercase() && chars.get(i + 1).is_some_and(char::is_ascii_lowercase);
+            if prev.is_ascii_lowercase() || prev.is_ascii_digit() || ends_acronym {
+                name.push('_');
+            }
+        }
+        name.push(c.to_ascii_lowercase());
+    }
+    apply_keyword_suffix(&name)
+}
+
+// Named after the normal-turn parameter, falling back to any other assignment.
+fn widget_name(
+    assignments: &[&Assignment],
+    params: &HashMap<&str, &FxParam>,
+    used: &mut HashSet<String>,
+) -> String {
+    let base = [
+        Gesture::Normal,
+        Gesture::Shift,
+        Gesture::Click,
+        Gesture::ShiftClick,
+    ]
+    .iter()
+    .find_map(|gesture| assignments.iter().find(|a| a.gesture == *gesture))
+    .and_then(|a| params.get(a.param.as_str()))
+    .map_or("Empty", |param| param.repr.as_str());
+    make_unique(format!("{base}Widget"), used)
 }
 
 fn is_float_toggle(param: &FxParam) -> bool {
@@ -364,15 +407,21 @@ fn render(fx: &Fx, layout: &Layout, module: &str) -> Result<String, String> {
         writeln!(code, "trait NormalizedToggle {{ fn next(self) -> Self; }}").unwrap();
         writeln!(code, "impl NormalizedToggle for f32 {{ fn next(self) -> Self {{ if self >= 0.5 {{ 0.0 }} else {{ 1.0 }} }} }}").unwrap();
     }
-    for (page_index, page) in layout.pages.iter().enumerate() {
+    let mut used_names = HashSet::new();
+    let mut page_widgets = Vec::new();
+    for page in &layout.pages {
+        let mut names = Vec::new();
         for widget in 1..=layout.widget_count {
             let assignments: Vec<_> = page
                 .assignments
                 .iter()
                 .filter(|a| a.widget == widget)
                 .collect();
-            render_widget(&mut code, page_index, widget, &assignments, &params)?;
+            let name = widget_name(&assignments, &params, &mut used_names);
+            render_widget(&mut code, &name, &assignments, &params)?;
+            names.push(name);
         }
+        page_widgets.push(names);
     }
     writeln!(
         code,
@@ -390,16 +439,10 @@ fn render(fx: &Fx, layout: &Layout, module: &str) -> Result<String, String> {
         "let mut bank = TypedPluginWidgetBank::new(decode, encode); match page {{"
     )
     .unwrap();
-    for page in 0..layout.pages.len() {
+    for (page, names) in page_widgets.iter().enumerate() {
         writeln!(code, "{page} => {{").unwrap();
-        for widget in 1..=layout.widget_count {
-            writeln!(
-                code,
-                "bank.push(WidgetBase::from(WidgetP{}W{}::new()));",
-                page + 1,
-                widget
-            )
-            .unwrap();
+        for name in names {
+            writeln!(code, "bank.push(WidgetBase::from({name}::new()));").unwrap();
         }
         writeln!(code, "}},").unwrap();
     }
@@ -409,8 +452,7 @@ fn render(fx: &Fx, layout: &Layout, module: &str) -> Result<String, String> {
 
 fn render_widget(
     code: &mut String,
-    page: usize,
-    widget: usize,
+    name: &str,
     assignments: &[&Assignment],
     params: &HashMap<&str, &FxParam>,
 ) -> Result<(), String> {
@@ -421,14 +463,18 @@ fn render_widget(
             .ok_or_else(|| format!("missing generated FX parameter {:?}", assignment.param))?;
         fields.insert(param.index, *param);
     }
-    let name = format!("WidgetP{}W{widget}", page + 1);
+    let mut used_fields = HashSet::new();
+    let field_names: HashMap<_, _> = fields
+        .values()
+        .map(|param| {
+            let name = make_unique(field_name(type_name(param)), &mut used_fields);
+            (param.index, name)
+        })
+        .collect();
+    let field = |param: &FxParam| field_names[&param.index].as_str();
     writeln!(code, "struct {name} {{").unwrap();
     for param in fields.values() {
-        let ty = match &param.kind {
-            ParamKind::Continuous => param.repr.as_str(),
-            ParamKind::Toggle { enum_name, .. } | ParamKind::Enum { enum_name, .. } => enum_name,
-        };
-        writeln!(code, "{}: fx::{ty},", field(param)).unwrap();
+        writeln!(code, "{}: fx::{},", field(param), type_name(param)).unwrap();
     }
     writeln!(
         code,
@@ -538,4 +584,24 @@ fn render_widget(
     }
     writeln!(code, "}}").unwrap();
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_generated_fields_and_widgets() {
+        for (ty, field) in [
+            ("HIGHFreq", "high_freq"),
+            ("Comp1Type", "comp1_type"),
+            ("_1176Mode", "_1176_mode"),
+            ("Type", "type_"),
+        ] {
+            assert_eq!(field_name(ty), field);
+        }
+        let mut used = HashSet::new();
+        assert_eq!(widget_name(&[], &HashMap::new(), &mut used), "EmptyWidget");
+        assert_eq!(widget_name(&[], &HashMap::new(), &mut used), "EmptyWidget2");
+    }
 }
