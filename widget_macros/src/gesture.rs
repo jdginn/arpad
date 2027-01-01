@@ -50,6 +50,9 @@
 //! or `{ accel: center }` to use `apply_accel_center`, which clamps to
 //! `-1.0..=1.0` and uses a different factor at high acceleration. This option
 //! selects turn adjustment only; it does not configure the encoder ring.
+//! Use `{ accel: center_normalized }` for a 0.0..=1.0 parameter whose
+//! midpoint is centered; it applies the centered acceleration in bipolar
+//! space and converts the result back to 0.0..=1.0.
 //!
 //! ```ignore
 //! gesture_bindings! {
@@ -189,10 +192,11 @@ impl Parse for Bindings {
                                 return Err(Error::new(option.span(), "duplicate `accel` option"));
                             }
                             let value = options.parse::<Ident>()?;
-                            if value != "left" && value != "center" {
+                            if value != "left" && value != "center" && value != "center_normalized"
+                            {
                                 return Err(Error::new(
                                     value.span(),
-                                    "expected `left` or `center`",
+                                    "expected `left`, `center`, or `center_normalized`",
                                 ));
                             }
                             accel = Some(value);
@@ -311,12 +315,24 @@ pub(crate) fn expand(bindings: Bindings) -> Result<TokenStream> {
         };
         let update = match binding.kind.to_string().as_str() {
             "continuous" => {
-                let accel_fn = if binding.accel.as_ref().is_some_and(|mode| mode == "center") {
-                    format_ident!("apply_accel_center")
+                if binding
+                    .accel
+                    .as_ref()
+                    .is_some_and(|mode| mode == "center_normalized")
+                {
+                    quote! {
+                        self.#field = (crate::modes::widget::apply_accel_center(
+                            self.#field * 2.0 - 1.0, turn,
+                        ) + 1.0) / 2.0;
+                    }
                 } else {
-                    format_ident!("apply_accel")
-                };
-                quote! { self.#field = crate::modes::widget::#accel_fn(self.#field, turn); }
+                    let accel_fn = if binding.accel.as_ref().is_some_and(|mode| mode == "center") {
+                        format_ident!("apply_accel_center")
+                    } else {
+                        format_ident!("apply_accel")
+                    };
+                    quote! { self.#field = crate::modes::widget::#accel_fn(self.#field, turn); }
+                }
             }
             "toggle" => quote! { self.#field = self.#field.next(); },
             "enum" if is_click => quote! { self.#field = self.#field.next(); },

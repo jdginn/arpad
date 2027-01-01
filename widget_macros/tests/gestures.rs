@@ -199,6 +199,32 @@ impl Widget for AccelWidget {
     }
 }
 
+struct NormalizedCenterWidget {
+    value: f32,
+}
+
+impl Widget for NormalizedCenterWidget {
+    type UpstreamMsg = Message;
+
+    gesture_bindings! {
+        normal => continuous value: Param::Gain { accel: center_normalized },
+    }
+}
+
+#[test]
+fn normalized_center_acceleration_stays_in_the_normalized_range() {
+    let mut widget = NormalizedCenterWidget { value: 0.5 };
+    let mut view = WidgetView;
+    widget.handle_encoder_turn_normal(&mut view, EncoderTurn::Dec);
+    assert!((widget.value - 0.45).abs() < 0.00001);
+    widget.value = 0.0;
+    widget.handle_encoder_turn_normal(&mut view, EncoderTurn::Dec);
+    assert_eq!(widget.value, 0.0);
+    widget.value = 1.0;
+    widget.handle_encoder_turn_normal(&mut view, EncoderTurn::Inc);
+    assert_eq!(widget.value, 1.0);
+}
+
 #[test]
 fn continuous_turns_use_the_selected_acceleration() {
     let mut view = WidgetView;

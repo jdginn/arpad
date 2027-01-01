@@ -559,6 +559,39 @@ fn ring_respects_active_layer_and_pressed_overrides() {
 }
 
 #[test]
+fn normalized_center_ring_maps_the_full_range() {
+    struct NormalizedRing;
+    impl Widget for NormalizedRing {
+        type UpstreamMsg = Message;
+        fn new() -> (Self, WidgetView) {
+            (
+                Self,
+                WidgetViewBuilder::new()
+                    .starting_layer(Layer::Normal)
+                    .build(),
+            )
+        }
+        upstream_bindings! {
+            normal {
+                ring => Param::Ratio { mode: FromCenter, normalized: true },
+            }
+        }
+    }
+    let (mut widget, mut view) = NormalizedRing::new();
+    for (value, bipolar) in [(0.0, -1.0), (0.5, 0.0), (1.0, 1.0)] {
+        let outcome = widget.handle_message_from_upstream(
+            &mut view,
+            Some(4),
+            message(Param::Ratio(value), None),
+        );
+        assert_eq!(
+            ring(&outcome).unwrap().val,
+            v1m::map_to_encoder_ring_from_center(bipolar)
+        );
+    }
+}
+
+#[test]
 fn inactive_ring_feedback_is_cached_for_both_layers_and_press_states() {
     let (mut widget, mut view) = TestWidget::new();
     view.set_active_layer(Layer::Disabled);

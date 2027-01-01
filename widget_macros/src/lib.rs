@@ -18,6 +18,8 @@ mod upstream;
 ///
 /// Continuous turns use `apply_accel` by default. Specify `{ accel: left }` to
 /// select it explicitly or `{ accel: center }` to use `apply_accel_center`.
+/// `{ accel: center_normalized }` applies centered acceleration to a value
+/// stored in the normalized 0.0..=1.0 range.
 /// A continuous normal or shift turn can specify `{ reset: 0.5 }`. The reset
 /// must be a floating-point literal in `0.0..=1.0` and reserves that layer's
 /// click and pressed turn. Conflicts within one invocation are rejected;
@@ -51,7 +53,9 @@ pub fn gesture_bindings(input: TokenStream) -> TokenStream {
 /// ```
 ///
 /// State always uses raw values. Rings use raw `f32` values and default to
-/// `FromLeft` and emit at the supplied index when visible; text defaults to
+/// `FromLeft` and emit at the supplied index when visible; use
+/// `{ mode: FromCenter, normalized: true }` to map a 0.0..=1.0 value to the
+/// centered ring's bipolar range. Text defaults to
 /// the optional formatted value. Line 1 is
 /// ephemeral (two seconds by default), and line 2 is persistent; a `duration`
 /// option overrides either duration. After processing, the generated handler
