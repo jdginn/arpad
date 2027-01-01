@@ -55,7 +55,8 @@ pub fn gesture_bindings(input: TokenStream) -> TokenStream {
 /// State always uses raw values. Rings use raw `f32` values and default to
 /// `FromLeft` and emit at the supplied index when visible; use
 /// `{ mode: FromCenter, normalized: true }` to map a 0.0..=1.0 value to the
-/// centered ring's bipolar range. Text defaults to
+/// centered ring's bipolar range, or `{ value: to_raw }` to route a discrete
+/// value's normalized `to_raw()` result. Text defaults to
 /// the optional formatted value. Line 1 is
 /// ephemeral (two seconds by default), and line 2 is persistent; a `duration`
 /// option overrides either duration. After processing, the generated handler

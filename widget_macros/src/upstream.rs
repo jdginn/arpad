@@ -34,6 +34,8 @@
 //! to an `EncoderRingMode` variant to override it.
 //! For a normalized 0.0..=1.0 value with `FromCenter`, set
 //! `normalized: true` to map the value to the ring's -1.0..=1.0 range.
+//! For a discrete value whose `to_raw()` returns a normalized `f32`, use
+//! `{ value: to_raw }` to route that result to the ring.
 //! Ring updates are stored for their target layer and press state, even when
 //! inactive or hidden. The selected ring is emitted immediately when the
 //! caller supplies an index; pressed states fall back to the unpressed ring
@@ -63,6 +65,7 @@ struct Route {
     duration: Option<Expr>,
     mode: Option<Ident>,
     normalized: Option<bool>,
+    value_method: Option<Ident>,
 }
 
 pub(crate) struct Bindings {
@@ -118,6 +121,7 @@ impl Parse for Bindings {
                     let mut duration = None;
                     let mut mode = None;
                     let mut normalized = None;
+                    let mut value_method = None;
                     if content.peek(syn::token::Brace) {
                         let options;
                         braced!(options in content);
@@ -136,13 +140,20 @@ impl Parse for Bindings {
                                 "normalized" if normalized.is_none() => {
                                     normalized = Some(options.parse::<LitBool>()?.value)
                                 }
-                                "raw" | "duration" | "mode" | "normalized" => {
+                                "value" if value_method.is_none() => {
+                                    let method = options.parse::<Ident>()?;
+                                    if method != "to_raw" {
+                                        return Err(Error::new(method.span(), "expected to_raw"));
+                                    }
+                                    value_method = Some(method);
+                                }
+                                "raw" | "duration" | "mode" | "normalized" | "value" => {
                                     return Err(Error::new(name.span(), "duplicate route option"))
                                 }
                                 _ => {
                                     return Err(Error::new(
                                         name.span(),
-                                        "expected raw, duration, mode, or normalized",
+                                        "expected raw, duration, mode, normalized, or value",
                                     ))
                                 }
                             }
@@ -154,13 +165,15 @@ impl Parse for Bindings {
                     if element == "ring" && (raw_seen || duration.is_some()) {
                         return Err(Error::new(
                             element.span(),
-                            "ring supports only mode and normalized options",
+                            "ring supports only mode, normalized, and value options",
                         ));
                     }
-                    if element != "ring" && (mode.is_some() || normalized.is_some()) {
+                    if element != "ring"
+                        && (mode.is_some() || normalized.is_some() || value_method.is_some())
+                    {
                         return Err(Error::new(
                             element.span(),
-                            "mode and normalized are only valid for ring routes",
+                            "mode, normalized, and value are only valid for ring routes",
                         ));
                     }
                     if normalized == Some(true)
@@ -179,6 +192,7 @@ impl Parse for Bindings {
                         duration,
                         mode,
                         normalized,
+                        value_method,
                     });
                 }
                 if !content.is_empty() {
@@ -266,10 +280,15 @@ pub(crate) fn expand(bindings: Bindings) -> Result<TokenStream> {
                 let mode = route
                     .mode
                     .unwrap_or_else(|| Ident::new("FromLeft", route.element.span()));
-                let value = if route.normalized == Some(true) {
-                    quote! { *value * 2.0 - 1.0 }
+                let raw_value = if route.value_method.is_some() {
+                    quote! { value.to_raw() }
                 } else {
                     quote! { *value }
+                };
+                let value = if route.normalized == Some(true) {
+                    quote! { #raw_value * 2.0 - 1.0 }
+                } else {
+                    raw_value
                 };
                 let (layer, press) = match route.layer.to_string().as_str() {
                     "normal" => (quote! { Normal }, quote! { NotPressed }),
@@ -390,6 +409,14 @@ mod tests {
         );
         parse_error(
             "normal { line1 => Param::Value { normalized: true } }",
+            "only valid for ring",
+        );
+        parse_error(
+            "normal { ring => Param::Value { value: other } }",
+            "expected to_raw",
+        );
+        parse_error(
+            "normal { line1 => Param::Value { value: to_raw } }",
             "only valid for ring",
         );
         parse_error("normal {} normal {}", "duplicate section");

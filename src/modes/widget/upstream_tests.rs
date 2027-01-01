@@ -592,6 +592,52 @@ fn normalized_center_ring_maps_the_full_range() {
 }
 
 #[test]
+fn discrete_ring_uses_the_parameter_codec() {
+    use crate::modes::reaper_fx::tdr_nova_vst::{Band1Type, Param as NovaParam};
+
+    #[derive(Clone)]
+    struct NovaMessage(BoundParam<NovaParam>);
+    impl TryExtractImpl<NovaParam> for NovaMessage {
+        fn try_extract_impl(&self) -> Option<BoundParam<NovaParam>> {
+            Some(self.0.clone())
+        }
+    }
+    struct EnumRing;
+    impl Widget for EnumRing {
+        type UpstreamMsg = NovaMessage;
+        fn new() -> (Self, WidgetView) {
+            (
+                Self,
+                WidgetViewBuilder::new()
+                    .starting_layer(Layer::Normal)
+                    .build(),
+            )
+        }
+        upstream_bindings! {
+            normal {
+                ring => NovaParam::Band1Type { value: to_raw },
+            }
+        }
+    }
+    let (mut widget, mut view) = EnumRing::new();
+    for (choice, value) in [
+        (Band1Type::LowS, 0.0),
+        (Band1Type::Bell, 0.5),
+        (Band1Type::HighS, 1.0),
+    ] {
+        let outcome = widget.handle_message_from_upstream(
+            &mut view,
+            Some(4),
+            NovaMessage(BoundParam::raw_only(NovaParam::Band1Type(choice))),
+        );
+        assert_eq!(
+            ring(&outcome).unwrap().val,
+            v1m::map_to_encoder_ring_from_left(value)
+        );
+    }
+}
+
+#[test]
 fn inactive_ring_feedback_is_cached_for_both_layers_and_press_states() {
     let (mut widget, mut view) = TestWidget::new();
     view.set_active_layer(Layer::Disabled);
